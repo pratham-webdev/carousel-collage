@@ -2,6 +2,8 @@
 
 A personal app for making **seamless, swipeable carousel collages**: one long canvas that spans several Instagram slides and is exported as separate images. It uses the same kind of mechanics as SCRL but is a fresh build with its own templates and look. It does not copy SCRL's assets or branding.
 
+**Target devices:** Chrome on Android, plus a desktop browser. iOS/Safari is out of scope.
+
 ---
 
 ## 1. What SCRL does (reference research)
@@ -11,201 +13,247 @@ SCRL ("Photo Collage Maker" by Appostrophe AB, iOS) is a freemium app built arou
 | Feature | Notes |
 |---|---|
 | **Carousel / panorama canvas** | One wide canvas split into N slides. Photos can cross slide boundaries, so swiping looks continuous. |
-| **Template library** | Hundreds of curated layouts, with new ones added regularly. The free tier gets only some of them. |
-| **Slide count** | Up to 10 slides per project on the free tier, about 20 on paid. |
-| **Freeform canvas** | Mix photos, stickers, overlays and text freely, not only in fixed frames. |
-| **Media** | Photos and video in frames. Solid and gradient backgrounds. Background removal. |
-| **Export** | Export one image per slide, export a panorama video that scrolls by itself, or post straight to Instagram or TikTok. |
+| **Template library** | Hundreds of curated layouts, with new ones added regularly. |
+| **Make your own** | A blank canvas (for example black or white) where you place photos freely and add text, stickers and shapes. |
+| **Slide count** | Up to about 20 slides. The free tier is limited to 10. |
+| **Media** | Photos and video. Solid and gradient backgrounds. Background removal. |
+| **Export** | One image per slide, a panorama video that scrolls by itself, or posting straight to Instagram or TikTok. |
 
-**Takeaway for a personal version:** the core value is in three things: (1) a canvas that spans slides, (2) templates with photo frames, (3) export sliced into separate slides. Everything else is extra.
+**Takeaway for a personal version:** the core is (1) a canvas that spans slides, (2) two ways to fill it: **templates with photo frames** and a **freeform "make your own" canvas**, and (3) export sliced into separate slides.
 
 ---
 
 ## 2. Goals and non-goals
 
 **Goals (v1)**
-- Pick a template, fill its frames with photos from the camera roll, adjust each photo (pan, zoom, rotate), add text, and export N full-resolution slide images.
-- Make and save my own templates.
-- Run on my phone without the App Store.
-- Work offline, with all data stored on the device.
+- **Templates:** pick a template, fill its frames with photos, adjust each photo (pan, zoom, rotate), and edit the text.
+- **Make your own:** start from a blank black, white or coloured canvas. Drop photos anywhere, then move, resize, rotate and crop them. Add text, stickers and shapes.
+- Export N slide images at **2× resolution by default** (2160 px wide).
+- Make and save my own templates, including turning a freeform project into a template.
+- Install on my Android phone as a PWA. Works offline, with all data on the device.
 
 **Non-goals (for now)**
+- iOS/Safari support.
 - Accounts, a backend, a template marketplace, payments.
-- Posting directly to Instagram. Saving to the camera roll and posting by hand is enough. Instagram's API only allows publishing from Business/Creator accounts and needs a server.
+- Posting directly to Instagram. The Instagram publishing API needs a Business/Creator account and a server. Sharing or downloading the images and posting by hand is enough.
 - AI features such as background removal (possible later, see §9).
 
 ---
 
 ## 3. Recommended stack
 
-**Build it as a PWA (installable web app).** It is the fastest way to get an app on my own phone: no Xcode, no developer account, no app review. Add it to the home screen and it behaves like a native app.
+**Build it as a PWA (installable web app)**, targeting Chrome. On Android, "Install app" puts it on the home screen with no Play Store.
 
 | Layer | Choice | Why |
 |---|---|---|
 | Framework | **React + TypeScript + Vite** | Fast development, large ecosystem |
-| Canvas | **Konva.js** via `react-konva` | Built-in drag, transform, clip, layers and hit-testing; exports to canvas |
-| State | **Zustand** (+ `zundo` for undo/redo) | Small; undo and redo are essential in an editor |
-| Storage | **IndexedDB** via `idb-keyval` or Dexie | Saves projects and photo blobs on the device |
+| Canvas | **Konva.js** via `react-konva` | Built-in drag, transform (`Transformer`), clip, layers and hit-testing |
+| State | **Zustand** (+ `zundo` for undo/redo) | Small. Undo is built into the store from day one |
+| Storage | **IndexedDB** via Dexie | Projects, photo blobs, cached font files |
 | Gestures | `@use-gesture/react` | Pinch-zoom and pan inside frames on touch screens |
-| Export / share | Canvas `toBlob` + **Web Share API** (`navigator.share({ files })`) | On iOS this opens the share sheet, where "Save N images" goes to Photos |
-| ZIP fallback | `fflate` | Desktop download of all slides at once |
-| Video (later) | `MediaRecorder` on `canvas.captureStream()`, or `ffmpeg.wasm` | Panorama video that scrolls by itself |
+| Export | Canvas `toBlob` → download, and Web Share (`navigator.share({ files })`) | Download saves to the phone's Downloads (visible in Google Photos). Share sends to Instagram or another app |
+| ZIP | `fflate` | "Download all as .zip" on desktop, and project backups |
+| Video (later) | **WebCodecs + `mp4-muxer`** | MP4 output, which Instagram prefers. No special server headers needed (unlike ffmpeg.wasm) |
 | PWA | `vite-plugin-pwa` | Offline use and installation |
-| Fonts | **Google Fonts**: a curated set bundled with `@fontsource/*`, plus the full library loaded on demand | Free, open-licensed (OFL/Apache) fonts that work offline. See §5.6 |
+| Fonts | **Google Fonts** via Fontsource: a bundled set plus the full library, downloaded once when first used | See §5.6 |
+| Hosting | GitHub Pages or Cloudflare Pages | Static, free, HTTPS (needed for a PWA) |
 
-**Alternative:** use **Expo (React Native) + `@shopify/react-native-skia`** for a true native app, with better camera-roll access and saving straight to Photos. It costs more setup, and installing on iOS without TestFlight needs a developer account. Start with the PWA and switch only if it gets in the way.
+**Alternative:** Expo (React Native) + `@shopify/react-native-skia` for a native Android app, if the PWA ever gets in the way.
 
 ---
 
 ## 4. Core concepts and data model
 
-### Canvas geometry
-- A project has `slideCount` (N) and a `slideAspect` (one slide's shape).
-- Total canvas = `N × slideWidth` by `slideHeight`.
-- **All template coordinates are normalized** (0–1) against the *whole* canvas. That way a template works at any export resolution.
+### Units: one fixed reference size
 
-| Preset | Slide px (export) | Use |
-|---|---|---|
-| Portrait 4:5 | 1080 × 1350 | Instagram feed (best default) |
-| Square 1:1 | 1080 × 1080 | Classic feed |
-| Story 9:16 | 1080 × 1920 | Stories/Reels covers |
-| Grid 3:4 | 1080 × 1440 | Matches how the current Instagram profile grid crops |
+**All sizes and positions are in reference pixels (rpx) on a slide 1080 rpx wide.** One unit is used for x and y, so a frame with `w == h` really is square and rotation does not distort shapes.
+
+- Slide size in rpx: `1080 × slideHeight` (from the aspect preset below).
+- Canvas size in rpx: `slideCount × 1080` by `slideHeight`. **Adding a slide just widens the canvas to the right; nothing moves or stretches.** Removing a slide warns if any element would be cut off.
+- Rendering multiplies everything by one scalar: the screen zoom in the editor, `1` for 1× export, `2` for 2× export.
+- Changing the aspect ratio later keeps the x positions and offers "keep centred vertically" or "keep top-aligned".
+
+| Preset | Slide (rpx = 1×) | 2× export (default) | Use |
+|---|---|---|---|
+| Portrait 4:5 | 1080 × 1350 | 2160 × 2700 | Instagram feed (best default) |
+| Grid 3:4 | 1080 × 1440 | 2160 × 2880 | Matches the current profile-grid crop |
+| Square 1:1 | 1080 × 1080 | 2160 × 2160 | Classic feed |
+| Story 9:16 | 1080 × 1920 | 2160 × 3840 | Stories/Reels covers |
+
+Instagram downsizes uploads to about 1080 px wide. 2× gives sharper results after its compression and leaves a high-resolution archive copy. 1× is an export option.
+
+**Slide count: 1–20 everywhere** (Instagram's carousel limit), in the schema, the picker filter and export.
 
 ### Template schema (JSON)
 
 ```ts
 type Template = {
+  schemaVersion: 1;
   id: string;
   name: string;
-  tags: string[];                 // "travel", "minimal", "3-slide"…
-  slideCount: number;             // 1–20
-  aspect: "4:5" | "1:1" | "9:16" | "3:4";
+  tags: string[];                     // "travel", "minimal", "3-slide"…
+  slideCount: number;                 // 1–20
+  aspect: "4:5" | "3:4" | "1:1" | "9:16";
   background: Background;
-  elements: Element[];            // drawn in array order (z-index)
-  thumbnail?: string;             // generated data URL
+  elements: Element[];                // drawn in array order (z-index)
+  // no embedded thumbnail: generated at runtime and cached in IndexedDB
 };
 
 type Background =
-  | { type: "solid"; color: string }
+  | { type: "solid"; color: string }  // black/white presets for "make your own"
   | { type: "gradient"; stops: { offset: number; color: string }[]; angle: number }
-  | { type: "image"; src: string; fit: "cover" | "contain" };
+  | { type: "image"; asset: AssetRef; fit: "cover" | "contain" };
 
-type Rect = { x: number; y: number; w: number; h: number; rotation: number }; // normalized to whole canvas
+// Bundled file (in the repo) or user blob (in IndexedDB)
+type AssetRef = { kind: "bundled"; path: string } | { kind: "blob"; blobId: string };
+
+type Box = { x: number; y: number; w: number; h: number; rotation: number }; // rpx, degrees
+
+type FontRef = { family: string; weight: number; style: "normal" | "italic" }; // Google Fonts family
 
 type Element =
-  | { kind: "photoFrame"; id: string; rect: Rect;
+  | { kind: "photoFrame"; id: string; box: Box;          // empty slot, filled per project
       shape: "rect" | "rounded" | "circle" | "path";
-      cornerRadius?: number; svgPath?: string;
+      cornerRadius?: number; svgPath?: string;            // rpx
       border?: { width: number; color: string };
-      shadow?: { blur: number; offsetY: number; color: string };
-      placeholderLabel?: string }
-  | { kind: "text"; id: string; rect: Rect; text: string;
-      font: FontRef; size: number; color: string; align: "left" | "center" | "right";
-      letterSpacing?: number; lineHeight?: number }
-  | { kind: "sticker" | "shape"; id: string; rect: Rect; src: string; opacity?: number };
-
-// Google Fonts family, stored by name so templates stay portable
-type FontRef = {
-  family: string;               // e.g. "Playfair Display"
-  weight: number;               // 100–900
-  style: "normal" | "italic";
-};
+      shadow?: { blur: number; offsetY: number; color: string } }
+  | { kind: "photo"; id: string; box: Box;                // freeform photo, placed directly
+      blobId: string;
+      crop: { x: number; y: number; w: number; h: number }; // fractions of the source image
+      border?: { width: number; color: string };
+      shadow?: { blur: number; offsetY: number; color: string } }
+  | { kind: "text"; id: string; box: Box; text: string;
+      font: FontRef; size: number;                        // rpx
+      color: string; align: "left" | "center" | "right";
+      letterSpacing?: number; lineHeight?: number }       // rpx, multiplier
+  | { kind: "sticker"; id: string; box: Box; asset: AssetRef; opacity?: number }
+  | { kind: "shape"; id: string; box: Box; shape: "rect" | "ellipse" | "line";
+      fill?: string; stroke?: { width: number; color: string } };
 ```
 
-### Project (a filled template)
+A `photo` element is only used in projects. Saving a project as a template turns each `photo` into an empty `photoFrame` with the same box.
+
+### Project
 
 ```ts
 type Project = {
+  schemaVersion: 1;
   id: string;
-  templateId: string | null;     // null = blank/freeform
-  template: Template;            // a copy, so later template edits don't break the project
+  mode: "template" | "freeform";
+  templateId: string | null;          // null for freeform
+  doc: Template;                      // the project's own copy of the layout, freely editable
   fills: Record<string /*frameId*/, PhotoFill>;
   updatedAt: number;
 };
 
 type PhotoFill = {
-  photoId: string;               // key of the blob in IndexedDB
-  // the photo's transform *inside* its frame:
-  scale: number;                 // ≥ cover scale
-  offsetX: number; offsetY: number;
-  rotation: number;
+  blobId: string;
+  zoom: number;                       // multiplier on the minimum "cover" scale, ≥ 1
+  offsetX: number; offsetY: number;   // fractions of the frame size
+  rotation: number;                   // degrees
   filter?: { brightness: number; contrast: number; saturation: number };
 };
 ```
+
+Templates and projects are loaded through `migrate(json)`, which upgrades older `schemaVersion`s.
 
 ---
 
 ## 5. Screens and features
 
 ### 5.1 Home
-- "New from template", "Blank canvas", plus a grid of recent projects (thumbnails from IndexedDB).
+- **"Templates"**, **"Make your own"** and a grid of recent projects (thumbnails from IndexedDB).
 
 ### 5.2 Template picker
-- Filter by slide count (1–10) and aspect ratio. Search by tag.
-- Live thumbnail preview, swipeable as a carousel to show how it will look on Instagram.
+- Filter by slide count and aspect ratio. Search by tag.
+- Thumbnail preview, swipeable like an Instagram carousel.
 
-### 5.3 Editor (main screen)
-- Horizontally scrollable canvas with **slide divider guides** (dashed lines) and slide numbers.
-- **Seam warning:** highlight text that crosses a slide boundary, because a cut through a face or a word looks bad.
-- Tap an empty frame → photo picker (`<input type="file" accept="image/*" multiple>`). Auto-fill: pick N photos and they fill the frames in order.
-- Inside a frame: drag to pan, pinch to zoom, two-finger rotate, double-tap to reset. Swap photos between frames by long-press dragging.
-- Add or edit text, stickers, background (solid, gradient, image).
-- Add or remove slides. Elements keep their absolute position, and the canvas grows to the right.
-- Undo/redo, plus a layer list (bring forward, send back, lock).
+### 5.3 Editor (shared by both modes)
+- **Large-stage pattern:** the Konva stage is the size of the screen, and scrolling moves the scene. The stage is never as wide as the whole canvas. `Konva.pixelRatio` is capped at 2, which keeps memory in check on mid-range Android phones.
+- **Slide divider guides** (dashed lines) and slide numbers.
+- **Seam warning:** highlight text, and faces in photos (later), that a slide boundary cuts through. Photos and frames crossing seams are expected and not flagged.
+- **Template mode:** tap an empty frame to pick a photo. Auto-fill: pick N photos and they fill the frames in order. Inside a frame: drag to pan, pinch to zoom, two-finger rotate, double-tap to reset. Long-press and drag to swap photos between frames.
+- **Freeform mode ("make your own"):**
+  - Start: choose slide count, aspect, and background (**Black**, **White**, any colour, gradient or image).
+  - "Add photos": pick several, and they land side by side across the slides at a sensible size.
+  - Each photo: move, resize, rotate (Konva `Transformer`), crop (crop mode with handles), border, shadow, duplicate, delete.
+  - Add text, stickers and shapes (lines, rectangles, ellipses).
+  - Snap to slide edges and centres, and to other elements' edges.
+- Both modes: layer list (forward, back, lock), add or remove slides, change background.
+- **Undo/redo:** one step per gesture (a whole pinch or drag is one step, not one per frame). Undo history stores blob IDs only, never photo data.
 - **Preview mode:** a mock Instagram post with swipe and dot indicators.
 
-### 5.4 Template editor (my own templates)
-- Same canvas, but drop in empty **photo frames** instead of photos.
-- Snap-to-grid, snap to slide edges and centers, smart guides, alignment and distribute tools.
-- Save as a template. Export or import template JSON, so I can keep templates in this repo under `/templates/*.json` and they ship with the app.
-- "Turn project into template": remove the photos and keep the layout.
+### 5.4 Template editor
+- Same canvas, placing empty **photo frames** plus text, stickers and shapes. Snap to slide edges, centres and a grid.
+- Save as template. Import and export template JSON, so templates live in this repo under `/templates/*.json` and ship with the app.
+- "Save as template" from any project, including freeform: photos become empty frames.
 
 ### 5.5 Export
-- Choose a resolution: 1080 px wide (Instagram native) or 2160 px (archive).
-- Output: N JPEGs (quality 0.92) named `project-01.jpg … project-N.jpg`, shared through the share sheet, plus an optional full panorama PNG.
-- Later: panorama video (MP4/WebM) that pans across the canvas, 1–2 s per slide.
+- **Resolution: 2× (2160 px wide) by default**, or 1× (1080 px).
+- **Two steps.** Web Share only works straight after a tap, and rendering takes time:
+  1. **"Render"** renders the slides one at a time into JPEG blobs (quality 0.92), with a progress bar.
+  2. Then pick one:
+     - **"Download all":** saves `name-01.jpg … name-NN.jpg` to Downloads, where they appear in Google Photos and Gallery. On desktop, a single .zip.
+     - **"Share":** `navigator.share({ files })` opens the Android share sheet, for example to Instagram. Check that `navigator.canShare({ files })` is true first. If one share fails, send batches of up to 10.
+- Files are zero-padded and numbered, so they sort in slide order when picked in Instagram.
+- Optional: the full panorama as one PNG.
+- Later: a panorama video (MP4) that pans across the canvas, 1–2 s per slide.
 
 ### 5.6 Fonts (Google Fonts)
 
-All text fonts come from the [Google Fonts](https://fonts.google.com) library. They are free and open-licensed (OFL or Apache 2.0), so they can be bundled in the app and used in exported images.
+All text fonts come from the [Google Fonts](https://fonts.google.com) library, through [Fontsource](https://fontsource.org), which repackages Google Fonts for self-hosting. Almost all are OFL or Apache 2.0. A few, such as Ubuntu, use the Ubuntu Font Licence. All of them can be used in images you post.
 
 **Two tiers:**
 
-1. **Bundled set (~25 families, works offline).** Installed from npm as `@fontsource/<family>` packages, which are the same Google Fonts files, self-hosted. Only the Latin subset and the weights I actually use (e.g. 400/700) are included, to keep the app small. Starter picks:
+1. **Bundled set (~25 families, works offline from the first launch).** `@fontsource/<family>` npm packages, Latin subset only. Each family includes **every weight it offers, up to a cap** (for example 300–900 for variable fonts), so the weight picker matches what is really there. Starter picks:
    - *Sans:* Inter, Montserrat, Poppins, DM Sans, Space Grotesk, Archivo
    - *Serif:* Playfair Display, DM Serif Display, Cormorant Garamond, Fraunces, Lora
    - *Display:* Bebas Neue, Anton, Abril Fatface, Syne, Unbounded
    - *Script and handwriting:* Caveat, Dancing Script, Pacifico, Homemade Apple, Satisfy
    - *Mono:* Space Mono, JetBrains Mono
-2. **Full library (on demand, needs a network connection the first time).** A "More fonts" search in the font picker loads any family from the Google Fonts CSS2 API (`https://fonts.googleapis.com/css2?family=...&display=swap`). The service worker caches `fonts.googleapis.com` (CSS, stale-while-revalidate) and `fonts.gstatic.com` (font files, cache-first, 1 year), so after one use the font works offline too.
-   - The family list for search comes from a JSON file in the repo (`src/fonts/google-fonts.json`: family, category, weights). A small script (`scripts/update-font-list.ts`) regenerates it from the Google Fonts Developer API. That API needs a free API key, used only at build time and kept out of the repo (`GOOGLE_FONTS_API_KEY` env var).
+2. **Full library (downloaded once, the first time it is used).**
+   - The family list (name, category, weights) comes from the **Fontsource API** (`api.fontsource.org/v1/fonts`), which **needs no API key**. A script (`scripts/update-font-list.ts`) saves it to `src/fonts/font-list.json` at build time, so search works offline.
+   - When a font is first picked, the app downloads its woff2 files (Latin subset, the chosen weight) from Fontsource's CDN, **stores them in IndexedDB**, and registers them with the `FontFace` API. From then on it always works offline, and no further requests are made for that font.
+   - This avoids relying on a service-worker cache that can be cleared, and avoids loading Google's CSS2 stylesheet. The font CDN only sees one request per font.
 
-**Font picker UI:** each name is shown in its own typeface. Filter by category (sans, serif, display, handwriting, mono). Recently used fonts stay at the top. Weight and italic toggles show only what the family offers.
+**Loading rules:**
+- Before rendering a project (editor or export), load every `FontRef` in it, then check with `document.fonts.check(...)`. `document.fonts.load()` resolves with an empty array, not an error, when a font is missing, so its result can't be trusted on its own.
+- If a font is unavailable (offline and never downloaded), draw a fallback font and show a warning icon on the text node.
 
-**Templates:** a template stores the family name, weight and style (`FontRef`). When a template or project opens, missing fonts are loaded first. If a font can't be loaded (offline and never cached), show a fallback font and a small warning on the text.
+**Font picker UI:** each name is shown in its own typeface (preview images, or the font loaded on scroll). Filter by category. Recently used fonts stay at the top. Weight and italic toggles show only what the family offers.
 
 ---
 
 ## 6. Key technical problems (and solutions)
 
-1. **Canvas size limits on iOS Safari.** iOS limits a canvas to about **16.7 megapixels** in total and caps overall canvas memory. 10 slides × 1080×1350 = 14.6 MP, right at the edge, and 2× export breaks it.
-   → **Render each slide separately at export time.** Use a Konva stage the size of one slide, offset by `-i × slideWidth`, render, `toBlob`, then release the canvas (set width and height to 0). Never build one giant canvas.
+1. **Memory during export.** Even on desktop, one giant canvas (20 slides × 2160 × 2700 = 117 MP) is a bad idea.
+   → **Render one slide at a time:** a Konva stage the size of one slide, with the scene offset by `-i × slideWidth`. Render, `toBlob`, then release the canvas (width and height set to 0).
 
-2. **Loading photos (EXIF, HEIC, size).**
-   → Decode with `createImageBitmap(file, { imageOrientation: "from-image" })`. Safari decodes HEIC natively, so other browsers need `heic2any` only as a fallback.
-   → Store the original blob for export, and use a downscaled preview (~2048 px long edge) while editing to keep it smooth.
+2. **Full-size photos.** Phone photos are 12–50 MP, which is 50–200 MB each once decoded.
+   → On import: store the original blob and make a **preview of about 2048 px** for editing.
+   → At export: for each slide, decode only the photos that **overlap that slide**, using `createImageBitmap(blob, { resizeWidth, resizeHeight, resizeQuality: "high" })` at the size that slide needs. Call `bitmap.close()` afterwards.
+   → Read EXIF orientation with `imageOrientation: "from-image"`. HEIC: Chrome can't decode it, so lazy-load `heic2any` only when a HEIC file arrives (some Samsung and Pixel settings produce them).
 
-3. **"Cover" fit and limits on pan and zoom inside a frame.** Minimum scale = `max(frameW / imgW, frameH / imgH)`. Clamp offsets so the frame never shows an empty edge. A rotated photo needs the bounding-box version of the same math.
+3. **Cover fit inside a frame (with rotation).** For frame `fw×fh`, image `iw×ih` and rotation θ, the minimum scale is
+   `s_min = max((fw·|cosθ| + fh·|sinθ|) / iw, (fw·|sinθ| + fh·|cosθ|) / ih)`.
+   To clamp the offsets, move the frame's four corners into the image's local (unrotated) space and limit the offset so all four stay inside the image. Circle frames use the same rectangle check, which is slightly stricter than needed and fine.
 
-4. **Clipping frame shapes.** Use a Konva `Group` with a `clipFunc` for rect, rounded, circle and SVG path. Draw borders as a separate stroke node above the clip.
+4. **Clipping frame shapes.** A Konva `Group` with `clipFunc` handles rect, rounded, circle and path. **`clipFunc` also clips shadows**, so draw the shadow as a separate shape **behind** the clipped group, and the border as a stroke **above** it.
 
-5. **Seams.** Use full-precision float coordinates and render every slide from the same scene. Then the pixel columns at a slide boundary line up exactly across slides, so the swipe looks seamless.
+5. **Exact seams.** The slide width at export is an integer (1080 or 2160 px) and slide *i* is drawn with offset `-i × slideWidth` from the same scene. The pixel columns on either side of a boundary then come from one continuous image. **Test:** export, stitch the slides back together, and compare with a single panorama render.
 
-6. **Same look on screen and in export.** The editor and the exporter share one render function `renderScene(project, scale)`. Fonts must be loaded before drawing, or Konva draws text in a fallback font and does not redraw it later. Before rendering, call `document.fonts.load(`${weight} ${style} 40px "${family}"`)` for every `FontRef` in the project, then redraw the layer. Do the same before export.
+6. **Same look on screen and in export.**
+   - One render function, `renderScene(doc, fills, scale)`, is shared by the editor and the exporter.
+   - **Text wraps once:** line breaks are worked out once at reference size (rpx) and stored. At other scales the text node is scaled, not re-wrapped, because canvas text measurement doesn't scale perfectly and a word could jump to the next line only in the export.
+   - **Test:** an editor snapshot vs export, at 1× and 2×.
 
-7. **Saving to Photos from the web.** `navigator.share({ files: [...] })` with `File` objects (JPEG) shows "Save N Images" on iOS. Keep it under 10 files per share call to be safe. Desktop falls back to a ZIP download.
+7. **Colour.** Many Android phones capture in Display P3, but the canvas renders in sRGB, so very saturated photos may look slightly flatter. Check this early with a vivid photo. Chrome supports `getContext("2d", { colorSpace: "display-p3" })`, but Konva may need a small patch to use it. If the difference is minor, accept sRGB.
 
-8. **Storage.** IndexedDB can be evicted on iOS if the PWA goes unused. Call `navigator.storage.persist()`, and offer "Export project (.zip with JSON + photos)" as a backup.
+8. **Storage and backups.**
+   - Call `navigator.storage.persist()`. Installed PWAs are usually granted it on Chrome.
+   - Chrome can still clear data under storage pressure, and clearing site data or uninstalling deletes everything.
+   - So **"Back up all" (a .zip of JSON and photo blobs) and "Restore" arrive with persistence (M2), not at the end.**
+   - **Photo cleanup:** blobs are reference-counted across projects (and undo history for the open project), and unused blobs are deleted when a project closes.
 
 ---
 
@@ -216,24 +264,23 @@ scrl-template-app/
 ├─ public/
 │  └─ stickers/
 ├─ templates/                # built-in template JSON (version-controlled)
-│  ├─ 3-slide-film-strip.json
-│  └─ …
+├─ scripts/
+│  └─ update-font-list.ts    # fetches the Fontsource font list (no key)
 ├─ src/
 │  ├─ app/                   # routes: Home, Picker, Editor, TemplateEditor, Export
 │  ├─ canvas/
 │  │  ├─ renderScene.tsx     # shared by editor + exporter
-│  │  ├─ PhotoFrame.tsx      # clip + pan/zoom/rotate
-│  │  ├─ TextNode.tsx
+│  │  ├─ PhotoFrame.tsx      # clip + pan/zoom/rotate (template mode)
+│  │  ├─ FreePhoto.tsx       # transform + crop (freeform mode)
+│  │  ├─ TextNode.tsx        # wraps once at reference size
 │  │  ├─ SlideGuides.tsx
 │  │  └─ snapping.ts
-│  ├─ model/                 # types, schema validation (zod), migrations
-│  ├─ store/                 # zustand stores + undo/redo
-│  ├─ storage/               # IndexedDB: projects, photos, templates
-│  ├─ export/                # slice → blobs, share, zip, video
-│  ├─ fonts/                 # bundled @fontsource imports, google-fonts.json, loader + picker
-│  └─ lib/                   # image decode/resize, math (cover fit, clamp)
-├─ scripts/
-│  └─ update-font-list.ts    # regenerates google-fonts.json (build-time API key)
+│  ├─ model/                 # types, migrate(), cover-fit + clamp math
+│  ├─ store/                 # zustand + undo (one step per gesture)
+│  ├─ storage/               # Dexie: projects, blobs (ref-counted), fonts, backup/restore
+│  ├─ export/                # per-slide render, download, share, zip, video
+│  ├─ fonts/                 # bundled imports, font-list.json, loader, picker
+│  └─ lib/                   # image decode/resize, HEIC fallback
 ├─ index.html
 ├─ vite.config.ts
 └─ PLAN.md
@@ -245,26 +292,25 @@ scrl-template-app/
 
 | # | Milestone | Done when |
 |---|---|---|
-| **M0** | Scaffolding | Vite + React + TS + Konva + PWA plugin. Deployed to GitHub Pages or Cloudflare Pages. Installable on my phone. |
-| **M1** | Static canvas | Load a hard-coded 3-slide template. Show slide guides. Horizontal scroll. |
-| **M2** | Photo frames | Pick photos, fill frames, pan, zoom and rotate with clamping. Rect, rounded and circle shapes. |
-| **M3** | Export | Per-slide rendering at 1080 px. Share sheet on iOS, ZIP on desktop. Seams checked on Instagram. **First usable version.** |
-| **M4** | Persistence | Projects and photos in IndexedDB. Home screen with recent projects. Undo/redo. |
-| **M5** | Text and backgrounds | Text tool with the bundled Google Fonts set and the font picker. Solid and gradient backgrounds, stickers. |
-| **M5b** | Full Google Fonts library | "More fonts" search, on-demand loading, service-worker caching, font list script. |
-| **M6** | Template editor | Make, snap and save templates. Import and export JSON. Template picker with filters. |
-| **M7** | Template library | Design 15–20 of my own templates (1, 2, 3, 4, 5, 10 slides; 4:5 and 1:1). |
-| **M8** | Polish | Instagram preview mode, seam warnings, photo filters, auto-fill, project backup. |
-| **M9** | Extras | Panorama video export, video in frames, background removal. |
+| **M0** | Scaffolding | Vite + React + TS + Konva + PWA plugin, deployed to Pages, installed on my Android phone. |
+| **M1** | Canvas and model | rpx model, large-stage editor with slide guides, a hard-coded 3-slide template rendered. Store with undo built in. |
+| **M2** | Photos and persistence | Fill frames (pan, zoom, rotate with clamping). Photos stored with previews. **Autosave** to IndexedDB. Backup and restore. |
+| **M3** | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram. **First usable version.** |
+| **M4** | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
+| **M5** | Text | Text tool, the bundled Google Fonts set, font picker, wrap-once text. |
+| **M6** | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
+| **M7** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |
+| **M8** | Polish | Instagram preview mode, seam warnings, photo filters, auto-fill, gradients and stickers. Grow the library to 15–20 templates. |
+| **M9** | Extras | Panorama MP4 export (WebCodecs), video in frames, background removal. |
 
 ---
 
 ## 9. Future ideas
 - **Background removal** in the browser: `@imgly/background-removal` (WASM/ONNX). No server needed.
-- **Video frames:** a `<video>` element as the Konva image source, exported with `ffmpeg.wasm`.
-- **Smart auto-layout:** given N photos, generate a layout that balances portrait and landscape shots.
-- **Profile-grid preview:** see how the first slide looks in the 3:4 profile grid.
-- **Native app:** move the render core to Expo + Skia if the PWA limits get in the way.
+- **Video in frames:** a `<video>` element as the Konva image source, exported through WebCodecs.
+- **Smart auto-layout:** given N photos, generate a freeform layout that balances portrait and landscape shots.
+- **Face-aware seam warning:** flag faces that a slide boundary cuts through (the browser's FaceDetector API or a small model).
+- **Profile-grid preview:** how slide 1 looks in the 3:4 profile grid.
 
 ---
 
@@ -274,7 +320,30 @@ scrl-template-app/
 3. **Staggered polaroids:** 4 slides, rotated white-bordered frames placed across each seam.
 4. **Panorama + caption:** 3 slides, one full-bleed photo with a title in the middle of slide 1.
 5. **Grid diary:** 5 slides, a 2×3 grid on each slide with date text.
-6. **Circle spotlight:** 2 slides, a big circular frame centered on the seam.
+6. **Circle spotlight:** 2 slides, a big circular frame centred on the seam.
+7. **Gallery wall (freeform starter):** white background, 4 slides, a few loose photos with thin black borders, to edit freely.
+
+---
+
+## 11. Changes after the adversarial review
+
+| Review finding | Change |
+|---|---|
+| Coordinates normalized to the whole canvas broke when slides were added, and distorted shapes | One uniform unit (rpx on a 1080-wide slide). Adding a slide just widens the canvas (§4) |
+| The editor stage could exhaust memory | Large-stage pattern, `pixelRatio` cap of 2 (§5.3) |
+| Decoding full-size photos at export could crash | Decode per slide, only overlapping photos, at the needed size, then `close()` (§6.2) |
+| Share fails after a long render | Two-step export: Render, then Download or Share (§5.5) |
+| No saving until M4 risked losing work | Autosave, backup and undo moved to M1–M2 (§8) |
+| The rotated cover clamp was underspecified | Formula and corner-based clamp (§6.3) |
+| Text could wrap differently in the export | Wrap once at reference size, then scale (§6.6) |
+| `clipFunc` clips shadows | Shadow drawn behind the clip group (§6.4) |
+| Font load failures went undetected, and the service-worker cache was fragile | `document.fonts.check`, font files stored in IndexedDB (§5.6) |
+| The font list needed a Google API key | Fontsource API, no key (§5.6) |
+| No schema versioning | `schemaVersion` + `migrate()` (§4) |
+| ffmpeg.wasm needs special server headers | WebCodecs + mp4-muxer (§3) |
+| Slide-count limits disagreed (1–20, 1–10, ≤10) | 1–20 everywhere; share batches of 10 are only a fallback (§4, §5.5) |
+| Overbuilt for one user | Templates hand-written first; template editor trimmed and moved later (§8) |
+| iOS-specific items (canvas cap, Safari storage, HEIC via file input) | Dropped: target is Android Chrome and desktop |
 
 ---
 
@@ -282,5 +351,5 @@ scrl-template-app/
 - [SCRL: Photo Collage Maker, App Store](https://apps.apple.com/us/app/scrl/id1289057196)
 - [SCRL on screensdesign showcase](https://screensdesign.com/showcase/scrl-photo-collage-maker)
 - [SCRL overview, itechguides](https://www.itechguides.com/products/scrl/)
-- [Google Fonts](https://fonts.google.com) · [CSS2 API](https://developers.google.com/fonts/docs/css2) · [Developer API](https://developers.google.com/fonts/docs/developer_api) · [Fontsource](https://fontsource.org)
 - [SCRL overview, positioniseverything](https://www.positioniseverything.net/tools/scrl/)
+- [Google Fonts](https://fonts.google.com) · [Fontsource](https://fontsource.org) · [Fontsource API](https://fontsource.org/docs/api/introduction)
