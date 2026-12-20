@@ -1,0 +1,21 @@
+import { Suspense, lazy } from "react";
+import { HashRouter, Route, Routes } from "react-router-dom";
+import HomePage from "./HomePage";
+
+// Route-level code splitting (PLAN.md §7.2): Konva and the editor load only when needed.
+const EditorPage = lazy(() => import("../editor/EditorPage"));
+
+export function App() {
+  return (
+    // Hash routing works on static hosting (GitHub Pages) without server rewrites.
+    <HashRouter>
+      <Suspense fallback={<div className="loading">Loading…</div>}>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/editor/:templateId" element={<EditorPage />} />
+          <Route path="*" element={<HomePage />} />
+        </Routes>
+      </Suspense>
+    </HashRouter>
+  );
+}

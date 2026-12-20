@@ -1,0 +1,6 @@
+node_modules/
+dist/
+dev-dist/
+.lighthouseci/
+*.log
+.DS_Store
