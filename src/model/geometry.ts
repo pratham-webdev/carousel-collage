@@ -1,0 +1,47 @@
+import type { Aspect, Box, Element, Template } from "./types";
+
+/** Every slide is this many rpx wide. */
+export const SLIDE_W = 1080;
+export const MIN_SLIDES = 1;
+export const MAX_SLIDES = 20;
+
+const SLIDE_H: Record<Aspect, number> = {
+  "4:5": 1350,
+  "3:4": 1440,
+  "1:1": 1080,
+  "9:16": 1920,
+};
+
+export function slideHeight(aspect: Aspect): number {
+  return SLIDE_H[aspect];
+}
+
+export function canvasSize(doc: Pick<Template, "slideCount" | "aspect">) {
+  return { width: doc.slideCount * SLIDE_W, height: slideHeight(doc.aspect) };
+}
+
+export function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}
+
+/** Axis-aligned bounds of a box after rotation around its centre. */
+export function boxBounds(box: Box) {
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
+  const t = (box.rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(t));
+  const sin = Math.abs(Math.sin(t));
+  const hw = (box.w * cos + box.h * sin) / 2;
+  const hh = (box.w * sin + box.h * cos) / 2;
+  return { minX: cx - hw, maxX: cx + hw, minY: cy - hh, maxY: cy + hh };
+}
+
+/** Elements that would extend past a canvas of the given width (rpx). */
+export function elementsOutside(elements: Element[], width: number): Element[] {
+  return elements.filter((el) => boxBounds(el.box).maxX > width + 0.5);
+}
+
+/** Does [minX, maxX] overlap the visible range [x0, x1]? */
+export function overlapsRange(minX: number, maxX: number, x0: number, x1: number): boolean {
+  return maxX >= x0 && minX <= x1;
+}

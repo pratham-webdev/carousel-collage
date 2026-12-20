@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { migrateTemplate } from "./migrate";
+import { bundledTemplateIds, loadBundledTemplate } from "../templates";
+
+const valid = {
+  schemaVersion: 1, id: "t", name: "T", tags: [], slideCount: 2, aspect: "4:5",
+  background: { type: "solid", color: "#fff" }, elements: [],
+};
+
+describe("migrateTemplate", () => {
+  it("accepts a valid v1 template", () => {
+    expect(migrateTemplate(valid).id).toBe("t");
+  });
+
+  it("rejects unknown schema versions, bad slide counts and duplicate ids", () => {
+    expect(() => migrateTemplate({ ...valid, schemaVersion: 99 })).toThrow(/schemaVersion/);
+    expect(() => migrateTemplate({ ...valid, slideCount: 21 })).toThrow(/slideCount/);
+    expect(() => migrateTemplate({ ...valid, aspect: "2:1" })).toThrow(/aspect/);
+    const el = { kind: "shape", id: "a", shape: "rect", box: { x: 0, y: 0, w: 1, h: 1, rotation: 0 } };
+    expect(() => migrateTemplate({ ...valid, elements: [el, el] })).toThrow(/Duplicate/);
+  });
+});
+
+describe("bundled templates", () => {
+  it.each(bundledTemplateIds())("%s loads and fits its canvas", (id) => {
+    const t = loadBundledTemplate(id)!;
+    expect(t).not.toBeNull();
+    for (const el of t.elements) {
+      expect(el.box.x).toBeGreaterThanOrEqual(0);
+      expect(el.box.x + el.box.w).toBeLessThanOrEqual(t.slideCount * 1080);
+    }
+  });
+});
