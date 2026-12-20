@@ -16,7 +16,7 @@ SCRL ("Photo Collage Maker" by Appostrophe AB, iOS) is a freemium app built arou
 | **Template library** | Hundreds of curated layouts, with new ones added regularly. |
 | **Make your own** | A blank canvas (for example black or white) where you place photos freely and add text, stickers and shapes. |
 | **Slide count** | Up to about 20 slides. The free tier is limited to 10. |
-| **Media** | Photos and video. Solid and gradient backgrounds. Background removal. |
+| **Media** | Photos and video. Solid and gradient backgrounds. Background removal. *(This app: photos only.)* |
 | **Export** | One image per slide, a panorama video that scrolls by itself, or posting straight to Instagram or TikTok. |
 
 **Takeaway for a personal version:** the core is (1) a canvas that spans slides, (2) two ways to fill it: **templates with photo frames** and a **freeform "make your own" canvas**, and (3) export sliced into separate slides.
@@ -36,7 +36,8 @@ SCRL ("Photo Collage Maker" by Appostrophe AB, iOS) is a freemium app built arou
 - iOS/Safari support.
 - Accounts, a backend, a template marketplace, payments.
 - Posting directly to Instagram. The Instagram publishing API needs a Business/Creator account and a server. Sharing or downloading the images and posting by hand is enough.
-- AI features such as background removal (possible later, see §9).
+- Video of any kind: no video in frames and no panorama-video export. Photos only.
+- AI features such as background removal (possible later, see §10).
 
 ---
 
@@ -53,7 +54,7 @@ SCRL ("Photo Collage Maker" by Appostrophe AB, iOS) is a freemium app built arou
 | Gestures | `@use-gesture/react` | Pinch-zoom and pan inside frames on touch screens |
 | Export | Canvas `toBlob` → download, and Web Share (`navigator.share({ files })`) | Download saves to the phone's Downloads (visible in Google Photos). Share sends to Instagram or another app |
 | ZIP | `fflate` | "Download all as .zip" on desktop, and project backups |
-| Video (later) | **WebCodecs + `mp4-muxer`** | MP4 output, which Instagram prefers. No special server headers needed (unlike ffmpeg.wasm) |
+| Workers | Web Workers + `comlink` | Image decoding, preview generation and JPEG encoding off the main thread (§7) |
 | PWA | `vite-plugin-pwa` | Offline use and installation |
 | Fonts | **Google Fonts** via Fontsource: a bundled set plus the full library, downloaded once when first used | See §5.6 |
 | Hosting | GitHub Pages or Cloudflare Pages | Static, free, HTTPS (needed for a PWA) |
@@ -197,7 +198,6 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
      - **"Share":** `navigator.share({ files })` opens the Android share sheet, for example to Instagram. Check that `navigator.canShare({ files })` is true first. If one share fails, send batches of up to 10.
 - Files are zero-padded and numbered, so they sort in slide order when picked in Instagram.
 - Optional: the full panorama as one PNG.
-- Later: a panorama video (MP4) that pans across the canvas, 1–2 s per slide.
 
 ### 5.6 Fonts (Google Fonts)
 
@@ -257,15 +257,91 @@ All text fonts come from the [Google Fonts](https://fonts.google.com) library, t
 
 ---
 
-## 7. Project structure
+## 7. Performance
+
+The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy A54 class), not just on a desktop. Performance is planned in from M0, with budgets that are measured, not hoped for.
+
+### 7.1 Budgets
+
+| Area | Target (mid-range Android, Chrome) |
+|---|---|
+| First load (cold, 4G) | Interactive in **< 2.5 s**. Repeat launches (installed, cached) **< 1 s** |
+| Initial JS | **< 150 KB gzipped** for Home. The editor chunk **< 250 KB** gzipped |
+| Editor interaction | Drag, pinch and scroll at **60 fps** (frame time < 16 ms), with 20 photos on a 10-slide canvas |
+| Tap response | Any tap shows feedback in **< 100 ms** |
+| Photo import | Preview visible **< 500 ms** per photo, even for 50 MP originals. UI never freezes |
+| Export, 10 slides at 2× | **< 10 s** total, with the progress bar updating smoothly |
+| Opening a project | **< 1 s** from tap to first frame |
+| Peak memory | **< 600 MB** during export, **< 300 MB** while editing |
+
+### 7.2 Loading
+
+- **Code splitting by route:** Home is tiny. The editor, template editor, export, font picker and template picker are each lazy-loaded chunks.
+- **Load heavy libraries only when needed:** `heic2any` (only for HEIC files), `fflate` (only for zip or backup), the full font list JSON (only when "More fonts" opens), background removal (later).
+- **Fonts:**
+  - Don't load all bundled fonts at startup. Each `@fontsource` font is imported on demand when a project or the picker needs it.
+  - The picker shows **pre-rendered preview images** of font names (one sprite per category, generated at build time), so scrolling the list doesn't load dozens of fonts.
+- **Service worker** precaches the app shell and bundled assets, so repeat launches don't touch the network.
+- **Template thumbnails** are rendered in idle time (`requestIdleCallback`) and cached in IndexedDB, not rendered all at once when the picker opens.
+
+### 7.3 Images
+
+- **Three sizes per photo:**
+
+  | Size | Long edge | Used for |
+  |---|---|---|
+  | Thumbnail | 256 px | Home grid, layer list, photo tray |
+  | Preview | ~2048 px (or displayed size × 2, whichever is smaller) | Editor |
+  | Original | Full size | Export only |
+- **All decoding and resizing runs in a Web Worker** (`createImageBitmap` + `OffscreenCanvas`), so importing 20 photos never blocks touch input. Photos appear one by one as they're ready.
+- **Decoded previews are kept in an LRU cache** with a memory cap. Photos far outside the viewport are released (`ImageBitmap.close()`) and re-decoded when they come back into view.
+- Object URLs are always revoked after use.
+
+### 7.4 Editor rendering (Konva)
+
+- **Layers by update frequency:** background (rarely redrawn), content (photos, text, shapes), and UI (slide guides, selection, `Transformer`). A drag only redraws the layers it touches. The dragged node moves to the UI layer while dragging.
+- **Viewport culling:** nodes that don't intersect the visible area are set `visible(false)`, so a 20-slide canvas costs about the same as a 2-slide one.
+- **No React re-render per pointer move.** Gestures update Konva nodes directly. The result is committed to the Zustand store **once, at gesture end**, which is also the single undo step. Components subscribe with narrow selectors (per element), so editing one element doesn't re-render the rest.
+- **Cheap drawing settings:** `listening(false)` on non-interactive nodes (guides, backgrounds), `perfectDrawEnabled(false)`, `shadowForStrokeEnabled(false)`, `batchDraw()` instead of `draw()`.
+- **Caching:** nodes with shadows or complex clip paths are `cache()`d into a bitmap and re-cached only when they change.
+- **Photo filters** (brightness, contrast, saturation) use the canvas 2D `ctx.filter` (CSS filters, fast in Chrome), not Konva's pixel-by-pixel JavaScript filters.
+- **Pixel ratio:** capped at 2 (§5.3). During pinch-zoom of the whole canvas, render at pixel ratio 1 and sharpen when the gesture ends.
+
+### 7.5 Export
+
+- Slides are rendered one at a time (§6.1). Between slides the app **yields to the browser** (`scheduler.yield()` or `setTimeout(0)`), so the progress bar and Cancel button stay responsive.
+- **JPEG encoding runs in a worker:** the rendered slide is handed over with `transferToImageBitmap()`, and the worker encodes it with `OffscreenCanvas.convertToBlob()` while the main thread renders the next slide.
+- For each slide, only photos that overlap it are decoded (§6.2), at the size that slide needs.
+
+### 7.6 Saving
+
+- **Autosave is debounced** (about 1 s after the last change) and writes **only the project JSON**. Photo blobs are written once, at import, and never re-saved.
+- IndexedDB writes are batched in one transaction. The editor never waits on a save to respond.
+- Backup zip creation runs in a worker (`fflate` supports this).
+
+### 7.7 Measuring
+
+- **Test device:** a real mid-range Android phone, profiled through Chrome DevTools remote debugging (Performance and Memory panels).
+- **Bundle budget in CI:** `size-limit` fails the build if a chunk goes over its budget (§7.1).
+- **Load budget in CI:** Lighthouse CI on the deployed preview, with mobile throttling.
+- **Dev FPS and memory overlay:** a toggle in the editor showing frame time, Konva draw count and `performance.memory`.
+- **Timings:** `performance.mark()` / `measure()` around import, project open and export, logged in dev builds.
+- **Benchmark fixture:** a 10-slide project with 20 large (48 MP) photos, kept in the repo. A Playwright script times opening and exporting it, so regressions show up.
+- **Every milestone ends with a performance check** against §7.1 on the test phone.
+
+---
+
+## 8. Project structure
 
 ```
 scrl-template-app/
 ├─ public/
 │  └─ stickers/
 ├─ templates/                # built-in template JSON (version-controlled)
+├─ bench/                   # benchmark fixture project + Playwright timing script
 ├─ scripts/
-│  └─ update-font-list.ts    # fetches the Fontsource font list (no key)
+│  ├─ update-font-list.ts    # fetches the Fontsource font list (no key)
+│  └─ font-previews.ts       # builds font-name preview sprites for the picker
 ├─ src/
 │  ├─ app/                   # routes: Home, Picker, Editor, TemplateEditor, Export
 │  ├─ canvas/
@@ -278,8 +354,10 @@ scrl-template-app/
 │  ├─ model/                 # types, migrate(), cover-fit + clamp math
 │  ├─ store/                 # zustand + undo (one step per gesture)
 │  ├─ storage/               # Dexie: projects, blobs (ref-counted), fonts, backup/restore
-│  ├─ export/                # per-slide render, download, share, zip, video
+│  ├─ export/                # per-slide render, download, share, zip
 │  ├─ fonts/                 # bundled imports, font-list.json, loader, picker
+│  ├─ workers/               # image decode/resize, JPEG encode, zip (comlink)
+│  ├─ perf/                  # dev FPS/memory overlay, timing marks
 │  └─ lib/                   # image decode/resize, HEIC fallback
 ├─ index.html
 ├─ vite.config.ts
@@ -288,33 +366,34 @@ scrl-template-app/
 
 ---
 
-## 8. Milestones
+## 9. Milestones
 
 | # | Milestone | Done when |
 |---|---|---|
-| **M0** | Scaffolding | Vite + React + TS + Konva + PWA plugin, deployed to Pages, installed on my Android phone. |
-| **M1** | Canvas and model | rpx model, large-stage editor with slide guides, a hard-coded 3-slide template rendered. Store with undo built in. |
-| **M2** | Photos and persistence | Fill frames (pan, zoom, rotate with clamping). Photos stored with previews. **Autosave** to IndexedDB. Backup and restore. |
-| **M3** | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram. **First usable version.** |
+| **M0** | Scaffolding | Vite + React + TS + Konva + PWA plugin, deployed to Pages, installed on my Android phone. Route code splitting, `size-limit` and Lighthouse CI set up. |
+| **M1** | Canvas and model | rpx model, large-stage editor with slide guides, a hard-coded 3-slide template rendered. Store with undo built in. Layered stage, viewport culling, dev FPS overlay. |
+| **M2** | Photos and persistence | Fill frames (pan, zoom, rotate with clamping). Photo pipeline in a worker (thumbnail, preview, original). **Autosave** (debounced) to IndexedDB. Backup and restore. |
+| **M3** | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram. JPEG encoding in a worker. Benchmark fixture meets the export budget. **First usable version.** |
 | **M4** | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
-| **M5** | Text | Text tool, the bundled Google Fonts set, font picker, wrap-once text. |
+| **M5** | Text | Text tool, the bundled Google Fonts set (loaded on demand), font picker with preview sprites, wrap-once text. |
 | **M6** | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
 | **M7** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |
 | **M8** | Polish | Instagram preview mode, seam warnings, photo filters, auto-fill, gradients and stickers. Grow the library to 15–20 templates. |
-| **M9** | Extras | Panorama MP4 export (WebCodecs), video in frames, background removal. |
+| **M9** | Extras | Background removal, smart auto-layout. |
+
+Every milestone ends with a performance check against the budgets in §7.1, on the test phone.
 
 ---
 
-## 9. Future ideas
+## 10. Future ideas
 - **Background removal** in the browser: `@imgly/background-removal` (WASM/ONNX). No server needed.
-- **Video in frames:** a `<video>` element as the Konva image source, exported through WebCodecs.
 - **Smart auto-layout:** given N photos, generate a freeform layout that balances portrait and landscape shots.
 - **Face-aware seam warning:** flag faces that a slide boundary cuts through (the browser's FaceDetector API or a small model).
 - **Profile-grid preview:** how slide 1 looks in the 3:4 profile grid.
 
 ---
 
-## 10. Starter template ideas (originals to design)
+## 11. Starter template ideas (originals to design)
 1. **Film strip:** 3 slides, a run of equal frames with a black border and sprocket-hole stickers.
 2. **Hero spill:** 2 slides, one large photo crossing the seam plus 2 small photos on slide 2.
 3. **Staggered polaroids:** 4 slides, rotated white-bordered frames placed across each seam.
@@ -325,7 +404,7 @@ scrl-template-app/
 
 ---
 
-## 11. Changes after the adversarial review
+## 12. Changes after the adversarial review
 
 | Review finding | Change |
 |---|---|
@@ -333,16 +412,16 @@ scrl-template-app/
 | The editor stage could exhaust memory | Large-stage pattern, `pixelRatio` cap of 2 (§5.3) |
 | Decoding full-size photos at export could crash | Decode per slide, only overlapping photos, at the needed size, then `close()` (§6.2) |
 | Share fails after a long render | Two-step export: Render, then Download or Share (§5.5) |
-| No saving until M4 risked losing work | Autosave, backup and undo moved to M1–M2 (§8) |
+| No saving until M4 risked losing work | Autosave, backup and undo moved to M1–M2 (§9) |
 | The rotated cover clamp was underspecified | Formula and corner-based clamp (§6.3) |
 | Text could wrap differently in the export | Wrap once at reference size, then scale (§6.6) |
 | `clipFunc` clips shadows | Shadow drawn behind the clip group (§6.4) |
 | Font load failures went undetected, and the service-worker cache was fragile | `document.fonts.check`, font files stored in IndexedDB (§5.6) |
 | The font list needed a Google API key | Fontsource API, no key (§5.6) |
 | No schema versioning | `schemaVersion` + `migrate()` (§4) |
-| ffmpeg.wasm needs special server headers | WebCodecs + mp4-muxer (§3) |
+| ffmpeg.wasm needs special server headers | Video dropped from scope entirely |
 | Slide-count limits disagreed (1–20, 1–10, ≤10) | 1–20 everywhere; share batches of 10 are only a fallback (§4, §5.5) |
-| Overbuilt for one user | Templates hand-written first; template editor trimmed and moved later (§8) |
+| Overbuilt for one user | Templates hand-written first; template editor trimmed and moved later (§9) |
 | iOS-specific items (canvas cap, Safari storage, HEIC via file input) | Dropped: target is Android Chrome and desktop |
 
 ---
