@@ -51,6 +51,7 @@ SCRL ("Photo Collage Maker" by Appostrophe AB, iOS) is a freemium app built arou
 | ZIP fallback | `fflate` | Desktop download of all slides at once |
 | Video (later) | `MediaRecorder` on `canvas.captureStream()`, or `ffmpeg.wasm` | Panorama video that scrolls by itself |
 | PWA | `vite-plugin-pwa` | Offline use and installation |
+| Fonts | **Google Fonts**: a curated set bundled with `@fontsource/*`, plus the full library loaded on demand | Free, open-licensed (OFL/Apache) fonts that work offline. See §5.6 |
 
 **Alternative:** use **Expo (React Native) + `@shopify/react-native-skia`** for a true native app, with better camera-roll access and saving straight to Photos. It costs more setup, and installing on iOS without TestFlight needs a developer account. Start with the PWA and switch only if it gets in the way.
 
@@ -99,9 +100,16 @@ type Element =
       shadow?: { blur: number; offsetY: number; color: string };
       placeholderLabel?: string }
   | { kind: "text"; id: string; rect: Rect; text: string;
-      font: string; size: number; color: string; align: "left" | "center" | "right";
+      font: FontRef; size: number; color: string; align: "left" | "center" | "right";
       letterSpacing?: number; lineHeight?: number }
   | { kind: "sticker" | "shape"; id: string; rect: Rect; src: string; opacity?: number };
+
+// Google Fonts family, stored by name so templates stay portable
+type FontRef = {
+  family: string;               // e.g. "Playfair Display"
+  weight: number;               // 100–900
+  style: "normal" | "italic";
+};
 ```
 
 ### Project (a filled template)
@@ -157,6 +165,25 @@ type PhotoFill = {
 - Output: N JPEGs (quality 0.92) named `project-01.jpg … project-N.jpg`, shared through the share sheet, plus an optional full panorama PNG.
 - Later: panorama video (MP4/WebM) that pans across the canvas, 1–2 s per slide.
 
+### 5.6 Fonts (Google Fonts)
+
+All text fonts come from the [Google Fonts](https://fonts.google.com) library. They are free and open-licensed (OFL or Apache 2.0), so they can be bundled in the app and used in exported images.
+
+**Two tiers:**
+
+1. **Bundled set (~25 families, works offline).** Installed from npm as `@fontsource/<family>` packages, which are the same Google Fonts files, self-hosted. Only the Latin subset and the weights I actually use (e.g. 400/700) are included, to keep the app small. Starter picks:
+   - *Sans:* Inter, Montserrat, Poppins, DM Sans, Space Grotesk, Archivo
+   - *Serif:* Playfair Display, DM Serif Display, Cormorant Garamond, Fraunces, Lora
+   - *Display:* Bebas Neue, Anton, Abril Fatface, Syne, Unbounded
+   - *Script and handwriting:* Caveat, Dancing Script, Pacifico, Homemade Apple, Satisfy
+   - *Mono:* Space Mono, JetBrains Mono
+2. **Full library (on demand, needs a network connection the first time).** A "More fonts" search in the font picker loads any family from the Google Fonts CSS2 API (`https://fonts.googleapis.com/css2?family=...&display=swap`). The service worker caches `fonts.googleapis.com` (CSS, stale-while-revalidate) and `fonts.gstatic.com` (font files, cache-first, 1 year), so after one use the font works offline too.
+   - The family list for search comes from a JSON file in the repo (`src/fonts/google-fonts.json`: family, category, weights). A small script (`scripts/update-font-list.ts`) regenerates it from the Google Fonts Developer API. That API needs a free API key, used only at build time and kept out of the repo (`GOOGLE_FONTS_API_KEY` env var).
+
+**Font picker UI:** each name is shown in its own typeface. Filter by category (sans, serif, display, handwriting, mono). Recently used fonts stay at the top. Weight and italic toggles show only what the family offers.
+
+**Templates:** a template stores the family name, weight and style (`FontRef`). When a template or project opens, missing fonts are loaded first. If a font can't be loaded (offline and never cached), show a fallback font and a small warning on the text.
+
 ---
 
 ## 6. Key technical problems (and solutions)
@@ -174,7 +201,7 @@ type PhotoFill = {
 
 5. **Seams.** Use full-precision float coordinates and render every slide from the same scene. Then the pixel columns at a slide boundary line up exactly across slides, so the swipe looks seamless.
 
-6. **Same look on screen and in export.** The editor and the exporter share one render function `renderScene(project, scale)`. Fonts must be loaded (`document.fonts.ready`) before export, or text falls back to a system font.
+6. **Same look on screen and in export.** The editor and the exporter share one render function `renderScene(project, scale)`. Fonts must be loaded before drawing, or Konva draws text in a fallback font and does not redraw it later. Before rendering, call `document.fonts.load(`${weight} ${style} 40px "${family}"`)` for every `FontRef` in the project, then redraw the layer. Do the same before export.
 
 7. **Saving to Photos from the web.** `navigator.share({ files: [...] })` with `File` objects (JPEG) shows "Save N Images" on iOS. Keep it under 10 files per share call to be safe. Desktop falls back to a ZIP download.
 
@@ -187,7 +214,6 @@ type PhotoFill = {
 ```
 scrl-template-app/
 ├─ public/
-│  ├─ fonts/                 # self-hosted fonts (offline)
 │  └─ stickers/
 ├─ templates/                # built-in template JSON (version-controlled)
 │  ├─ 3-slide-film-strip.json
@@ -204,7 +230,10 @@ scrl-template-app/
 │  ├─ store/                 # zustand stores + undo/redo
 │  ├─ storage/               # IndexedDB: projects, photos, templates
 │  ├─ export/                # slice → blobs, share, zip, video
+│  ├─ fonts/                 # bundled @fontsource imports, google-fonts.json, loader + picker
 │  └─ lib/                   # image decode/resize, math (cover fit, clamp)
+├─ scripts/
+│  └─ update-font-list.ts    # regenerates google-fonts.json (build-time API key)
 ├─ index.html
 ├─ vite.config.ts
 └─ PLAN.md
@@ -221,7 +250,8 @@ scrl-template-app/
 | **M2** | Photo frames | Pick photos, fill frames, pan, zoom and rotate with clamping. Rect, rounded and circle shapes. |
 | **M3** | Export | Per-slide rendering at 1080 px. Share sheet on iOS, ZIP on desktop. Seams checked on Instagram. **First usable version.** |
 | **M4** | Persistence | Projects and photos in IndexedDB. Home screen with recent projects. Undo/redo. |
-| **M5** | Text and backgrounds | Text tool with fonts, solid and gradient backgrounds, stickers. |
+| **M5** | Text and backgrounds | Text tool with the bundled Google Fonts set and the font picker. Solid and gradient backgrounds, stickers. |
+| **M5b** | Full Google Fonts library | "More fonts" search, on-demand loading, service-worker caching, font list script. |
 | **M6** | Template editor | Make, snap and save templates. Import and export JSON. Template picker with filters. |
 | **M7** | Template library | Design 15–20 of my own templates (1, 2, 3, 4, 5, 10 slides; 4:5 and 1:1). |
 | **M8** | Polish | Instagram preview mode, seam warnings, photo filters, auto-fill, project backup. |
@@ -252,4 +282,5 @@ scrl-template-app/
 - [SCRL: Photo Collage Maker, App Store](https://apps.apple.com/us/app/scrl/id1289057196)
 - [SCRL on screensdesign showcase](https://screensdesign.com/showcase/scrl-photo-collage-maker)
 - [SCRL overview, itechguides](https://www.itechguides.com/products/scrl/)
+- [Google Fonts](https://fonts.google.com) · [CSS2 API](https://developers.google.com/fonts/docs/css2) · [Developer API](https://developers.google.com/fonts/docs/developer_api) · [Fontsource](https://fontsource.org)
 - [SCRL overview, positioniseverything](https://www.positioniseverything.net/tools/scrl/)
