@@ -120,7 +120,8 @@ type Element =
       shadow?: { blur: number; offsetY: number; color: string } }
   | { kind: "photo"; id: string; box: Box;                // freeform photo, placed directly
       blobId: string;
-      crop: { x: number; y: number; w: number; h: number }; // fractions of the source image
+      fit: { zoom: number; offsetX: number; offsetY: number; rotation: number }; // same as a frame fill: the box is the crop window
+      cornerRadius?: number;
       border?: { width: number; color: string };
       shadow?: { blur: number; offsetY: number; color: string } }
   | { kind: "text"; id: string; box: Box; text: string;
@@ -177,7 +178,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - **Freeform mode ("make your own"):**
   - Start: choose slide count, aspect, and background (**Black**, **White**, any colour, gradient or image).
   - "Add photos": pick several, and they land side by side across the slides at a sensible size.
-  - Each photo: move, resize, rotate (Konva `Transformer`), crop (crop mode with handles), border, shadow, duplicate, delete.
+  - Each photo: move, resize, rotate (Konva `Transformer`), crop, border, shadow, duplicate, delete. Crop mode reuses the frame gesture code: the box is the crop window, and you pan, pinch or scroll the photo inside it (double-click or the Crop button to enter, Done or Esc to leave).
   - Add text, stickers and shapes (lines, rectangles, ellipses).
   - Snap to slide edges and centres, and to other elements' edges.
 - Both modes: layer list (forward, back, lock), add or remove slides, change background.
@@ -197,7 +198,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
      - **"Download all":** saves `name-01.jpg … name-NN.jpg` to Downloads, where they appear in Google Photos and Gallery. On desktop, a single .zip.
      - **"Share":** `navigator.share({ files })` opens the Android share sheet, for example to Instagram. Check that `navigator.canShare({ files })` is true first. If one share fails, send batches of up to 10.
 - Files are zero-padded and numbered, so they sort in slide order when picked in Instagram.
-- Optional: the full panorama as one PNG.
+- Optional (not built yet): the full panorama as one PNG.
 
 ### 5.6 Fonts (Google Fonts)
 
@@ -205,7 +206,7 @@ All text fonts come from the [Google Fonts](https://fonts.google.com) library, t
 
 **Two tiers:**
 
-1. **Bundled set (~25 families, works offline from the first launch).** `@fontsource/<family>` npm packages, Latin subset only. Each family includes **every weight it offers, up to a cap** (for example 300–900 for variable fonts), so the weight picker matches what is really there. Starter picks:
+1. **Bundled set (23 families, works offline from the first launch).** `@fontsource-variable/<family>` where a variable version exists (one file covers every weight), otherwise `@fontsource/<family>`; Latin subset only. `scripts/gen-bundled-fonts.mjs` generates `src/fonts/bundled.ts` from the installed packages. The 49 files add about 1.2 MB to the service-worker precache (2.1 MB in all) but load into a page only when a text element uses them. Each family includes **every weight it offers, up to a cap** (for example 300–900 for variable fonts), so the weight picker matches what is really there. Starter picks:
    - *Sans:* Inter, Montserrat, Poppins, DM Sans, Space Grotesk, Archivo
    - *Serif:* Playfair Display, DM Serif Display, Cormorant Garamond, Fraunces, Lora
    - *Display:* Bebas Neue, Anton, Abril Fatface, Syne, Unbounded
@@ -220,7 +221,7 @@ All text fonts come from the [Google Fonts](https://fonts.google.com) library, t
 - Before rendering a project (editor or export), load every `FontRef` in it, then check with `document.fonts.check(...)`. `document.fonts.load()` resolves with an empty array, not an error, when a font is missing, so its result can't be trusted on its own.
 - If a font is unavailable (offline and never downloaded), draw a fallback font and show a warning icon on the text node.
 
-**Font picker UI:** each name is shown in its own typeface (preview images, or the font loaded on scroll). Filter by category. Recently used fonts stay at the top. Weight and italic toggles show only what the family offers.
+**Font picker UI:** each name is shown in its own typeface, loaded as its row scrolls into view (the bundled files are local, so no preview images are needed). Filter by category. Recently used fonts stay at the top. Weight and italic toggles show only what the family offers.
 
 ---
 
@@ -253,7 +254,7 @@ All text fonts come from the [Google Fonts](https://fonts.google.com) library, t
    - Call `navigator.storage.persist()`. Installed PWAs are usually granted it on Chrome.
    - Chrome can still clear data under storage pressure, and clearing site data or uninstalling deletes everything.
    - So **"Back up all" (a .zip of JSON and photo blobs) and "Restore" arrive with persistence (M2), not at the end.**
-   - **Photo cleanup:** blobs are reference-counted across projects (and undo history for the open project), and unused blobs are deleted when a project closes.
+   - **Photo cleanup:** when the home screen opens (no editor open, so no undo history can still need a photo), photos that no project refers to are deleted. Deleting a project does the same. This mark-and-sweep is simpler than reference counts and just as safe.
 
 ---
 
@@ -310,12 +311,15 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 ### 7.5 Export
 
 - Slides are rendered one at a time (§6.1). Between slides the app **yields to the browser** (`scheduler.yield()` or `setTimeout(0)`), so the progress bar and Cancel button stay responsive.
-- **JPEG encoding runs in a worker:** the rendered slide is handed over with `transferToImageBitmap()`, and the worker encodes it with `OffscreenCanvas.convertToBlob()` while the main thread renders the next slide.
+- **JPEG encoding off the main thread:** `canvas.toBlob()` already encodes on a background thread in Chrome, so no extra worker is needed. (Changed during M3: a worker hand-off would only add copies.)
 - For each slide, only photos that overlap it are decoded (§6.2), at the size that slide needs.
+- **The 2048 px preview is used instead of the original when it is already big enough** for the size the photo is drawn at (typical at 1×). Photos that cross into the next slide stay decoded for it instead of being decoded twice.
+- **Measured** (`bench/export-bench.cjs`, 20 × 48 MP photos on 10 slides, desktop Chromium as a Pixel 7): export 3.6 s at 2× and 0.9 s at 1×, open 35 ms, import about 450 ms per photo. Still to measure on a real mid-range phone.
 
 ### 7.6 Saving
 
-- **Autosave is debounced** (about 1 s after the last change) and writes **only the project JSON**. Photo blobs are written once, at import, and never re-saved.
+- **Autosave is debounced** (about 1 s after the last change, but **at least every 2 s** while changes keep coming) and writes **only the project JSON**, as a single write. Photo blobs are written once, at import, and never re-saved. Thumbnails live in their own table, so a save never needs a read first.
+- A save is also started when the page is hidden. Found in M3 testing: a save started during a hard reload may not finish, so up to about 2 s of edits can be lost if the app is killed abruptly. Switching apps hides the page first, while it is still alive, so the save completes there.
 - IndexedDB writes are batched in one transaction. The editor never waits on a save to respond.
 - Backup zip creation runs in a worker (`fflate` supports this).
 
@@ -347,7 +351,7 @@ scrl-template-app/
 │  ├─ canvas/
 │  │  ├─ renderScene.tsx     # shared by editor + exporter
 │  │  ├─ PhotoFrame.tsx      # clip + pan/zoom/rotate (template mode)
-│  │  ├─ FreePhoto.tsx       # transform + crop (freeform mode)
+│  │  ├─ snapping.ts         # snap lines for freeform moves
 │  │  ├─ TextNode.tsx        # wraps once at reference size
 │  │  ├─ SlideGuides.tsx
 │  │  └─ snapping.ts
@@ -368,16 +372,16 @@ scrl-template-app/
 
 ## 9. Milestones
 
-**Progress:** M1 is done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
+**Progress:** M1–M5 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
 
 | # | Milestone | Done when |
 |---|---|---|
 | **M0** ✅ (deploy pending) | Scaffolding | Vite + React + TS + Konva + PWA plugin, deployed to Pages, installed on my Android phone. Route code splitting, `size-limit` and Lighthouse CI set up. |
 | **M1** ✅ | Canvas and model | rpx model, large-stage editor with slide guides, a hard-coded 3-slide template rendered. Store with undo built in. Layered stage, viewport culling, dev FPS overlay. |
-| **M2** | Photos and persistence | Fill frames (pan, zoom, rotate with clamping). Photo pipeline in a worker (thumbnail, preview, original). **Autosave** (debounced) to IndexedDB. Backup and restore. |
-| **M3** | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram. JPEG encoding in a worker. Benchmark fixture meets the export budget. **First usable version.** |
-| **M4** | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
-| **M5** | Text | Text tool, the bundled Google Fonts set (loaded on demand), font picker with preview sprites, wrap-once text. |
+| **M2** ✅ | Photos and persistence | Fill frames (pan, zoom, rotate with clamping). Photo pipeline in a worker (thumbnail, preview, original). **Autosave** (debounced) to IndexedDB. Backup and restore. |
+| **M3** ✅ | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram (still to do by hand). JPEG encoding off the main thread. Benchmark fixture meets the export budget. **First usable version.** |
+| **M4** ✅ | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
+| **M5** ✅ | Text | Text tool, the bundled Google Fonts set (loaded on demand), font picker (names in their own face), wrap-once text. |
 | **M6** | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
 | **M7** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |
 | **M8** | Polish | Instagram preview mode, seam warnings, photo filters, auto-fill, gradients and stickers. Grow the library to 15–20 templates. |

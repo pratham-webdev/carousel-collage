@@ -1,20 +1,27 @@
 import "./konvaSetup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Layer, Stage } from "react-konva";
-import type Konva from "konva";
-import { boxBounds, canvasSize, overlapsRange } from "../model/geometry";
+import { Group, Layer, Line, Stage, Transformer } from "react-konva";
+import Konva from "konva";
+import { boxBounds, canvasSize } from "../model/geometry";
+import type { Element, PhotoFill, PhotoFit } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
-import { BackgroundNode } from "./BackgroundNode";
-import { ElementNode } from "./ElementNode";
+import { EditorHandlersProvider, type EditorHandlers } from "./editorContext";
+import { SceneBackground, SceneElements } from "./SceneContent";
 import { SelectionOutline } from "./SelectionOutline";
 import { SlideGuides } from "./SlideGuides";
+import { snapBox } from "./snapping";
+import { withMeasuredHeight } from "./textLayout";
 import { VIEW_MARGIN, clampStageX, fitScale, stageY, visibleRange } from "./viewport";
 
 type Props = {
   width: number;
   height: number;
   stageRef: React.RefObject<Konva.Stage | null>;
+  /** Tap on a photo frame (open the picker if it's empty). */
+  onFrameTap: (frameId: string) => void;
 };
+
+const SNAP_PX = 8;
 
 /**
  * The editor canvas, using the "large stage" pattern (PLAN.md §5.3 / §7.4):
@@ -22,16 +29,28 @@ type Props = {
  *
  * Layers by update frequency:
  *  - background: the canvas fill, rarely redrawn
- *  - content: photos, text, shapes (culled to the visible range)
- *  - ui: slide guides and selection, never exported
+ *  - content: photos, text, shapes (culled to the visible range), plus the transformer
+ *  - ui: slide guides, snap guides and selection, never exported
  */
-export function EditorStage({ width, height, stageRef }: Props) {
+export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
   const doc = useEditorStore((s) => s.doc);
+  const fills = useEditorStore((s) => s.fills);
+  const mode = useEditorStore((s) => s.meta.mode);
   const selectedId = useEditorStore((s) => s.selectedId);
+  const cropId = useEditorStore((s) => s.cropId);
   const select = useEditorStore((s) => s.select);
+  const setCropId = useEditorStore((s) => s.setCropId);
   const commitBox = useEditorStore((s) => s.commitBox);
+  const commitFill = useEditorStore((s) => s.commitFill);
+  const commitFit = useEditorStore((s) => s.commitFit);
+  const updateElement = useEditorStore((s) => s.updateElement);
+  const editingTextId = useEditorStore((s) => s.editingTextId);
+  const setEditingText = useEditorStore((s) => s.setEditingText);
   const contentRef = useRef<Konva.Layer>(null);
+  const transformerRef = useRef<Konva.Transformer>(null);
+  const guidesRef = useRef<Konva.Group>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const freeform = mode === "freeform";
 
   const { width: canvasW, height: canvasH } = canvasSize(doc);
   const scale = fitScale(width, height, canvasW, canvasH);
@@ -56,10 +75,10 @@ export function EditorStage({ width, height, stageRef }: Props) {
     for (const node of layer.getChildren()) {
       const b = bounds.get(node.id());
       if (!b) continue;
-      const dragging = node.isDragging();
-      node.visible(dragging || overlapsRange(b.minX, b.maxX, x0, x1));
+      const keep = node.isDragging() || node.id() === selectedId;
+      node.visible(keep || overlapsRange(b.minX, b.maxX, x0, x1));
     }
-  }, [bounds, scale, width, stageRef]);
+  }, [bounds, scale, width, stageRef, selectedId]);
 
   const cullFrame = useRef(0);
   const scheduleCull = useCallback(() => {
@@ -106,6 +125,35 @@ export function EditorStage({ width, height, stageRef }: Props) {
     stage.batchDraw();
   };
 
+  // ----- snapping guides (drawn imperatively during a drag) -----
+  const showGuides = useCallback(
+    (xs: number[], ys: number[]) => {
+      const g = guidesRef.current;
+      if (!g) return;
+      g.destroyChildren();
+      const px = 1 / scale;
+      for (const x of xs) {
+        g.add(new Konva.Line({ points: [x, -20 * px, x, canvasH + 20 * px], stroke: "#22c3ff", strokeWidth: px, listening: false }));
+      }
+      for (const yy of ys) {
+        g.add(new Konva.Line({ points: [-20 * px, yy, canvasW + 20 * px, yy], stroke: "#22c3ff", strokeWidth: px, listening: false }));
+      }
+      g.getLayer()?.batchDraw();
+    },
+    [scale, canvasW, canvasH],
+  );
+
+  const onDragSnap = useCallback(
+    (node: Konva.Node, el: Element) => {
+      if (!freeform) return;
+      const box = { ...el.box, x: node.x() - el.box.w / 2, y: node.y() - el.box.h / 2 };
+      const r = snapBox(box, doc, el.id, SNAP_PX / scale);
+      if (r.dx || r.dy) node.position({ x: node.x() + r.dx, y: node.y() + r.dy });
+      showGuides(r.guidesX, r.guidesY);
+    },
+    [freeform, doc, scale, showGuides],
+  );
+
   const onSelect = useCallback((id: string) => select(id), [select]);
   const onDragBegin = useCallback(
     (id: string) => {
@@ -117,12 +165,104 @@ export function EditorStage({ width, height, stageRef }: Props) {
   const onCommitMove = useCallback(
     (id: string, x: number, y: number) => {
       setDraggingId(null);
+      showGuides([], []);
       commitBox(id, { x, y });
     },
-    [commitBox],
+    [commitBox, showGuides],
+  );
+  const onCommitFill = useCallback((id: string, fill: PhotoFill) => commitFill(id, fill), [commitFill]);
+  const onCommitFit = useCallback((id: string, fit: PhotoFit) => commitFit(id, fit), [commitFit]);
+  const onEnterCrop = useCallback((id: string) => setCropId(id), [setCropId]);
+  const onEditText = useCallback((id: string) => setEditingText(id), [setEditingText]);
+
+  // Template mode: a selected photo frame is adjusted directly. Freeform: only in crop mode.
+  const adjustId = freeform ? cropId : selectedId;
+
+  const handlers = useMemo<EditorHandlers>(
+    () => ({
+      selectedId,
+      adjustId,
+      onSelect,
+      onDragBegin,
+      onCommitMove,
+      onFrameTap,
+      onCommitFill,
+      onCommitFit,
+      onEnterCrop,
+      onDragSnap,
+      onEditText,
+      editingTextId,
+      framesMovable: freeform,
+    }),
+    [selectedId, adjustId, onSelect, onDragBegin, onCommitMove, onFrameTap, onCommitFill, onCommitFit, onEnterCrop, onDragSnap, onEditText, editingTextId, freeform],
   );
 
   const selected = selectedId ? doc.elements.find((el) => el.id === selectedId) : undefined;
+  const transformable = freeform && !!selected && cropId !== selected.id && editingTextId !== selected.id;
+
+  // Attach the transformer to the selected node (freeform only).
+  useEffect(() => {
+    const tr = transformerRef.current;
+    const layer = contentRef.current;
+    if (!tr || !layer) return;
+    const node = transformable && selected ? layer.findOne(`#${selected.id}`) : undefined;
+    tr.nodes(node ? [node] : []);
+    tr.getLayer()?.batchDraw();
+  }, [transformable, selected]);
+
+  /** Side handles on text change the wrap width live instead of stretching the letters. */
+  const onTransform = () => {
+    const tr = transformerRef.current;
+    const node = tr?.nodes()[0] as Konva.Group | undefined;
+    if (!tr || !node || selected?.kind !== "text") return;
+    const anchor = tr.getActiveAnchor();
+    if (anchor !== "middle-left" && anchor !== "middle-right") return;
+    const text = node.findOne<Konva.Text>("Text");
+    if (!text) return;
+    const w = Math.max(40, text.width() * node.scaleX());
+    node.scale({ x: 1, y: 1 });
+    node.offsetX(w / 2);
+    text.width(w);
+  };
+
+  const onTransformEnd = () => {
+    const tr = transformerRef.current;
+    const node = tr?.nodes()[0];
+    if (!node || !selected) return;
+    if (selected.kind === "text") {
+      const text = (node as Konva.Group).findOne<Konva.Text>("Text");
+      const k = node.scaleX(); // 1 after a side resize, uniform after a corner one
+      const w = round((text?.width() ?? selected.box.w) * k);
+      const oldH = node.offsetY() * 2 * k;
+      const rotation = round(normalizeAngle(node.rotation()));
+      node.scale({ x: 1, y: 1 });
+      const sized = withMeasuredHeight({ ...selected, size: round(selected.size * k), box: { ...selected.box, w } });
+      // Keep the top edge where it is: move the centre along the rotated vertical axis.
+      const dh = (sized.box.h - oldH) / 2;
+      const rad = (rotation * Math.PI) / 180;
+      const cx = node.x() - Math.sin(rad) * dh;
+      const cy = node.y() + Math.cos(rad) * dh;
+      updateElement(selected.id, {
+        size: sized.size,
+        box: { x: round(cx - w / 2), y: round(cy - sized.box.h / 2), w, h: sized.box.h, rotation },
+      });
+      return;
+    }
+    const w = Math.max(10, selected.box.w * node.scaleX());
+    const h = Math.max(selected.kind === "shape" && selected.shape === "line" ? selected.box.h : 10, selected.box.h * node.scaleY());
+    // Bake the scale into the box; the React render then redraws at scale 1.
+    node.scale({ x: 1, y: 1 });
+    commitBox(selected.id, {
+      x: round(node.x() - w / 2),
+      y: round(node.y() - h / 2),
+      w: round(w),
+      h: round(h),
+      rotation: round(normalizeAngle(node.rotation())),
+    });
+  };
+
+  const isLine = selected?.kind === "shape" && selected.shape === "line";
+  const isText = selected?.kind === "text";
 
   return (
     <Stage
@@ -143,17 +283,79 @@ export function EditorStage({ width, height, stageRef }: Props) {
       style={{ touchAction: "none" }}
     >
       <Layer listening={false}>
-        <BackgroundNode background={doc.background} width={canvasW} height={canvasH} />
+        <SceneBackground doc={doc} />
       </Layer>
       <Layer ref={contentRef}>
-        {doc.elements.map((el) => (
-          <ElementNode key={el.id} el={el} onSelect={onSelect} onDragBegin={onDragBegin} onCommitMove={onCommitMove} />
-        ))}
+        <EditorHandlersProvider value={handlers}>
+          <SceneElements doc={doc} fills={fills} />
+        </EditorHandlersProvider>
+        <Transformer
+          ref={transformerRef}
+          visible={transformable}
+          keepRatio={selected?.kind === "photo" ? false : undefined}
+          enabledAnchors={
+            isLine
+              ? ["middle-left", "middle-right"]
+              : isText
+              ? ["top-left", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-right"]
+              : ["top-left", "top-center", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-center", "bottom-right"]
+          }
+          anchorSize={16}
+          anchorCornerRadius={8}
+          anchorStroke="#3d7eff"
+          anchorFill="#ffffff"
+          borderStroke="#3d7eff"
+          borderStrokeWidth={1.5}
+          rotateAnchorOffset={36}
+          rotationSnaps={[0, 90, 180, 270]}
+          rotationSnapTolerance={4}
+          ignoreStroke
+          flipEnabled={false}
+          boundBoxFunc={(oldBox, newBox) => (Math.abs(newBox.width) < 12 || Math.abs(newBox.height) < 4 ? oldBox : newBox)}
+          onTransform={onTransform}
+          onTransformEnd={onTransformEnd}
+        />
       </Layer>
       <Layer listening={false}>
         <SlideGuides slideCount={doc.slideCount} height={canvasH} scale={scale} />
-        {selected && draggingId !== selected.id && <SelectionOutline box={selected.box} scale={scale} />}
+        <Group ref={guidesRef} />
+        {selected && !transformable && draggingId !== selected.id && (
+          <SelectionOutline box={selected.box} scale={scale} />
+        )}
+        {cropId && selected?.id === cropId && <CropHint box={selected.box} scale={scale} />}
       </Layer>
     </Stage>
   );
+}
+
+function CropHint({ box, scale }: { box: Element["box"]; scale: number }) {
+  const px = 1 / scale;
+  return (
+    <Line
+      points={[box.x, box.y, box.x + box.w, box.y, box.x + box.w, box.y + box.h, box.x, box.y + box.h]}
+      closed
+      stroke="#ffcc00"
+      strokeWidth={2 * px}
+      dash={[8 * px, 5 * px]}
+      x={box.x + box.w / 2}
+      y={box.y + box.h / 2}
+      offsetX={box.x + box.w / 2}
+      offsetY={box.y + box.h / 2}
+      rotation={box.rotation}
+      listening={false}
+    />
+  );
+}
+
+function overlapsRange(minX: number, maxX: number, x0: number, x1: number) {
+  return maxX >= x0 && minX <= x1;
+}
+
+function round(v: number) {
+  return Math.round(v * 100) / 100;
+}
+
+function normalizeAngle(a: number) {
+  const r = ((a % 360) + 360) % 360;
+  return r > 180 ? r - 360 : r;
 }

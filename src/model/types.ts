@@ -37,13 +37,18 @@ export type PhotoFrameElement = {
   shadow?: Shadow;
 };
 
+/**
+ * A freeform photo (make-your-own mode). It works like a rectangular frame
+ * with its own photo: `fit` says how the photo sits in the box (pan/zoom = crop),
+ * so the box can be resized to any shape without stretching the photo.
+ */
 export type PhotoElement = {
   kind: "photo";
   id: string;
   box: Box;
   blobId: string;
-  /** Fractions of the source image. */
-  crop: { x: number; y: number; w: number; h: number };
+  fit: PhotoFit;
+  cornerRadius?: number;
   border?: Border;
   shadow?: Shadow;
 };
@@ -98,4 +103,34 @@ export type Template = {
   background: Background;
   /** Drawn in array order (z-index). */
   elements: Element[];
+};
+
+/** How a photo sits inside a frame or photo box. Resolution-independent. */
+export type PhotoFit = {
+  /** Multiplier on the minimum "cover" scale, ≥ 1. */
+  zoom: number;
+  /** Photo centre offset from the frame centre, as fractions of the frame size. */
+  offsetX: number;
+  offsetY: number;
+  /** Photo rotation inside the frame, degrees. */
+  rotation: number;
+};
+
+/** A photo placed in a template's photo frame. */
+export type PhotoFill = PhotoFit & { blobId: string };
+
+export type ProjectMode = "template" | "freeform";
+
+export type Project = {
+  schemaVersion: typeof SCHEMA_VERSION;
+  id: string;
+  name: string;
+  mode: ProjectMode;
+  templateId: string | null;
+  /** The project's own copy of the layout. */
+  doc: Template;
+  /** Photos placed in photo frames, keyed by frame id. */
+  fills: Record<string, PhotoFill>;
+  createdAt: number;
+  updatedAt: number;
 };

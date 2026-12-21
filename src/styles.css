@@ -46,7 +46,7 @@ button { font: inherit; color: inherit; }
   padding-top: max(8px, env(safe-area-inset-top));
   background: var(--panel); border-bottom: 1px solid #000;
 }
-.tb-title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-title { flex: 1; min-width: 0; font-weight: 600; }
 .tb-group { display: flex; align-items: center; gap: 2px; background: var(--panel-2); border-radius: 10px; }
 .tb-btn {
   min-width: 40px; height: 40px; padding: 0 10px;
@@ -77,3 +77,173 @@ button { font: inherit; color: inherit; }
   .tb-count { display: none; }
   .tb-btn { min-width: 36px; padding: 0 6px; }
 }
+
+/* Buttons */
+.btn {
+  min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px;
+  background: var(--panel-2); cursor: pointer;
+}
+.btn:disabled { opacity: 0.4; cursor: default; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* Home: projects and backup */
+.project-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px;
+}
+.project-card { position: relative; }
+.project-link { display: flex; flex-direction: column; gap: 4px; text-decoration: none; }
+.project-thumb {
+  display: grid; place-items: center; overflow: hidden;
+  border-radius: 10px; background: var(--panel); font-size: 12px;
+}
+.project-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.project-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-meta { font-size: 12px; color: var(--muted); }
+.project-delete {
+  position: absolute; top: 6px; right: 6px; width: 30px; height: 30px;
+  border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff;
+  font-size: 18px; line-height: 1; cursor: pointer;
+}
+.home-backup h2 { font-size: 16px; margin: 32px 0 8px; }
+.home-backup p { font-size: 14px; margin: 0 0 12px; }
+
+/* Editor: title, save state, action bar, toasts */
+.tb-title { display: flex; flex-direction: column; line-height: 1.15; }
+.tb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-badge { font-size: 11px; font-weight: 500; color: var(--muted); }
+.save-error { color: #ff8a8a; }
+.actionbar {
+  display: flex; align-items: center; gap: 8px; min-height: 56px;
+  padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: var(--panel); border-top: 1px solid #000;
+}
+.ab-hint { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }
+.ab-btn {
+  min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px;
+  background: var(--panel-2); cursor: pointer; white-space: nowrap;
+}
+.ab-btn:disabled { opacity: 0.4; cursor: default; }
+.ab-primary { background: var(--accent); color: #fff; }
+.ab-danger { color: #ff8a8a; }
+.toast {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 12px;
+  background: rgba(0, 0, 0, 0.8); font-size: 14px; pointer-events: none;
+}
+@media (max-width: 420px) {
+  .ab-hint { font-size: 12px; }
+}
+
+/* Export sheet */
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.sheet {
+  width: min(560px, 100%); max-height: 92vh; overflow: auto;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 16px 18px max(18px, env(safe-area-inset-bottom));
+  border-radius: 18px 18px 0 0; background: var(--panel);
+}
+@media (min-width: 700px) {
+  .sheet-backdrop { align-items: center; }
+  .sheet { border-radius: 18px; }
+}
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.sheet-head h2 { margin: 0; font-size: 18px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 12px; background: var(--panel-2); }
+.seg button {
+  min-height: 44px; border: 0; border-radius: 9px; background: transparent; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 14px;
+}
+.seg button.on { background: var(--accent); color: #fff; }
+.seg small { font-size: 11px; opacity: 0.8; }
+.btn-primary { background: var(--accent); color: #fff; }
+.wide { width: 100%; }
+.small { font-size: 13px; margin: 0; }
+.warn { color: #ffb86b; }
+progress { height: 10px; accent-color: var(--accent); }
+.export-strip { display: flex; gap: 2px; overflow-x: auto; padding-bottom: 4px; }
+.export-strip img { height: 120px; flex: none; border-radius: 2px; }
+.tb-export { font-size: 14px; font-weight: 600; background: var(--accent); color: #fff; }
+
+/* Freeform action bar */
+.actionbar { position: relative; }
+.ab-scroll { display: flex; align-items: center; gap: 8px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+.ab-scroll::-webkit-scrollbar { display: none; }
+.ab-scroll .ab-hint { flex: none; white-space: nowrap; }
+.ab-on { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ab-crop { background: #2d2a12; }
+.ab-menu {
+  position: absolute; left: 8px; right: 8px; bottom: calc(100% + 8px); z-index: 5;
+  display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-radius: 14px;
+  background: var(--panel); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+.swatches { display: flex; align-items: center; gap: 6px; flex: none; }
+.swatch {
+  width: 32px; height: 32px; flex: none; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer; padding: 0;
+}
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.swatch-custom { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); position: relative; overflow: hidden; }
+.swatch-custom input, .bg-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.bg-chip {
+  position: relative; min-width: 84px; height: 56px; padding: 0 8px; border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.2); cursor: pointer;
+  display: flex; align-items: flex-end; justify-content: flex-start;
+}
+.bg-chip span {
+  font-size: 12px; padding: 2px 6px; margin-bottom: 4px; border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55); color: #fff;
+}
+.bg-chip.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.bg-custom { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); overflow: hidden; }
+
+/* Make your own setup */
+.make-header { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.make-header h1 { font-size: 24px; margin: 0; }
+.make section { margin-top: 20px; }
+.make h2 { font-size: 15px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+.stepper { display: flex; align-items: center; gap: 12px; }
+.stepper .btn { width: 52px; font-size: 22px; }
+.stepper output { min-width: 40px; text-align: center; font-size: 24px; font-weight: 700; }
+.seg-4 { grid-template-columns: repeat(4, 1fr); }
+.bg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.bg-grid .bg-chip { width: 100%; height: 64px; }
+.make-preview { display: flex; align-items: center; gap: 2px; overflow: hidden; padding: 8px; border-radius: 12px; background: #2b2b31; }
+.make-preview div { height: 90px; flex: none; outline: 1px solid rgba(255, 255, 255, 0.15); }
+.make-start { margin-top: 28px; min-height: 52px; font-size: 16px; font-weight: 600; }
+
+/* Typing into a text element */
+.text-edit {
+  position: absolute; z-index: 4; margin: 0; padding: 0; border: 0; resize: none; overflow: hidden;
+  background: transparent; outline: 1.5px dashed #3d7eff; outline-offset: 2px;
+  white-space: pre-wrap; overflow-wrap: break-word; caret-color: #3d7eff;
+}
+.ab-font { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Font picker */
+.font-sheet { max-height: 78vh; display: flex; flex-direction: column; gap: 10px; }
+.chips { display: flex; gap: 6px; overflow-x: auto; flex: none; scrollbar-width: none; }
+.chip {
+  flex: none; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent; color: inherit; font-size: 14px; cursor: pointer;
+}
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.font-list { overflow-y: auto; min-height: 120px; flex: 1; display: flex; flex-direction: column; }
+.font-group { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 10px 4px 4px; }
+.font-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 8px;
+  border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: left; cursor: pointer;
+  content-visibility: auto; contain-intrinsic-size: auto 48px;
+}
+.font-row span { font-size: 24px; line-height: 1.2; }
+.font-row small { color: var(--muted); font-size: 12px; }
+.font-row.on { background: rgba(224, 69, 123, 0.18); outline: 1.5px solid var(--accent); }
+.font-style { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: none; }
+.font-style .chips { flex: 1; min-width: 0; }
+.ab-scroll > * { flex: none; }
+/* Keep the canvas visible above the font sheet so changes show live. */
+.sheet-backdrop.see-through { background: transparent; }
+.font-sheet { max-height: 46vh; }

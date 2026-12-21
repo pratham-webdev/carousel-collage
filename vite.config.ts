@@ -31,6 +31,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        // The HEIC converter is large and rarely needed: fetch it only when a HEIC photo arrives.
+        globIgnores: ["**/heic2any-*.js"],
       },
     }),
   ],

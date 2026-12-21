@@ -1,27 +1,62 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
 import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, elementsOutside } from "../model/geometry";
-import type { Box, Element, Template } from "../model/types";
+import type { Background, Box, Element, PhotoFill, PhotoFit, Project, ProjectMode, Template } from "../model/types";
 
 export type RemoveSlideResult =
   | { ok: true }
   | { ok: false; reason: "min" }
   | { ok: false; reason: "cutoff"; cutOff: Element[] };
 
+type Meta = {
+  id: string;
+  name: string;
+  mode: ProjectMode;
+  templateId: string | null;
+  createdAt: number;
+};
+
 export type EditorState = {
-  /** The document being edited. Only this is tracked by undo/redo. */
+  meta: Meta;
+  /** The layout being edited. Tracked by undo/redo. */
   doc: Template;
+  /** Photos in frames, by frame id. Tracked by undo/redo. */
+  fills: Record<string, PhotoFill>;
   /** UI state: not part of undo history. */
   selectedId: string | null;
 
-  /** Replace the document and clear undo history (e.g. when opening a project). */
-  loadDoc: (doc: Template) => void;
+  /** Open a project and clear undo history. */
+  loadProject: (project: Project) => void;
+  /** The current state as a Project, for saving. */
+  toProject: () => Project;
+  rename: (name: string) => void;
   /**
    * Commit a box change. Gestures update Konva nodes directly while in progress
    * and call this once at the end, so each gesture is exactly one undo step.
    */
   commitBox: (id: string, box: Partial<Box>) => void;
+  /** Set (or clear, with null) the photo in a frame. One undo step. */
+  commitFill: (frameId: string, fill: PhotoFill | null) => void;
+  /** Set several fills at once (auto-fill). One undo step. */
+  commitFills: (fills: Record<string, PhotoFill>) => void;
   select: (id: string | null) => void;
+  /** Freeform: the photo whose crop (pan/zoom) is being adjusted. UI state. */
+  cropId: string | null;
+  setCropId: (id: string | null) => void;
+  /** The text element being typed into (HTML overlay). UI state. */
+  editingTextId: string | null;
+  setEditingText: (id: string | null) => void;
+  /** Add elements on top (one undo step) and select the last one. */
+  addElements: (els: Element[]) => void;
+  /** Change an element's properties (not its box). One undo step. */
+  updateElement: (id: string, patch: Partial<Element>) => void;
+  /** Set a freeform photo's pan/zoom. One undo step. */
+  commitFit: (id: string, fit: PhotoFit) => void;
+  removeElement: (id: string) => void;
+  duplicateElement: (id: string) => string | null;
+  /** Move an element up or down the stacking order. */
+  moveLayer: (id: string, dir: "up" | "down" | "top" | "bottom") => void;
+  setBackground: (bg: Background) => void;
   addSlide: () => boolean;
   /** Pass force=true to remove the last slide even if elements would be cut off. */
   removeLastSlide: (force?: boolean) => RemoveSlideResult;
@@ -30,13 +65,31 @@ export type EditorState = {
 export const useEditorStore = create<EditorState>()(
   temporal(
     (set, get) => ({
+      meta: { id: "", name: "Untitled", mode: "template", templateId: null, createdAt: 0 },
       doc: emptyDoc(),
+      fills: {},
       selectedId: null,
+      cropId: null,
+      editingTextId: null,
 
-      loadDoc: (doc) => {
-        set({ doc, selectedId: null });
+      loadProject: (p) => {
+        set({
+          meta: { id: p.id, name: p.name, mode: p.mode, templateId: p.templateId, createdAt: p.createdAt },
+          doc: p.doc,
+          fills: p.fills,
+          selectedId: null,
+          cropId: null,
+          editingTextId: null,
+        });
         useEditorStore.temporal.getState().clear();
       },
+
+      toProject: () => {
+        const { meta, doc, fills } = get();
+        return { schemaVersion: 1, ...meta, doc, fills, updatedAt: Date.now() };
+      },
+
+      rename: (name) => set((s) => ({ meta: { ...s.meta, name } })),
 
       commitBox: (id, patch) => {
         const { doc } = get();
@@ -56,7 +109,95 @@ export const useEditorStore = create<EditorState>()(
         if (changed) set({ doc: { ...doc, elements } });
       },
 
-      select: (id) => set({ selectedId: id }),
+      commitFill: (frameId, fill) => {
+        const { fills } = get();
+        const current = fills[frameId];
+        if (fill === null) {
+          if (!current) return;
+          const { [frameId]: _removed, ...rest } = fills;
+          set({ fills: rest });
+          return;
+        }
+        if (current && sameFill(current, fill)) return;
+        set({ fills: { ...fills, [frameId]: fill } });
+      },
+
+      commitFills: (next) => {
+        if (Object.keys(next).length === 0) return;
+        set((s) => ({ fills: { ...s.fills, ...next } }));
+      },
+
+      select: (id) =>
+        set((s) => ({
+          selectedId: id,
+          cropId: id === s.cropId ? s.cropId : null,
+          editingTextId: id === s.editingTextId ? s.editingTextId : null,
+        })),
+
+      setEditingText: (id) => set({ editingTextId: id, selectedId: id ?? get().selectedId, cropId: null }),
+
+      setCropId: (id) => set({ cropId: id, selectedId: id ?? get().selectedId }),
+
+      addElements: (els) => {
+        if (els.length === 0) return;
+        const { doc } = get();
+        set({ doc: { ...doc, elements: [...doc.elements, ...els] }, selectedId: els[els.length - 1].id });
+      },
+
+      updateElement: (id, patch) => {
+        const { doc } = get();
+        const elements = doc.elements.map((el) => (el.id === id ? ({ ...el, ...patch, id, kind: el.kind } as Element) : el));
+        set({ doc: { ...doc, elements } });
+      },
+
+      commitFit: (id, fit) => {
+        const { doc } = get();
+        const el = doc.elements.find((e) => e.id === id);
+        if (!el || el.kind !== "photo") return;
+        const f = el.fit;
+        if (f.zoom === fit.zoom && f.offsetX === fit.offsetX && f.offsetY === fit.offsetY && f.rotation === fit.rotation) return;
+        const elements = doc.elements.map((e) => (e.id === id ? ({ ...e, fit: { ...fit } } as Element) : e));
+        set({ doc: { ...doc, elements } });
+      },
+
+      removeElement: (id) => {
+        const { doc, fills, selectedId, cropId } = get();
+        const { [id]: _gone, ...rest } = fills;
+        set({
+          doc: { ...doc, elements: doc.elements.filter((el) => el.id !== id) },
+          fills: id in fills ? rest : fills,
+          selectedId: selectedId === id ? null : selectedId,
+          cropId: cropId === id ? null : cropId,
+          editingTextId: get().editingTextId === id ? null : get().editingTextId,
+        });
+      },
+
+      duplicateElement: (id) => {
+        const { doc, fills } = get();
+        const el = doc.elements.find((e) => e.id === id);
+        if (!el) return null;
+        const copy = { ...structuredClone(el), id: uid(), box: { ...el.box, x: el.box.x + 40, y: el.box.y + 40 } } as Element;
+        const nextFills = fills[id] ? { ...fills, [copy.id]: { ...fills[id] } } : fills;
+        set({ doc: { ...doc, elements: [...doc.elements, copy] }, fills: nextFills, selectedId: copy.id });
+        return copy.id;
+      },
+
+      moveLayer: (id, dir) => {
+        const { doc } = get();
+        const i = doc.elements.findIndex((e) => e.id === id);
+        if (i < 0) return;
+        const els = [...doc.elements];
+        const [el] = els.splice(i, 1);
+        const to = dir === "up" ? Math.min(els.length, i + 1) : dir === "down" ? Math.max(0, i - 1) : dir === "top" ? els.length : 0;
+        if (to === i) return;
+        els.splice(to, 0, el);
+        set({ doc: { ...doc, elements: els } });
+      },
+
+      setBackground: (background) => {
+        const { doc } = get();
+        set({ doc: { ...doc, background } });
+      },
 
       addSlide: () => {
         const { doc } = get();
@@ -76,13 +217,31 @@ export const useEditorStore = create<EditorState>()(
       },
     }),
     {
-      partialize: (state) => ({ doc: state.doc }),
-      // Only record a history entry when the document object actually changed.
-      equality: (a, b) => a.doc === b.doc,
+      partialize: (state) => ({ doc: state.doc, fills: state.fills }),
+      // Only record a history entry when the document or the fills actually changed.
+      equality: (a, b) => a.doc === b.doc && a.fills === b.fills,
       limit: 100,
     },
   ),
 );
+
+export function uid(): string {
+  return globalThis.crypto?.randomUUID?.().slice(0, 8) ?? Math.random().toString(36).slice(2, 10);
+}
+
+function sameFill(a: PhotoFill, b: PhotoFill) {
+  return (
+    a.blobId === b.blobId && a.zoom === b.zoom && a.offsetX === b.offsetX &&
+    a.offsetY === b.offsetY && a.rotation === b.rotation
+  );
+}
+
+/** Empty photo frames in drawing order. */
+export function emptyFrameIds(state: Pick<EditorState, "doc" | "fills">): string[] {
+  return state.doc.elements
+    .filter((el) => el.kind === "photoFrame" && !state.fills[el.id])
+    .map((el) => el.id);
+}
 
 function emptyDoc(): Template {
   return {

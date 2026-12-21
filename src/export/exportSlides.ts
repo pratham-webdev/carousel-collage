@@ -1,0 +1,142 @@
+import { SLIDE_W } from "../model/geometry";
+import { coverScale } from "../model/photoFit";
+import type { PhotoFill, Template } from "../model/types";
+import { db } from "../storage/db";
+import {
+  canvasToBlob, photoIdsOnSlide, releaseCanvas, renderSlide, type SlideImages,
+} from "../render/renderSlide";
+
+export type ExportOptions = {
+  doc: Template;
+  fills: Record<string, PhotoFill>;
+  /** Output width of one slide: 2160 (2×, default) or 1080 (1×). */
+  slideWidthPx: number;
+  quality?: number;
+  onProgress?: (done: number, total: number) => void;
+  signal?: AbortSignal;
+};
+
+export type ExportedSlide = { index: number; blob: Blob };
+
+/**
+ * Render every slide to a JPEG, one slide at a time (PLAN.md §6.1, §7.5):
+ * - only photos on the current slide are decoded, at the size that slide needs,
+ *   and freed once no later slide needs them;
+ * - each slide's canvas is released before the next one;
+ * - the browser gets a chance to paint between slides (progress, Cancel).
+ * canvas.toBlob encodes off the main thread in Chrome.
+ */
+export async function exportSlides(opts: ExportOptions): Promise<ExportedSlide[]> {
+  const { doc, fills, slideWidthPx, quality = 0.92, onProgress, signal } = opts;
+  const pxPerRpx = slideWidthPx / SLIDE_W;
+  const out: ExportedSlide[] = [];
+  performance.mark("export:start");
+  onProgress?.(0, doc.slideCount);
+
+  // Decoded photos carried over to the next slide (photos that cross a seam).
+  let carried = new Map<string, ImageBitmap>();
+  try {
+    for (let i = 0; i < doc.slideCount; i++) {
+      signal?.throwIfAborted();
+      const images = await decodeForSlide(doc, fills, i, pxPerRpx, carried);
+      const next = new Set(i + 1 < doc.slideCount ? photoIdsOnSlide(doc, fills, i + 1) : []);
+      const canvas = await renderSlide({ doc, fills, images, slide: i, slideWidthPx });
+      try {
+        out.push({ index: i, blob: await canvasToBlob(canvas, "image/jpeg", quality) });
+      } finally {
+        releaseCanvas(canvas);
+      }
+      // Keep what the next slide needs; free the rest now.
+      carried = new Map();
+      for (const [id, bitmap] of images) {
+        if (next.has(id)) carried.set(id, bitmap as ImageBitmap);
+        else (bitmap as ImageBitmap).close();
+      }
+      onProgress?.(i + 1, doc.slideCount);
+      await yieldToBrowser();
+    }
+  } finally {
+    for (const bitmap of carried.values()) bitmap.close();
+  }
+  performance.measure("export", "export:start");
+  return out;
+}
+
+/**
+ * Decode every photo on a slide at the resolution it is drawn at. The 2048 px
+ * preview is used when it is already big enough (typical at 1×); otherwise the
+ * original. Photos already decoded for the previous slide are reused.
+ */
+async function decodeForSlide(
+  doc: Template,
+  fills: Record<string, PhotoFill>,
+  slide: number,
+  pxPerRpx: number,
+  carried: Map<string, ImageBitmap>,
+): Promise<SlideImages> {
+  const images: SlideImages = new Map();
+  const ids = photoIdsOnSlide(doc, fills, slide);
+  for (const id of ids) {
+    const reuse = carried.get(id);
+    if (reuse) {
+      images.set(id, reuse);
+      continue;
+    }
+    const photo = await db.photos.get(id);
+    if (!photo) continue;
+    // Largest on-screen size this photo is drawn at, in export pixels.
+    let neededScale = 0;
+    for (const el of doc.elements) {
+      if (el.kind === "photoFrame" && fills[el.id]?.blobId === id) {
+        const f = fills[el.id];
+        const s = coverScale(el.box.w, el.box.h, photo.width, photo.height, f.rotation) * f.zoom * pxPerRpx;
+        neededScale = Math.max(neededScale, s);
+      } else if (el.kind === "photo" && el.blobId === id) {
+        const f = el.fit;
+        const s = coverScale(el.box.w, el.box.h, photo.width, photo.height, f.rotation) * f.zoom * pxPerRpx;
+        neededScale = Math.max(neededScale, s);
+      }
+    }
+    const scale = Math.min(1, neededScale || 1);
+    const needW = Math.max(1, Math.ceil(photo.width * scale));
+    const needH = Math.max(1, Math.ceil(photo.height * scale));
+    const previewLongEdge = Math.min(2048, Math.max(photo.width, photo.height));
+    const previewEnough = Math.max(needW, needH) <= previewLongEdge;
+    const source = previewEnough ? photo.preview : photo.original;
+    const options: ImageBitmapOptions = { imageOrientation: "from-image" };
+    if (scale < 1) {
+      options.resizeWidth = needW;
+      options.resizeHeight = needH;
+      options.resizeQuality = "high";
+    }
+    images.set(id, await createImageBitmap(source, options));
+  }
+  return images;
+}
+
+function yieldToBrowser(): Promise<void> {
+  const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (s?.yield) return s.yield();
+  return new Promise((r) => setTimeout(r, 0));
+}
+
+export function slideFileName(projectName: string, index: number, total: number) {
+  const digits = Math.max(2, String(total).length);
+  return `${slug(projectName)}-${String(index + 1).padStart(digits, "0")}.jpg`;
+}
+
+export function slug(name: string) {
+  return (
+    name
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "carousel"
+  );
+}
+
+/** Photo frames with no photo: worth a warning before export. */
+export function emptyFrameCount(doc: Template, fills: Record<string, PhotoFill>) {
+  return doc.elements.filter((el) => el.kind === "photoFrame" && !fills[el.id]).length;
+}
