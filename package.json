@@ -84,5 +84,8 @@
       "limit": "250 KB",
       "gzip": true
     }
-  ]
+  ],
+  "engines": {
+    "node": ">=26"
+  }
 }

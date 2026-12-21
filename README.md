@@ -6,6 +6,8 @@ A personal PWA for making seamless, swipeable Instagram carousel collages: one l
 
 ## Develop
 
+Needs Node 26 (the version is in `.nvmrc`; `nvm use` picks it up).
+
 ```bash
 npm install
 npm run dev        # http://localhost:5173
