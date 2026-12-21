@@ -1,0 +1,96 @@
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { loadBundledTemplate } from "../templates";
+import { createBackup, restoreBackup } from "./backup";
+import { db, type StoredPhoto } from "./db";
+import {
+  collectUnusedPhotos, createProject, deleteProject, getProject, listProjects,
+  projectFromTemplate, saveProject, saveThumbnail,
+} from "./projects";
+
+const photo = (id: string): StoredPhoto => ({
+  id,
+  original: new Blob([`orig-${id}`], { type: "image/jpeg" }),
+  preview: new Blob([`prev-${id}`], { type: "image/webp" }),
+  thumb: new Blob([`thumb-${id}`], { type: "image/webp" }),
+  width: 4000,
+  height: 3000,
+  createdAt: 1,
+});
+
+const template = () => loadBundledTemplate("hero-spill-3")!;
+
+beforeEach(async () => {
+  await db.projects.clear();
+  await db.photos.clear();
+});
+
+describe("projects", () => {
+  it("creates, saves and lists projects, newest first", async () => {
+    const a = projectFromTemplate(template(), 100);
+    const b = projectFromTemplate(template(), 200);
+    await createProject(a);
+    await createProject(b);
+    expect((await listProjects()).map((p) => p.id)).toEqual([b.id, a.id]);
+
+    await saveProject({ ...a, name: "Renamed", updatedAt: 300 });
+    const list = await listProjects();
+    expect(list[0].id).toBe(a.id);
+    expect(list[0].name).toBe("Renamed");
+  });
+
+  it("keeps the thumbnail when the project is saved again", async () => {
+    const a = projectFromTemplate(template());
+    await createProject(a);
+    await saveThumbnail(a.id, new Blob(["t"]));
+    await saveProject({ ...a, name: "Again" });
+    expect((await getProject(a.id))?.thumb).toBeDefined();
+  });
+});
+
+describe("unused photo cleanup", () => {
+  it("deletes only photos no project uses", async () => {
+    await db.photos.bulkPut([photo("used"), photo("orphan"), photo("kept")]);
+    const p = projectFromTemplate(template());
+    p.fills.hero = { blobId: "used", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
+    await createProject(p);
+
+    expect(await collectUnusedPhotos(["kept"])).toBe(1);
+    expect((await db.photos.toCollection().primaryKeys()).sort()).toEqual(["kept", "used"]);
+  });
+
+  it("deleting a project removes its photos", async () => {
+    await db.photos.put(photo("p1"));
+    const p = projectFromTemplate(template());
+    p.fills.hero = { blobId: "p1", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
+    await createProject(p);
+    await deleteProject(p.id);
+    expect(await db.photos.count()).toBe(0);
+  });
+});
+
+describe("backup", () => {
+  it("round-trips projects, thumbnails and photos", async () => {
+    await db.photos.put(photo("p1"));
+    const p = projectFromTemplate(template());
+    p.fills.hero = { blobId: "p1", zoom: 1.5, offsetX: 0.1, offsetY: 0, rotation: 5 };
+    await createProject(p);
+    await saveThumbnail(p.id, new Blob(["thumb-bytes"], { type: "image/jpeg" }));
+
+    const backup = await createBackup();
+    await db.projects.clear();
+    await db.photos.clear();
+
+    expect(await restoreBackup(backup)).toEqual({ projects: 1, photos: 1 });
+    const restored = await getProject(p.id);
+    expect(restored?.fills.hero).toEqual(p.fills.hero);
+    expect(await restored?.thumb?.text()).toBe("thumb-bytes");
+    const ph = await db.photos.get("p1");
+    expect(await ph?.original.text()).toBe("orig-p1");
+    expect(ph?.original.type).toBe("image/jpeg");
+  });
+
+  it("rejects files that are not backups", async () => {
+    await expect(restoreBackup(new Blob(["nope"]))).rejects.toThrow();
+  });
+});

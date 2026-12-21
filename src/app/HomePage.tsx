@@ -1,6 +1,60 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { dateStamp, downloadBlob } from "../lib/download";
+import type { StoredProject } from "../storage/db";
+import { collectUnusedPhotos, deleteProject, listProjects } from "../storage/projects";
 
 export default function HomePage() {
+  const [projects, setProjects] = useState<StoredProject[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const restoreRef = useRef<HTMLInputElement>(null);
+
+  const refresh = useCallback(async () => {
+    setProjects(await listProjects());
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    // No editor is open here, so photos no project uses can go (PLAN.md §6.8).
+    void collectUnusedPhotos().catch(() => {});
+  }, [refresh]);
+
+  const onDelete = async (p: StoredProject) => {
+    if (!window.confirm(`Delete “${p.name}”? This can't be undone.`)) return;
+    await deleteProject(p.id);
+    await refresh();
+  };
+
+  const onBackup = async () => {
+    setBusy("Making backup…");
+    try {
+      // fflate loads only when a backup is made (PLAN.md §7.2).
+      const { createBackup } = await import("../storage/backup");
+      downloadBlob(await createBackup(), `carousel-collage-backup-${dateStamp()}.zip`);
+    } catch (e) {
+      window.alert(`Backup failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const onRestore = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusy("Restoring…");
+    try {
+      const { restoreBackup } = await import("../storage/backup");
+      const r = await restoreBackup(file);
+      await refresh();
+      window.alert(`Restored ${r.projects} project${r.projects === 1 ? "" : "s"} and ${r.photos} photo${r.photos === 1 ? "" : "s"}.`);
+    } catch (err) {
+      window.alert(`Restore failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <main className="home">
       <header className="home-header">
@@ -9,8 +63,8 @@ export default function HomePage() {
       </header>
 
       <div className="home-actions">
-        <Link className="card card-primary" to="/editor/hero-spill-3">
-          <span className="card-title">Open demo template</span>
+        <Link className="card card-primary" to="/new/hero-spill-3">
+          <span className="card-title">New from demo template</span>
           <span className="card-sub">3 slides · 4:5 · “Hero spill”</span>
         </Link>
         <div className="card card-disabled" aria-disabled="true">
@@ -25,8 +79,69 @@ export default function HomePage() {
 
       <section className="home-recent">
         <h2>Recent projects</h2>
-        <p className="muted">Projects are saved on this device from M2.</p>
+        {projects === null ? (
+          <p className="muted">Loading…</p>
+        ) : projects.length === 0 ? (
+          <p className="muted">No projects yet. They're saved on this device as you edit.</p>
+        ) : (
+          <ul className="project-grid">
+            {projects.map((p) => (
+              <ProjectCard key={p.id} project={p} onDelete={() => onDelete(p)} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="home-backup">
+        <h2>Backup</h2>
+        <p className="muted">
+          Projects live only on this device. Clearing Chrome's site data or uninstalling the app deletes them, so
+          back up now and then.
+        </p>
+        <div className="row">
+          <button className="btn" onClick={onBackup} disabled={!!busy || !projects?.length}>
+            Back up all
+          </button>
+          <button className="btn" onClick={() => restoreRef.current?.click()} disabled={!!busy}>
+            Restore…
+          </button>
+          {busy && <span className="muted">{busy}</span>}
+        </div>
+        <input ref={restoreRef} type="file" accept=".zip,application/zip" hidden onChange={onRestore} />
       </section>
     </main>
   );
+}
+
+function ProjectCard({ project, onDelete }: { project: StoredProject; onDelete: () => void }) {
+  const url = useMemo(() => (project.thumb ? URL.createObjectURL(project.thumb) : null), [project.thumb]);
+  useEffect(() => () => {
+    if (url) URL.revokeObjectURL(url);
+  }, [url]);
+  const ratio = { "4:5": "4 / 5", "3:4": "3 / 4", "1:1": "1 / 1", "9:16": "9 / 16" }[project.doc.aspect];
+
+  return (
+    <li className="project-card">
+      <Link to={`/p/${project.id}`} className="project-link">
+        <div className="project-thumb" style={{ aspectRatio: ratio }}>
+          {url ? <img src={url} alt="" loading="lazy" decoding="async" /> : <span className="muted">No preview</span>}
+        </div>
+        <span className="project-name">{project.name}</span>
+        <span className="project-meta">
+          {project.doc.slideCount} slides · {relativeTime(project.updatedAt)}
+        </span>
+      </Link>
+      <button className="project-delete" onClick={onDelete} aria-label={`Delete ${project.name}`} title="Delete">
+        ×
+      </button>
+    </li>
+  );
+}
+
+function relativeTime(t: number) {
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(t).toLocaleDateString();
 }

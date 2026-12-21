@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useEditorStore } from "./editorStore";
-import type { Template } from "../model/types";
+import type { Project, Template } from "../model/types";
+import { emptyFrameIds } from "./editorStore";
 
 const doc = (): Template => ({
   schemaVersion: 1, id: "t", name: "T", tags: [], slideCount: 2, aspect: "4:5",
@@ -14,7 +15,12 @@ const doc = (): Template => ({
 const store = () => useEditorStore.getState();
 const history = () => useEditorStore.temporal.getState();
 
-beforeEach(() => store().loadDoc(doc()));
+const project = (): Project => ({
+  schemaVersion: 1, id: "p", name: "P", mode: "template", templateId: "t",
+  doc: doc(), fills: {}, createdAt: 1, updatedAt: 1,
+});
+
+beforeEach(() => store().loadProject(project()));
 
 describe("undo/redo", () => {
   it("starts with empty history after loading a document", () => {
@@ -71,4 +77,56 @@ describe("removing slides", () => {
     for (let i = 0; i < 30; i++) store().addSlide();
     expect(store().doc.slideCount).toBe(20);
   });
+});
+
+describe("photo fills", () => {
+  const fill = (blobId: string) => ({ blobId, zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 });
+
+  it("adding, adjusting and removing a photo are each one undo step", () => {
+    store().commitFill("a", fill("p1"));
+    store().commitFill("a", { ...fill("p1"), zoom: 2 });
+    store().commitFill("a", null);
+    expect(history().pastStates).toHaveLength(3);
+    expect(store().fills.a).toBeUndefined();
+
+    history().undo();
+    expect(store().fills.a.zoom).toBe(2);
+    history().undo();
+    expect(store().fills.a.zoom).toBe(1);
+  });
+
+  it("ignores a commit that changes nothing", () => {
+    store().commitFill("a", fill("p1"));
+    store().commitFill("a", fill("p1"));
+    store().commitFill("b", null);
+    expect(history().pastStates).toHaveLength(1);
+  });
+
+  it("auto-fill is a single undo step", () => {
+    store().commitFills({ a: fill("p1"), b: fill("p2") });
+    expect(history().pastStates).toHaveLength(1);
+    history().undo();
+    expect(store().fills).toEqual({});
+  });
+
+  it("produces a saveable project", () => {
+    store().commitFill("a", fill("p1"));
+    const p = store().toProject();
+    expect(p.id).toBe("p");
+    expect(p.fills.a.blobId).toBe("p1");
+    expect(p.doc.slideCount).toBe(2);
+  });
+});
+
+describe("emptyFrameIds", () => {
+  it("lists frames without a photo, in drawing order", () => {
+    const d = doc();
+    d.elements = [
+      { kind: "photoFrame", id: "f1", shape: "rect", box: { x: 0, y: 0, w: 1, h: 1, rotation: 0 } },
+      { kind: "photoFrame", id: "f2", shape: "rect", box: { x: 0, y: 0, w: 1, h: 1, rotation: 0 } },
+      { kind: "shape", id: "s", shape: "rect", box: { x: 0, y: 0, w: 1, h: 1, rotation: 0 } },
+    ];
+    expect(emptyFrameIds({ doc: d, fills: { f1: fill("x") } })).toEqual(["f2"]);
+  });
+  const fill = (blobId: string) => ({ blobId, zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 });
 });

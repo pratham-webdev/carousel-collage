@@ -99,3 +99,31 @@ export type Template = {
   /** Drawn in array order (z-index). */
   elements: Element[];
 };
+
+/** How a photo sits inside a frame. Resolution-independent. */
+export type PhotoFill = {
+  blobId: string;
+  /** Multiplier on the minimum "cover" scale, ≥ 1. */
+  zoom: number;
+  /** Photo centre offset from the frame centre, as fractions of the frame size. */
+  offsetX: number;
+  offsetY: number;
+  /** Photo rotation inside the frame, degrees. */
+  rotation: number;
+};
+
+export type ProjectMode = "template" | "freeform";
+
+export type Project = {
+  schemaVersion: typeof SCHEMA_VERSION;
+  id: string;
+  name: string;
+  mode: ProjectMode;
+  templateId: string | null;
+  /** The project's own copy of the layout. */
+  doc: Template;
+  /** Photos placed in photo frames, keyed by frame id. */
+  fills: Record<string, PhotoFill>;
+  createdAt: number;
+  updatedAt: number;
+};

@@ -1,53 +1,76 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useStore } from "zustand";
 import type Konva from "konva";
 import { EditorStage } from "../canvas/EditorStage";
 import { MAX_SLIDES, MIN_SLIDES } from "../model/geometry";
+import { migrateProject } from "../model/migrate";
+import { newFill } from "../model/photoFit";
 import { PerfOverlay } from "../perf/PerfOverlay";
-import { useEditorStore } from "../store/editorStore";
-import { loadBundledTemplate } from "../templates";
+import { importPhoto } from "../photos/importPhoto";
+import { getProject } from "../storage/projects";
+import { emptyFrameIds, useEditorStore } from "../store/editorStore";
+import { useAutosave, type SaveStatus } from "./useAutosave";
 
 const PERF_KEY = "perf-overlay";
 
 export default function EditorPage() {
-  const { templateId = "" } = useParams();
+  const { projectId = "" } = useParams();
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const stageRef = useRef<Konva.Stage | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pickTarget = useRef<string | null>(null);
   const size = useElementSize(areaRef);
   const [showPerf, setShowPerf] = useState(() => localStorage.getItem(PERF_KEY) === "1");
+  const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const doc = useEditorStore((s) => s.doc);
-  const loadDoc = useEditorStore((s) => s.loadDoc);
+  const meta = useEditorStore((s) => s.meta);
+  const fills = useEditorStore((s) => s.fills);
+  const selectedId = useEditorStore((s) => s.selectedId);
+  const loadProject = useEditorStore((s) => s.loadProject);
   const addSlide = useEditorStore((s) => s.addSlide);
   const removeLastSlide = useEditorStore((s) => s.removeLastSlide);
   const select = useEditorStore((s) => s.select);
+  const commitFill = useEditorStore((s) => s.commitFill);
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
   const { undo, redo } = useEditorStore.temporal.getState();
+  const saveStatus = useAutosave(loaded);
 
   useEffect(() => {
+    let cancelled = false;
     performance.mark("editor:open-start");
-    try {
-      const template = loadBundledTemplate(templateId);
-      if (!template) {
-        setError(`Template “${templateId}” not found.`);
-        return;
-      }
-      loadDoc(template);
-      setLoaded(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [templateId, loadDoc]);
+    setLoaded(false);
+    getProject(projectId)
+      .then((stored) => {
+        if (cancelled) return;
+        if (!stored) {
+          setError("This project doesn't exist on this device.");
+          return;
+        }
+        const { thumb: _thumb, ...project } = stored;
+        loadProject(migrateProject(project));
+        setLoaded(true);
+      })
+      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, loadProject]);
 
   // Time from opening to the first painted frame (PLAN.md §7.7).
   useEffect(() => {
     if (!loaded || !size) return;
     const raf = requestAnimationFrame(() => {
-      performance.measure("editor:open", "editor:open-start");
+      try {
+        performance.measure("editor:open", "editor:open-start");
+      } catch {
+        // mark missing (e.g. hot reload)
+      }
     });
     return () => cancelAnimationFrame(raf);
   }, [loaded, size]);
@@ -70,6 +93,64 @@ export default function EditorPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo, select]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  // ----- photos -----
+  const openPicker = useCallback((frameId: string | null) => {
+    pickTarget.current = frameId;
+    fileRef.current?.click();
+  }, []);
+
+  const onFrameTap = useCallback(
+    (frameId: string) => {
+      if (useEditorStore.getState().fills[frameId]) select(frameId);
+      else openPicker(frameId);
+    },
+    [select, openPicker],
+  );
+
+  const onFilesPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = "";
+    if (files.length === 0) return;
+
+    // Target frame first, then the empty frames in order (auto-fill).
+    const state = useEditorStore.getState();
+    const target = pickTarget.current;
+    const order = [
+      ...(target ? [target] : []),
+      ...emptyFrameIds(state).filter((id) => id !== target),
+    ].slice(0, files.length);
+    if (order.length === 0) {
+      setNotice("Every frame already has a photo. Tap a photo, then Replace.");
+      return;
+    }
+    if (files.length > order.length) {
+      setNotice(`Only ${order.length} empty frame${order.length === 1 ? "" : "s"}: the extra photos were skipped.`);
+    }
+
+    setImporting({ done: 0, total: order.length });
+    let failed = 0;
+    // One at a time keeps peak memory low; each photo appears as soon as it's ready.
+    for (let i = 0; i < order.length; i++) {
+      try {
+        const id = await importPhoto(files[i]);
+        commitFill(order[i], newFill(id));
+      } catch (err) {
+        console.error(err);
+        failed++;
+      }
+      setImporting({ done: i + 1, total: order.length });
+    }
+    setImporting(null);
+    if (failed) setNotice(`${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`);
+    if (target && useEditorStore.getState().fills[target]) select(target);
+  };
 
   const togglePerf = () => {
     setShowPerf((v) => {
@@ -97,13 +178,19 @@ export default function EditorPage() {
     );
   }
 
+  const selectedFill = selectedId ? fills[selectedId] : undefined;
+  const emptyCount = emptyFrameIds({ doc, fills }).length;
+
   return (
     <div className="editor">
       <header className="toolbar">
         <Link to="/" className="tb-btn" aria-label="Back to home">
           ←
         </Link>
-        <span className="tb-title">{doc.name}</span>
+        <div className="tb-title">
+          <span className="tb-name">{meta.name}</span>
+          <SaveBadge status={saveStatus} />
+        </div>
         <div className="tb-group">
           <button className="tb-btn" onClick={() => undo()} disabled={!canUndo} aria-label="Undo" title="Undo">
             ↶
@@ -144,11 +231,72 @@ export default function EditorPage() {
       </header>
 
       <div className="canvas-area" ref={areaRef}>
-        {loaded && size && <EditorStage width={size.width} height={size.height} stageRef={stageRef} />}
+        {loaded && size && (
+          <EditorStage width={size.width} height={size.height} stageRef={stageRef} onFrameTap={onFrameTap} />
+        )}
         {showPerf && loaded && size && <PerfOverlay stageRef={stageRef} />}
+        {importing && (
+          <div className="toast" role="status">
+            Adding photos {importing.done}/{importing.total}…
+          </div>
+        )}
+        {notice && !importing && (
+          <div className="toast" role="status">
+            {notice}
+          </div>
+        )}
       </div>
+
+      <footer className="actionbar">
+        {selectedId && selectedFill ? (
+          <>
+            <span className="ab-hint">Drag to move · pinch to zoom · double-tap to reset</span>
+            <button className="ab-btn" onClick={() => openPicker(selectedId)}>
+              Replace
+            </button>
+            <button className="ab-btn" onClick={() => commitFill(selectedId, newFill(selectedFill.blobId))}>
+              Reset
+            </button>
+            <button
+              className="ab-btn ab-danger"
+              onClick={() => {
+                commitFill(selectedId, null);
+                select(null);
+              }}
+            >
+              Remove
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="ab-hint">
+              {emptyCount > 0
+                ? `Tap a frame to add a photo · ${emptyCount} empty`
+                : "Tap a photo to adjust it"}
+            </span>
+            <button className="ab-btn ab-primary" onClick={() => openPicker(null)} disabled={emptyCount === 0}>
+              Add photos
+            </button>
+          </>
+        )}
+      </footer>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*,.heic,.heif"
+        multiple
+        hidden
+        onChange={onFilesPicked}
+        data-testid="photo-input"
+      />
     </div>
   );
+}
+
+function SaveBadge({ status }: { status: SaveStatus }) {
+  const text = { saved: "Saved", unsaved: "Editing", saving: "Saving…", error: "Not saved!" }[status];
+  return <span className={`save-badge save-${status}`}>{text}</span>;
 }
 
 function useElementSize(ref: React.RefObject<HTMLElement | null>) {

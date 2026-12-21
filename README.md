@@ -2,7 +2,7 @@
 
 A personal PWA for making seamless, swipeable Instagram carousel collages: one long canvas split into slides, exported as separate images. See [PLAN.md](PLAN.md) for the full plan.
 
-**Status:** M0 (scaffolding) and M1 (canvas and model) are built. The first deploy to GitHub Pages is still pending (see Deploy below). You can open the demo 3-slide template, scroll across the slides, drag elements, undo and redo, and add or remove slides. Photos arrive in M2.
+**Status:** M0–M2 are built: scaffolding, the carousel canvas, and photos with autosave. The first deploy to GitHub Pages is still pending (see Deploy below). You can start a project from the demo template, fill its frames with photos (auto-fill, then pan, pinch-zoom, rotate, double-tap to reset), and everything saves on the device. The home screen lists recent projects and can back up and restore everything as a .zip. Export arrives in M3.
 
 ## Develop
 
@@ -35,6 +35,10 @@ src/
   editor/     editor page (toolbar, shortcuts)
   model/      types (rpx units), geometry, schema migration
   store/      Zustand store with undo/redo (zundo)
+  storage/    IndexedDB (Dexie): projects, photos, backup/restore
+  photos/     photo import, preview cache
+  workers/    image worker (decode, resize, encode)
+  render/     render a slide to an image (thumbnails, export)
   perf/       dev performance overlay
 templates/    bundled template JSON
 scripts/      icon generation

@@ -4,8 +4,9 @@ import { Layer, Stage } from "react-konva";
 import type Konva from "konva";
 import { boxBounds, canvasSize, overlapsRange } from "../model/geometry";
 import { useEditorStore } from "../store/editorStore";
-import { BackgroundNode } from "./BackgroundNode";
-import { ElementNode } from "./ElementNode";
+import type { PhotoFill } from "../model/types";
+import { EditorHandlersProvider, type EditorHandlers } from "./editorContext";
+import { SceneBackground, SceneElements } from "./SceneContent";
 import { SelectionOutline } from "./SelectionOutline";
 import { SlideGuides } from "./SlideGuides";
 import { VIEW_MARGIN, clampStageX, fitScale, stageY, visibleRange } from "./viewport";
@@ -14,6 +15,8 @@ type Props = {
   width: number;
   height: number;
   stageRef: React.RefObject<Konva.Stage | null>;
+  /** Tap on a photo frame (open the picker if it's empty). */
+  onFrameTap: (frameId: string) => void;
 };
 
 /**
@@ -25,8 +28,11 @@ type Props = {
  *  - content: photos, text, shapes (culled to the visible range)
  *  - ui: slide guides and selection, never exported
  */
-export function EditorStage({ width, height, stageRef }: Props) {
+export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
   const doc = useEditorStore((s) => s.doc);
+  const fills = useEditorStore((s) => s.fills);
+  const mode = useEditorStore((s) => s.meta.mode);
+  const commitFill = useEditorStore((s) => s.commitFill);
   const selectedId = useEditorStore((s) => s.selectedId);
   const select = useEditorStore((s) => s.select);
   const commitBox = useEditorStore((s) => s.commitBox);
@@ -122,6 +128,21 @@ export function EditorStage({ width, height, stageRef }: Props) {
     [commitBox],
   );
 
+  const onCommitFill = useCallback((id: string, fill: PhotoFill) => commitFill(id, fill), [commitFill]);
+
+  const handlers = useMemo<EditorHandlers>(
+    () => ({
+      selectedId,
+      onSelect,
+      onDragBegin,
+      onCommitMove,
+      onFrameTap,
+      onCommitFill,
+      framesMovable: mode === "freeform",
+    }),
+    [selectedId, onSelect, onDragBegin, onCommitMove, onFrameTap, onCommitFill, mode],
+  );
+
   const selected = selectedId ? doc.elements.find((el) => el.id === selectedId) : undefined;
 
   return (
@@ -143,12 +164,12 @@ export function EditorStage({ width, height, stageRef }: Props) {
       style={{ touchAction: "none" }}
     >
       <Layer listening={false}>
-        <BackgroundNode background={doc.background} width={canvasW} height={canvasH} />
+        <SceneBackground doc={doc} />
       </Layer>
       <Layer ref={contentRef}>
-        {doc.elements.map((el) => (
-          <ElementNode key={el.id} el={el} onSelect={onSelect} onDragBegin={onDragBegin} onCommitMove={onCommitMove} />
-        ))}
+        <EditorHandlersProvider value={handlers}>
+          <SceneElements doc={doc} fills={fills} />
+        </EditorHandlersProvider>
       </Layer>
       <Layer listening={false}>
         <SlideGuides slideCount={doc.slideCount} height={canvasH} scale={scale} />

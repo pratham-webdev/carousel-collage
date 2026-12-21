@@ -1,0 +1,275 @@
+import { useEffect, useRef } from "react";
+import { Circle, Ellipse, Group, Image as KImage, Rect, Text } from "react-konva";
+import type Konva from "konva";
+import { clampFill, fillPlacement, newFill } from "../model/photoFit";
+import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
+import { useEditorHandlers } from "./editorContext";
+import { usePhotoImage } from "./PhotoSource";
+
+const PLACEHOLDER_FILL = "#d8d2c6";
+const PLACEHOLDER_INK = "#8c8577";
+const TAP_SLOP_PX = 8;
+const DOUBLE_TAP_MS = 320;
+
+type FrameLike = PhotoFrameElement | PhotoElement;
+type Props = { el: FrameLike; fill?: PhotoFill };
+
+/**
+ * A photo frame: the photo clipped to the frame shape, with shadow behind and
+ * border on top (PLAN.md §6.4).
+ *
+ * Gestures (only while the frame is selected and has a photo):
+ * drag to pan, pinch to zoom, two-finger rotate, wheel to zoom, double-tap to reset.
+ * Konva nodes are updated directly during a gesture; the store gets one commit
+ * at the end (one undo step).
+ */
+export function PhotoFrameNode({ el, fill: fillProp }: Props) {
+  const handlers = useEditorHandlers();
+  const fill = el.kind === "photoFrame" ? fillProp : photoElementFill(el);
+  const image = usePhotoImage(fill?.blobId);
+  const imageRef = useRef<Konva.Image>(null);
+  const { w, h } = el.box;
+  const shape = el.kind === "photoFrame" ? el.shape : "rect";
+  const radius = el.kind === "photoFrame" && el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0;
+  const selected = handlers?.selectedId === el.id;
+  const active = !!handlers && selected && !!fill && !!image && el.kind === "photoFrame";
+
+  // Live fill during a gesture; reset whenever the committed fill changes.
+  const live = useRef<PhotoFill | undefined>(fill);
+  useEffect(() => {
+    live.current = fill;
+  }, [fill]);
+
+  const apply = (f: PhotoFill) => {
+    const node = imageRef.current;
+    if (!node || !image) return;
+    const p = fillPlacement(f, w, h, image.width, image.height);
+    node.position({ x: p.x, y: p.y });
+    node.scale({ x: p.scale, y: p.scale });
+    node.rotation(p.rotation);
+    node.getLayer()?.batchDraw();
+  };
+
+  const clamp = (f: PhotoFill) => (image ? clampFill(f, w, h, image.width, image.height) : f);
+
+  // ----- pointer gestures -----
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const base = useRef<{ fill: PhotoFill; pts: { x: number; y: number }[] } | null>(null);
+  const moved = useRef(false);
+  const downAt = useRef(0);
+  const lastTap = useRef(0);
+
+  const rebase = () => {
+    if (live.current) base.current = { fill: live.current, pts: [...pointers.current.values()] };
+  };
+
+  /** Screen delta → frame-local delta in rpx (undo stage scale and frame rotation). */
+  const toLocal = (dx: number, dy: number) => {
+    const scale = imageRef.current?.getStage()?.scaleX() ?? 1;
+    const t = (-el.box.rotation * Math.PI) / 180;
+    return {
+      x: (dx * Math.cos(t) - dy * Math.sin(t)) / scale,
+      y: (dx * Math.sin(t) + dy * Math.cos(t)) / scale,
+    };
+  };
+
+  useEffect(() => {
+    if (!active) return;
+    const onMove = (e: PointerEvent) => {
+      if (!pointers.current.has(e.pointerId) || !base.current) return;
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = [...pointers.current.values()];
+      const b = base.current;
+      let next: PhotoFill;
+      if (now.length >= 2 && b.pts.length >= 2) {
+        const [a0, a1] = b.pts;
+        const [n0, n1] = now;
+        const d0 = Math.hypot(a1.x - a0.x, a1.y - a0.y) || 1;
+        const d1 = Math.hypot(n1.x - n0.x, n1.y - n0.y);
+        const ang0 = Math.atan2(a1.y - a0.y, a1.x - a0.x);
+        const ang1 = Math.atan2(n1.y - n0.y, n1.x - n0.x);
+        const mid = toLocal((n0.x + n1.x - a0.x - a1.x) / 2, (n0.y + n1.y - a0.y - a1.y) / 2);
+        next = {
+          ...b.fill,
+          zoom: b.fill.zoom * (d1 / d0),
+          rotation: b.fill.rotation + ((ang1 - ang0) * 180) / Math.PI,
+          offsetX: b.fill.offsetX + mid.x / w,
+          offsetY: b.fill.offsetY + mid.y / h,
+        };
+      } else {
+        const d = toLocal(now[0].x - b.pts[0].x, now[0].y - b.pts[0].y);
+        next = { ...b.fill, offsetX: b.fill.offsetX + d.x / w, offsetY: b.fill.offsetY + d.y / h };
+      }
+      const first = b.pts[0];
+      if (Math.hypot(now[0].x - first.x, now[0].y - first.y) > TAP_SLOP_PX || now.length > 1) moved.current = true;
+      live.current = clamp(next);
+      apply(live.current);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!pointers.current.delete(e.pointerId)) return;
+      if (pointers.current.size > 0) {
+        rebase();
+        return;
+      }
+      base.current = null;
+      if (!moved.current && Date.now() - downAt.current < 500) {
+        const now = Date.now();
+        if (now - lastTap.current < DOUBLE_TAP_MS && fill) {
+          lastTap.current = 0;
+          const reset = { ...newFill(fill.blobId) };
+          live.current = reset;
+          apply(reset);
+          handlers?.onCommitFill(el.id, reset);
+        } else {
+          lastTap.current = now;
+        }
+        return;
+      }
+      if (live.current) handlers?.onCommitFill(el.id, live.current);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      pointers.current.clear();
+      base.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, fill, image, w, h, el.box.rotation]);
+
+  const onPointerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    if (!active) return;
+    e.cancelBubble = true;
+    if (pointers.current.size === 0) {
+      moved.current = false;
+      downAt.current = Date.now();
+    }
+    pointers.current.set(e.evt.pointerId, { x: e.evt.clientX, y: e.evt.clientY });
+    rebase();
+  };
+  // Stop the stage from starting a pan (it listens to mousedown/touchstart).
+  const stopStageDrag = (e: Konva.KonvaEventObject<Event>) => {
+    if (active) e.cancelBubble = true;
+  };
+
+  // ----- wheel zoom (desktop), committed after the wheel goes quiet -----
+  const wheelTimer = useRef(0);
+  const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
+    if (!active || !live.current) return;
+    e.cancelBubble = true;
+    e.evt.preventDefault();
+    live.current = clamp({ ...live.current, zoom: live.current.zoom * Math.exp(-e.evt.deltaY * 0.0015) });
+    apply(live.current);
+    window.clearTimeout(wheelTimer.current);
+    wheelTimer.current = window.setTimeout(() => {
+      if (live.current) handlers?.onCommitFill(el.id, live.current);
+    }, 250);
+  };
+  useEffect(() => () => window.clearTimeout(wheelTimer.current), []);
+
+  const onClick = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    if (!handlers || active) return;
+    e.cancelBubble = true;
+    if (el.kind === "photoFrame") handlers.onFrameTap(el.id);
+    else handlers.onSelect(el.id);
+  };
+
+  const placement = fill && image ? fillPlacement(fill, w, h, image.width, image.height) : null;
+  const shadow = el.shadow;
+  const border = el.border;
+  const exportMode = !handlers;
+  const labelSize = Math.max(24, Math.min(w, h) * 0.08);
+
+  return (
+    <Group
+      onPointerDown={onPointerDown}
+      onMouseDown={stopStageDrag}
+      onTouchStart={stopStageDrag}
+      onWheel={onWheel}
+      onPointerClick={onClick}
+    >
+      {shadow && (
+        shape === "circle" ? (
+          <Ellipse
+            x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} fill={PLACEHOLDER_FILL}
+            shadowColor={shadow.color} shadowBlur={shadow.blur} shadowOffsetY={shadow.offsetY}
+            listening={false} perfectDrawEnabled={false}
+          />
+        ) : (
+          <Rect
+            width={w} height={h} cornerRadius={radius} fill={PLACEHOLDER_FILL}
+            shadowColor={shadow.color} shadowBlur={shadow.blur} shadowOffsetY={shadow.offsetY}
+            listening={false} perfectDrawEnabled={false}
+          />
+        )
+      )}
+      <Group
+        clipFunc={(ctx) => {
+          if (shape === "circle") {
+            ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+          } else if (shape === "path" && el.kind === "photoFrame" && el.svgPath) {
+            return [new Path2D(el.svgPath)];
+          } else {
+            ctx.roundRect(0, 0, w, h, Math.min(radius, w / 2, h / 2));
+          }
+          return undefined;
+        }}
+      >
+        {/* Hit area and placeholder. */}
+        <Rect width={w} height={h} fill={PLACEHOLDER_FILL} perfectDrawEnabled={false} />
+        {placement && image ? (
+          <KImage
+            ref={imageRef}
+            image={image as CanvasImageSource}
+            x={placement.x}
+            y={placement.y}
+            offsetX={image.width / 2}
+            offsetY={image.height / 2}
+            scaleX={placement.scale}
+            scaleY={placement.scale}
+            rotation={placement.rotation}
+            listening={false}
+            perfectDrawEnabled={false}
+          />
+        ) : (
+          !exportMode && (
+            <Text
+              width={w} height={h} align="center" verticalAlign="middle"
+              text={fill ? "Loading…" : "+ Photo"}
+              fontSize={labelSize} fontFamily="system-ui, sans-serif" fill={PLACEHOLDER_INK}
+              listening={false} perfectDrawEnabled={false}
+            />
+          )
+        )}
+      </Group>
+      {border && border.width > 0 && (
+        shape === "circle" ? (
+          <Circle
+            x={w / 2} y={h / 2} radius={(Math.min(w, h) - border.width) / 2}
+            stroke={border.color} strokeWidth={border.width}
+            listening={false} perfectDrawEnabled={false} shadowForStrokeEnabled={false}
+          />
+        ) : (
+          <Rect
+            x={border.width / 2} y={border.width / 2}
+            width={w - border.width} height={h - border.width}
+            cornerRadius={Math.max(0, radius - border.width / 2)}
+            stroke={border.color} strokeWidth={border.width}
+            listening={false} perfectDrawEnabled={false} shadowForStrokeEnabled={false}
+          />
+        )
+      )}
+    </Group>
+  );
+}
+
+/**
+ * A freeform photo (M4) shows its crop region; for now it is drawn like a
+ * frame filled to cover.
+ */
+function photoElementFill(el: PhotoElement): PhotoFill {
+  return newFill(el.blobId);
+}
