@@ -1,0 +1,102 @@
+{
+ "schemaVersion": 1,
+ "id": "circle-spotlight-2",
+ "name": "Circle spotlight",
+ "tags": [
+  "2-slide",
+  "circle",
+  "bold",
+  "portrait"
+ ],
+ "slideCount": 2,
+ "aspect": "4:5",
+ "background": {
+  "type": "solid",
+  "color": "#1b1a20"
+ },
+ "elements": [
+  {
+   "kind": "photoFrame",
+   "id": "circle",
+   "box": {
+    "x": 630,
+    "y": 225,
+    "w": 900,
+    "h": 900,
+    "rotation": 0
+   },
+   "shape": "circle",
+   "border": {
+    "width": 14,
+    "color": "#f4efe6"
+   }
+  },
+  {
+   "kind": "photoFrame",
+   "id": "small1",
+   "box": {
+    "x": 80,
+    "y": 90,
+    "w": 400,
+    "h": 280,
+    "rotation": 0
+   },
+   "shape": "rounded",
+   "cornerRadius": 20
+  },
+  {
+   "kind": "photoFrame",
+   "id": "small2",
+   "box": {
+    "x": 1680,
+    "y": 980,
+    "w": 400,
+    "h": 280,
+    "rotation": 0
+   },
+   "shape": "rounded",
+   "cornerRadius": 20
+  },
+  {
+   "kind": "text",
+   "id": "title",
+   "box": {
+    "x": 80,
+    "y": 1060,
+    "w": 520,
+    "h": 220,
+    "rotation": 0
+   },
+   "text": "in the\nspotlight",
+   "font": {
+    "family": "Fraunces",
+    "weight": 600,
+    "style": "italic"
+   },
+   "size": 92,
+   "color": "#f4efe6",
+   "align": "left",
+   "lineHeight": 1.05
+  },
+  {
+   "kind": "text",
+   "id": "note",
+   "box": {
+    "x": 1600,
+    "y": 110,
+    "w": 400,
+    "h": 120,
+    "rotation": 0
+   },
+   "text": "swipe for the rest",
+   "font": {
+    "family": "Inter",
+    "weight": 500,
+    "style": "normal"
+   },
+   "size": 38,
+   "color": "#c9c2b6",
+   "align": "right"
+  }
+ ]
+}

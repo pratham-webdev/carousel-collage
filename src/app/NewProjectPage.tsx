@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { requestPersistentStorage } from "../storage/db";
 import { createProject, projectFromTemplate } from "../storage/projects";
-import { loadBundledTemplate } from "../templates";
+import { findTemplate } from "../storage/templates";
 
-/** Creates a project from a bundled template, then opens it. */
+/** Creates a project from a bundled or saved template, then opens it. */
 export default function NewProjectPage() {
   const { templateId = "" } = useParams();
   const navigate = useNavigate();
@@ -16,7 +16,7 @@ export default function NewProjectPage() {
     if (started.current) return;
     started.current = true;
     (async () => {
-      const template = loadBundledTemplate(templateId);
+      const template = await findTemplate(templateId);
       if (!template) throw new Error(`Template “${templateId}” not found.`);
       const project = projectFromTemplate(template);
       await createProject(project);

@@ -247,3 +247,22 @@ progress { height: 10px; accent-color: var(--accent); }
 /* Keep the canvas visible above the font sheet so changes show live. */
 .sheet-backdrop.see-through { background: transparent; }
 .font-sheet { max-height: 46vh; }
+
+/* Template picker */
+.filters { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
+.search {
+  width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.15);
+  background: var(--panel); color: inherit; font-size: 16px;
+}
+.chips-label { align-self: center; font-size: 13px; color: var(--muted); min-width: 44px; flex: none; }
+.template-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 20px; }
+.template-card { background: var(--panel); border-radius: 16px; overflow: hidden; }
+.template-strip { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; background: #2b2b31; padding: 12px; }
+.template-canvas { position: relative; flex: none; }
+.template-canvas img { display: block; }
+.template-skeleton { position: absolute; inset: 0; background: linear-gradient(90deg, #34343b, #3d3d45, #34343b); }
+.template-slide { position: absolute; top: 0; bottom: 0; scroll-snap-align: start; border-right: 1px dashed rgba(224, 69, 123, 0.6); pointer-events: none; }
+.template-slide:last-child { border-right: 0; }
+.template-info { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+.template-info > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.template-info .muted { font-size: 13px; }

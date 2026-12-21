@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { Project } from "../model/types";
+import type { Project, Template } from "../model/types";
 
 /** A project as stored. */
 export type StoredProject = Project;
@@ -26,7 +26,11 @@ export type StoredPhoto = {
   createdAt: number;
 };
 
+/** A template the user saved from a project ("Save as template"). */
+export type StoredTemplate = Template & { createdAt: number };
+
 class CollageDB extends Dexie {
+  templates!: Table<StoredTemplate, string>;
   projects!: Table<StoredProject, string>;
   photos!: Table<StoredPhoto, string>;
   thumbs!: Table<StoredThumb, string>;
@@ -46,6 +50,8 @@ class CollageDB extends Dexie {
           delete p.thumb;
         });
       });
+    // v3: user templates.
+    this.version(3).stores({ projects: "id, updatedAt", photos: "id", thumbs: "id", templates: "id, createdAt" });
   }
 }
 

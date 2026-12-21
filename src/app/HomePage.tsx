@@ -46,7 +46,9 @@ export default function HomePage() {
       const { restoreBackup } = await import("../storage/backup");
       const r = await restoreBackup(file);
       await refresh();
-      window.alert(`Restored ${r.projects} project${r.projects === 1 ? "" : "s"} and ${r.photos} photo${r.photos === 1 ? "" : "s"}.`);
+      window.alert(
+        `Restored ${r.projects} project${r.projects === 1 ? "" : "s"}, ${r.photos} photo${r.photos === 1 ? "" : "s"} and ${r.templates} template${r.templates === 1 ? "" : "s"}.`,
+      );
     } catch (err) {
       window.alert(`Restore failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -62,14 +64,10 @@ export default function HomePage() {
       </header>
 
       <div className="home-actions">
-        <Link className="card card-primary" to="/new/hero-spill-3">
-          <span className="card-title">New from demo template</span>
-          <span className="card-sub">3 slides · 4:5 · “Hero spill”</span>
-        </Link>
-        <div className="card card-disabled" aria-disabled="true">
+        <Link className="card card-primary" to="/templates">
           <span className="card-title">Templates</span>
-          <span className="card-sub">Coming in M6</span>
-        </div>
+          <span className="card-sub">Seamless layouts across 2–4 slides · or your own saved ones</span>
+        </Link>
         <Link className="card" to="/make">
           <span className="card-title">Make your own</span>
           <span className="card-sub">Blank black, white or colour canvas · place photos freely</span>
