@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { loadBundledTemplate } from "../templates";
 import { createBackup, restoreBackup } from "./backup";
 import { db, type StoredPhoto } from "./db";
+import { blankProject } from "./projects";
+import { findTemplate, listAllTemplates, saveUserTemplate, templateFromDoc } from "./templates";
 import {
   collectUnusedPhotos, createProject, deleteProject, getProject, getThumbnail, listProjects,
   projectFromTemplate, saveProject, saveThumbnail,
@@ -24,6 +26,7 @@ beforeEach(async () => {
   await db.projects.clear();
   await db.photos.clear();
   await db.thumbs.clear();
+  await db.templates.clear();
 });
 
 describe("projects", () => {
@@ -84,7 +87,7 @@ describe("backup", () => {
     await db.photos.clear();
     await db.thumbs.clear();
 
-    expect(await restoreBackup(backup)).toEqual({ projects: 1, photos: 1 });
+    expect(await restoreBackup(backup)).toEqual({ projects: 1, photos: 1, templates: 0 });
     const restored = await getProject(p.id);
     expect(restored?.fills.hero).toEqual(p.fills.hero);
     expect(await (await getThumbnail(p.id))?.text()).toBe("thumb-bytes");
@@ -95,5 +98,40 @@ describe("backup", () => {
 
   it("rejects files that are not backups", async () => {
     await expect(restoreBackup(new Blob(["nope"]))).rejects.toThrow();
+  });
+});
+
+describe("user templates", () => {
+  it("turns freeform photos into empty frames with the same look", () => {
+    const p = blankProject({ slideCount: 2, aspect: "1:1", background: { type: "solid", color: "#000000" } });
+    p.doc.elements.push({
+      kind: "photo", id: "a", blobId: "blob-1", box: { x: 10, y: 20, w: 300, h: 200, rotation: 5 },
+      fit: { zoom: 2, offsetX: 0.1, offsetY: 0, rotation: 0 }, cornerRadius: 32,
+      border: { width: 24, color: "#ffffff" },
+    });
+    const t = templateFromDoc(p.doc, "  Night  ", "u-test");
+    expect(t.id).toBe("u-test");
+    expect(t.name).toBe("Night");
+    expect(t.tags).toContain("2-slide");
+    expect(t.elements[0]).toEqual({
+      kind: "photoFrame", id: "a", box: { x: 10, y: 20, w: 300, h: 200, rotation: 5 },
+      shape: "rounded", cornerRadius: 32, border: { width: 24, color: "#ffffff" },
+    });
+    expect(JSON.stringify(t)).not.toContain("blob-1");
+  });
+
+  it("saves, lists after the bundled ones, finds, and survives a backup", async () => {
+    const t = templateFromDoc(template(), "Mine", "u-1");
+    await saveUserTemplate(t);
+    const all = await listAllTemplates();
+    expect(all.at(-1)).toMatchObject({ source: "mine", template: { id: "u-1", name: "Mine" } });
+    expect(all[0].source).toBe("bundled");
+    expect((await findTemplate("u-1"))?.name).toBe("Mine");
+    expect((await findTemplate("film-strip-3"))?.id).toBe("film-strip-3");
+
+    const backup = await createBackup();
+    await db.templates.clear();
+    expect((await restoreBackup(backup)).templates).toBe(1);
+    expect((await findTemplate("u-1"))?.elements.length).toBe(t.elements.length);
   });
 });

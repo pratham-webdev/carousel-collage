@@ -43,6 +43,12 @@ export type EditorState = {
   /** Freeform: the photo whose crop (pan/zoom) is being adjusted. UI state. */
   cropId: string | null;
   setCropId: (id: string | null) => void;
+  /** Resize keeps the width:height ratio unless unlocked. UI preference, remembered. */
+  aspectLocked: boolean;
+  setAspectLocked: (locked: boolean) => void;
+  /** An element with a drop-up panel open over the canvas: the view keeps it visible above the panel. */
+  panelFocusId: string | null;
+  setPanelFocus: (id: string | null) => void;
   /** The text element being typed into (HTML overlay). UI state. */
   editingTextId: string | null;
   setEditingText: (id: string | null) => void;
@@ -62,6 +68,16 @@ export type EditorState = {
   removeLastSlide: (force?: boolean) => RemoveSlideResult;
 };
 
+const ASPECT_KEY = "aspect-locked";
+
+function readAspectLocked(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(ASPECT_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
 export const useEditorStore = create<EditorState>()(
   temporal(
     (set, get) => ({
@@ -71,6 +87,20 @@ export const useEditorStore = create<EditorState>()(
       selectedId: null,
       cropId: null,
       editingTextId: null,
+      panelFocusId: null,
+      setPanelFocus: (id) => {
+        if (get().panelFocusId !== id) set({ panelFocusId: id });
+      },
+      aspectLocked: readAspectLocked(),
+
+      setAspectLocked: (locked) => {
+        try {
+          localStorage.setItem(ASPECT_KEY, locked ? "1" : "0");
+        } catch {
+          // Private mode or no storage: the choice lasts for this session.
+        }
+        set({ aspectLocked: locked });
+      },
 
       loadProject: (p) => {
         set({

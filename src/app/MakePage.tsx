@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BACKGROUNDS, cssBackground } from "../editor/ActionBar";
@@ -35,7 +36,7 @@ export default function MakePage() {
     <main className="home make">
       <header className="make-header">
         <Link to="/" className="tb-btn" aria-label="Back to home">
-          ←
+          <ChevronLeft size={24} aria-hidden />
         </Link>
         <h1>Make your own</h1>
       </header>

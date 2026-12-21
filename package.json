@@ -25,6 +25,7 @@
     "fflate": "^0.8.4",
     "heic2any": "^0.0.4",
     "konva": "^10.14.0",
+    "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-konva": "^19.3.2",
@@ -83,5 +84,8 @@
       "limit": "250 KB",
       "gzip": true
     }
-  ]
+  ],
+  "engines": {
+    "node": ">=26"
+  }
 }

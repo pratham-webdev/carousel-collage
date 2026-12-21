@@ -1,0 +1,70 @@
+import type { Element, PhotoFrameElement, Template } from "../model/types";
+import { SCHEMA_VERSION } from "../model/types";
+import { loadBundledTemplate, loadBundledTemplates } from "../templates";
+import { db, type StoredTemplate } from "./db";
+import { newId } from "./projects";
+
+export const USER_TEMPLATE_PREFIX = "u-";
+
+export type TemplateSource = "bundled" | "mine";
+export type TemplateEntry = { template: Template; source: TemplateSource; createdAt?: number };
+
+/**
+ * "Save as template" (PLAN.md §9 M6): the layout of a project with every photo
+ * turned into an empty frame of the same box, border and shadow. Template-mode
+ * frames are already frames; their fills are simply not copied.
+ */
+export function templateFromDoc(doc: Template, name: string, id = USER_TEMPLATE_PREFIX + newId()): Template {
+  const elements: Element[] = doc.elements.map((el) => {
+    if (el.kind !== "photo") return structuredClone(el);
+    const frame: PhotoFrameElement = {
+      kind: "photoFrame",
+      id: el.id,
+      box: { ...el.box },
+      shape: el.cornerRadius ? "rounded" : "rect",
+      ...(el.cornerRadius ? { cornerRadius: el.cornerRadius } : {}),
+      ...(el.border ? { border: { ...el.border } } : {}),
+      ...(el.shadow ? { shadow: { ...el.shadow } } : {}),
+    };
+    return frame;
+  });
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id,
+    name: name.trim() || "My template",
+    tags: ["mine", `${doc.slideCount}-slide`],
+    slideCount: doc.slideCount,
+    aspect: doc.aspect,
+    background: structuredClone(doc.background),
+    elements,
+  };
+}
+
+export async function saveUserTemplate(t: Template): Promise<void> {
+  await db.templates.put({ ...t, createdAt: Date.now() });
+}
+
+export async function deleteUserTemplate(id: string): Promise<void> {
+  await db.templates.delete(id);
+}
+
+export async function listUserTemplates(): Promise<StoredTemplate[]> {
+  return db.templates.orderBy("createdAt").reverse().toArray();
+}
+
+/** Bundled templates first, then the user's newest first. */
+export async function listAllTemplates(): Promise<TemplateEntry[]> {
+  const mine = await listUserTemplates();
+  return [
+    ...loadBundledTemplates().map((template) => ({ template, source: "bundled" as const })),
+    ...mine.map(({ createdAt, ...template }) => ({ template, source: "mine" as const, createdAt })),
+  ];
+}
+
+export async function findTemplate(id: string): Promise<Template | null> {
+  if (!id.startsWith(USER_TEMPLATE_PREFIX)) return loadBundledTemplate(id);
+  const t = await db.templates.get(id);
+  if (!t) return null;
+  const { createdAt: _c, ...template } = t;
+  return template;
+}

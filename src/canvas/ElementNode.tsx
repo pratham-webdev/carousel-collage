@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useCallback, useRef } from "react";
 import { Ellipse, Group, Line, Rect, Text } from "react-konva";
 import type Konva from "konva";
 import type { Element, PhotoFill, ShapeElement, TextElement } from "../model/types";
@@ -20,6 +20,19 @@ function ElementNodeImpl({ el, fill }: Props) {
   const isFrame = el.kind === "photoFrame";
   const draggable = !!handlers && (!isFrame || handlers.framesMovable) && handlers.adjustId !== el.id;
 
+  // Konva measures a group from its children and ignores clipping, so a zoomed-in photo
+  // would give the transformer a box bigger than the frame. Report the element's box instead.
+  const size = useRef({ w: box.w, h: box.h });
+  size.current = { w: box.w, h: box.h };
+  const groupRef = useCallback((g: Konva.Group | null) => {
+    if (!g || (el.kind !== "photo" && el.kind !== "photoFrame")) return;
+    const original = g.getClientRect.bind(g);
+    g.getClientRect = (config) => {
+      if (!config?.skipTransform) return original(config);
+      return { x: 0, y: 0, width: size.current.w, height: size.current.h };
+    };
+  }, [el.kind]);
+
   const handleDragStart = (e: Konva.KonvaEventObject<DragEvent>) => {
     e.cancelBubble = true;
     handlers?.onDragBegin(el.id);
@@ -36,6 +49,7 @@ function ElementNodeImpl({ el, fill }: Props) {
 
   return (
     <Group
+      ref={groupRef}
       id={el.id}
       x={box.x + box.w / 2}
       y={box.y + box.h / 2}

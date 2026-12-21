@@ -1,6 +1,6 @@
 import { unzip, zip, type Unzipped, type Zippable } from "fflate";
-import { migrateProject } from "../model/migrate";
-import { db, type StoredPhoto, type StoredProject } from "./db";
+import { migrateProject, migrateTemplate } from "../model/migrate";
+import { db, type StoredPhoto, type StoredProject, type StoredTemplate } from "./db";
 
 const FORMAT = "carousel-collage-backup";
 const VERSION = 1;
@@ -10,6 +10,8 @@ type Manifest = {
   version: number;
   createdAt: number;
   projects: StoredProject[];
+  /** Added in version 1 backups made after M6; absent in older ones. */
+  templates?: StoredTemplate[];
   photos: { id: string; width: number; height: number; createdAt: number; originalType: string }[];
 };
 
@@ -21,6 +23,7 @@ export async function createBackup(): Promise<Blob> {
   const projects = await db.projects.toArray();
   const thumbs = await db.thumbs.toArray();
   const photos = await db.photos.toArray();
+  const templates = await db.templates.toArray();
   const files: Zippable = {};
 
   const manifest: Manifest = {
@@ -28,6 +31,7 @@ export async function createBackup(): Promise<Blob> {
     version: VERSION,
     createdAt: Date.now(),
     projects,
+    templates,
     photos: photos.map((p) => ({
       id: p.id, width: p.width, height: p.height, createdAt: p.createdAt, originalType: p.original.type,
     })),
@@ -47,7 +51,7 @@ export async function createBackup(): Promise<Blob> {
   return new Blob([data as BlobPart], { type: "application/zip" });
 }
 
-export type RestoreResult = { projects: number; photos: number };
+export type RestoreResult = { projects: number; photos: number; templates: number };
 
 /**
  * Restore a backup. Projects and photos with the same id are replaced;
@@ -86,12 +90,18 @@ export async function restoreBackup(file: Blob): Promise<RestoreResult> {
     return data ? [{ id: p.id, thumb: new Blob([data as BlobPart], { type: "image/jpeg" }) }] : [];
   });
 
-  await db.transaction("rw", db.projects, db.photos, db.thumbs, async () => {
+  const templates: StoredTemplate[] = (manifest.templates ?? []).map((t) => ({
+    ...migrateTemplate(t),
+    createdAt: typeof t.createdAt === "number" ? t.createdAt : Date.now(),
+  }));
+
+  await db.transaction("rw", [db.projects, db.photos, db.thumbs, db.templates], async () => {
     await db.photos.bulkPut(photos);
     await db.projects.bulkPut(projects);
     await db.thumbs.bulkPut(thumbs);
+    await db.templates.bulkPut(templates);
   });
-  return { projects: projects.length, photos: photos.length };
+  return { projects: projects.length, photos: photos.length, templates: templates.length };
 }
 
 async function bytes(blob: Blob): Promise<Uint8Array> {

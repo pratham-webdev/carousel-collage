@@ -22,6 +22,7 @@ type Props = {
 };
 
 const SNAP_PX = 8;
+const CROP_PANEL_PX = 300;
 
 /**
  * The editor canvas, using the "large stage" pattern (PLAN.md §5.3 / §7.4):
@@ -46,6 +47,7 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
   const updateElement = useEditorStore((s) => s.updateElement);
   const editingTextId = useEditorStore((s) => s.editingTextId);
   const setEditingText = useEditorStore((s) => s.setEditingText);
+  const aspectLocked = useEditorStore((s) => s.aspectLocked);
   const contentRef = useRef<Konva.Layer>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
   const guidesRef = useRef<Konva.Group>(null);
@@ -53,9 +55,38 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
   const freeform = mode === "freeform";
 
   const { width: canvasW, height: canvasH } = canvasSize(doc);
-  const scale = fitScale(width, height, canvasW, canvasH);
-  const canvasScreenW = canvasW * scale;
-  const y = stageY(height, canvasH * scale);
+  const fit = fitScale(width, height, canvasW, canvasH);
+  const canvasScreenW = canvasW * fit;
+  const y = stageY(height, canvasH * fit);
+
+  // While typing, zoom to the text so it stays big and visible above the phone keyboard.
+  // While cropping, zoom to the photo in the space above the crop panel.
+  const panelFocusId = useEditorStore((s) => s.panelFocusId);
+  const focusId = editingTextId ?? (freeform ? cropId : null) ?? panelFocusId;
+  const focusBox = focusId ? doc.elements.find((e) => e.id === focusId)?.box : undefined;
+  /** Something is open over the bottom of the canvas (crop or a style panel), not the keyboard. */
+  const cropping = !editingTextId && !!focusBox;
+  const panelOnly = cropping && !(freeform && cropId);
+  const focus = useMemo(() => {
+    if (!focusBox) return null;
+    const b = boxBounds(focusBox);
+    const bw = b.maxX - b.minX;
+    const bh = b.maxY - b.minY;
+    if (cropping) {
+      // The drop-up covers roughly the bottom 300 px of the canvas area. Cropping zooms
+      // to the photo; style panels only pan, so size changes still look like size changes.
+      const avail = Math.max(160, height - CROP_PANEL_PX);
+      const s = panelOnly
+        ? fit
+        : Math.min(fit * 3, Math.max(fit * 0.6, Math.min((width * 0.78) / bw, (avail * 0.7) / bh)));
+      return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: avail / 2 - (b.minY + bh / 2) * s };
+    }
+    const s = Math.min(fit * 3, Math.max(fit, Math.min((width - 32) / bw, (height * 0.6) / bh)));
+    const top = Math.max(12, Math.min(height * 0.3, height - bh * s - 12));
+    return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: top - b.minY * s };
+  }, [focusBox, cropping, panelOnly, fit, width, height]);
+  /** The scale on screen: the fitted view, or the zoomed-in typing view. */
+  const scale = focus?.scale ?? fit;
   // The first positioning of a document starts at the left margin.
   const positionedDoc = useRef<string | null>(null);
 
@@ -93,16 +124,30 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
   useEffect(() => () => cancelAnimationFrame(cullFrame.current), []);
 
   // Keep the stage position valid when the screen size, scale or slide count changes.
+  const savedX = useRef<number | null>(null);
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
+    if (focus) {
+      savedX.current ??= stage.x();
+      stage.position({ x: focus.x, y: focus.y });
+      cull();
+      transformerRef.current?.forceUpdate();
+      stage.batchDraw();
+      return;
+    }
+    if (savedX.current !== null) {
+      stage.x(savedX.current);
+      savedX.current = null;
+    }
     const fresh = positionedDoc.current !== doc.id;
     positionedDoc.current = doc.id;
     const x = fresh ? VIEW_MARGIN.side : stage.x();
     stage.position({ x: clampStageX(x, width, canvasScreenW), y });
     cull();
+    transformerRef.current?.forceUpdate();
     stage.batchDraw();
-  }, [width, canvasScreenW, y, doc.id, cull, stageRef]);
+  }, [width, canvasScreenW, y, doc.id, cull, stageRef, focus]);
 
   // Re-cull after every document change (elements moved, slides added).
   useEffect(() => {
@@ -264,6 +309,76 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
   const isLine = selected?.kind === "shape" && selected.shape === "line";
   const isText = selected?.kind === "text";
 
+  // ----- two-finger pinch on the selected element: resize (keeping its ratio) and rotate -----
+  const pinch = useRef<{
+    pointers: Map<number, { x: number; y: number }>;
+    start?: { dist: number; angle: number; scale: number; rotation: number };
+  }>({ pointers: new Map() });
+  const transformEndRef = useRef<() => void>(() => {});
+  const isLineRef = useRef(false);
+  isLineRef.current = isLine;
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const el = stage?.container();
+    if (!stage || !el) return;
+    const p = pinch.current;
+    const node = () => transformerRef.current?.nodes()[0];
+    const geometry = () => {
+      const [a, b] = [...p.pointers.values()];
+      return { dist: Math.hypot(b.x - a.x, b.y - a.y), angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI };
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      p.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const n = node();
+      if (p.pointers.size === 2 && n) {
+        // The first finger may have started dragging the element or the stage: stop both.
+        n.stopDrag();
+        stage.stopDrag();
+        stage.draggable(false);
+        const g = geometry();
+        p.start = { ...g, scale: n.scaleX(), rotation: n.rotation() };
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!p.pointers.has(e.pointerId)) return;
+      p.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const n = node();
+      if (!p.start || p.pointers.size !== 2 || !n) return;
+      e.preventDefault();
+      const g = geometry();
+      const k = Math.max(0.05, (p.start.scale * g.dist) / Math.max(1, p.start.dist));
+      // Lines only get longer or shorter; everything else scales evenly.
+      n.scale({ x: k, y: isLineRef.current ? 1 : k });
+      n.rotation(p.start.rotation + g.angle - p.start.angle);
+      transformerRef.current?.forceUpdate();
+      n.getLayer()?.batchDraw();
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!p.pointers.delete(e.pointerId)) return;
+      if (p.start && p.pointers.size < 2) {
+        p.start = undefined;
+        stage.draggable(true);
+        transformEndRef.current();
+      }
+    };
+    el.addEventListener("pointerdown", onDown, { capture: true });
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      el.removeEventListener("pointerdown", onDown, { capture: true });
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [stageRef]);
+
+  transformEndRef.current = () => {
+    if (transformable) onTransformEnd();
+  };
+
   return (
     <Stage
       ref={stageRef}
@@ -271,7 +386,7 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
       height={height}
       scaleX={scale}
       scaleY={scale}
-      draggable
+      draggable={!focus}
       dragBoundFunc={dragBound}
       onDragMove={(e) => {
         if (e.target === e.target.getStage()) scheduleCull();
@@ -292,21 +407,24 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
         <Transformer
           ref={transformerRef}
           visible={transformable}
-          keepRatio={selected?.kind === "photo" ? false : undefined}
+          keepRatio={isText || aspectLocked}
           enabledAnchors={
             isLine
               ? ["middle-left", "middle-right"]
               : isText
               ? ["top-left", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-right"]
+              : aspectLocked
+              ? ["top-left", "top-right", "bottom-left", "bottom-right"]
               : ["top-left", "top-center", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-center", "bottom-right"]
           }
-          anchorSize={16}
+          anchorStyleFunc={touchAnchor}
+          anchorSize={18}
           anchorCornerRadius={8}
           anchorStroke="#3d7eff"
           anchorFill="#ffffff"
           borderStroke="#3d7eff"
           borderStrokeWidth={1.5}
-          rotateAnchorOffset={36}
+          rotateAnchorOffset={40}
           rotationSnaps={[0, 90, 180, 270]}
           rotationSnapTolerance={4}
           ignoreStroke
@@ -345,6 +463,18 @@ function CropHint({ box, scale }: { box: Element["box"]; scale: number }) {
       listening={false}
     />
   );
+}
+
+/** Bigger, invisible touch targets around the transformer handles. */
+function touchAnchor(anchor: Konva.Rect) {
+  const hit = anchor.name().includes("rotater") ? 48 : 44;
+  anchor.hitFunc((ctx, shape) => {
+    const w = shape.width();
+    const h = shape.height();
+    ctx.beginPath();
+    ctx.rect((w - hit) / 2, (h - hit) / 2, hit, hit);
+    ctx.fillStrokeShape(shape);
+  });
 }
 
 function overlapsRange(minX: number, maxX: number, x0: number, x1: number) {

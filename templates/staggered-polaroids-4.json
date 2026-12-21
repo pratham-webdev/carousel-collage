@@ -1,0 +1,274 @@
+{
+ "schemaVersion": 1,
+ "id": "staggered-polaroids-4",
+ "name": "Staggered polaroids",
+ "tags": [
+  "4-slide",
+  "polaroid",
+  "scrapbook",
+  "travel"
+ ],
+ "slideCount": 4,
+ "aspect": "4:5",
+ "background": {
+  "type": "solid",
+  "color": "#e9e4da"
+ },
+ "elements": [
+  {
+   "kind": "text",
+   "id": "title",
+   "box": {
+    "x": 80,
+    "y": 70,
+    "w": 900,
+    "h": 140,
+    "rotation": 0
+   },
+   "text": "little moments",
+   "font": {
+    "family": "Caveat",
+    "weight": 700,
+    "style": "normal"
+   },
+   "size": 130,
+   "color": "#3a3631",
+   "align": "left"
+  },
+  {
+   "kind": "shape",
+   "id": "card1",
+   "box": {
+    "x": 150.0,
+    "y": 300.0,
+    "w": 560,
+    "h": 680,
+    "rotation": -5
+   },
+   "shape": "rect",
+   "fill": "#ffffff"
+  },
+  {
+   "kind": "photoFrame",
+   "id": "p1",
+   "box": {
+    "x": 174.8,
+    "y": 330.2,
+    "w": 500,
+    "h": 500,
+    "rotation": -5
+   },
+   "shape": "rect"
+  },
+  {
+   "kind": "text",
+   "id": "cap1",
+   "box": {
+    "x": 201.8,
+    "y": 851.0,
+    "w": 500,
+    "h": 76,
+    "rotation": -5
+   },
+   "text": "day one",
+   "font": {
+    "family": "Caveat",
+    "weight": 500,
+    "style": "normal"
+   },
+   "size": 64,
+   "color": "#3a3631",
+   "align": "center"
+  },
+  {
+   "kind": "shape",
+   "id": "card2",
+   "box": {
+    "x": 800.0,
+    "y": 460.0,
+    "w": 560,
+    "h": 680,
+    "rotation": 4
+   },
+   "shape": "rect",
+   "fill": "#ffffff"
+  },
+  {
+   "kind": "photoFrame",
+   "id": "p2",
+   "box": {
+    "x": 834.2,
+    "y": 490.1,
+    "w": 500,
+    "h": 500,
+    "rotation": 4
+   },
+   "shape": "rect"
+  },
+  {
+   "kind": "shape",
+   "id": "card3",
+   "box": {
+    "x": 1410.0,
+    "y": 260.0,
+    "w": 560,
+    "h": 680,
+    "rotation": -3
+   },
+   "shape": "rect",
+   "fill": "#ffffff"
+  },
+  {
+   "kind": "photoFrame",
+   "id": "p3",
+   "box": {
+    "x": 1436.9,
+    "y": 290.1,
+    "w": 500,
+    "h": 500,
+    "rotation": -3
+   },
+   "shape": "rect"
+  },
+  {
+   "kind": "shape",
+   "id": "card4",
+   "box": {
+    "x": 1880.0,
+    "y": 480.0,
+    "w": 560,
+    "h": 680,
+    "rotation": 6
+   },
+   "shape": "rect",
+   "fill": "#ffffff"
+  },
+  {
+   "kind": "photoFrame",
+   "id": "p4",
+   "box": {
+    "x": 1916.3,
+    "y": 510.3,
+    "w": 500,
+    "h": 500,
+    "rotation": 6
+   },
+   "shape": "rect"
+  },
+  {
+   "kind": "text",
+   "id": "cap4",
+   "box": {
+    "x": 1883.9,
+    "y": 1030.6,
+    "w": 500,
+    "h": 76,
+    "rotation": 6
+   },
+   "text": "the coast",
+   "font": {
+    "family": "Caveat",
+    "weight": 500,
+    "style": "normal"
+   },
+   "size": 64,
+   "color": "#3a3631",
+   "align": "center"
+  },
+  {
+   "kind": "shape",
+   "id": "card5",
+   "box": {
+    "x": 2510.0,
+    "y": 280.0,
+    "w": 560,
+    "h": 680,
+    "rotation": -4
+   },
+   "shape": "rect",
+   "fill": "#ffffff"
+  },
+  {
+   "kind": "photoFrame",
+   "id": "p5",
+   "box": {
+    "x": 2535.8,
+    "y": 310.1,
+    "w": 500,
+    "h": 500,
+    "rotation": -4
+   },
+   "shape": "rect"
+  },
+  {
+   "kind": "shape",
+   "id": "card6",
+   "box": {
+    "x": 2960.0,
+    "y": 460.0,
+    "w": 560,
+    "h": 680,
+    "rotation": 3
+   },
+   "shape": "rect",
+   "fill": "#ffffff"
+  },
+  {
+   "kind": "photoFrame",
+   "id": "p6",
+   "box": {
+    "x": 2993.1,
+    "y": 490.1,
+    "w": 500,
+    "h": 500,
+    "rotation": 3
+   },
+   "shape": "rect"
+  },
+  {
+   "kind": "shape",
+   "id": "card7",
+   "box": {
+    "x": 3570.0,
+    "y": 300.0,
+    "w": 560,
+    "h": 680,
+    "rotation": -2
+   },
+   "shape": "rect",
+   "fill": "#ffffff"
+  },
+  {
+   "kind": "photoFrame",
+   "id": "p7",
+   "box": {
+    "x": 3597.9,
+    "y": 330.0,
+    "w": 500,
+    "h": 500,
+    "rotation": -2
+   },
+   "shape": "rect"
+  },
+  {
+   "kind": "text",
+   "id": "cap7",
+   "box": {
+    "x": 3608.7,
+    "y": 851.8,
+    "w": 500,
+    "h": 76,
+    "rotation": -2
+   },
+   "text": "home again",
+   "font": {
+    "family": "Caveat",
+    "weight": 500,
+    "style": "normal"
+   },
+   "size": 64,
+   "color": "#3a3631",
+   "align": "center"
+  }
+ ]
+}

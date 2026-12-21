@@ -1,3 +1,4 @@
+import { DatabaseBackup, FolderInput, LayoutTemplate, SquarePlus, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { dateStamp, downloadBlob } from "../lib/download";
@@ -46,7 +47,9 @@ export default function HomePage() {
       const { restoreBackup } = await import("../storage/backup");
       const r = await restoreBackup(file);
       await refresh();
-      window.alert(`Restored ${r.projects} project${r.projects === 1 ? "" : "s"} and ${r.photos} photo${r.photos === 1 ? "" : "s"}.`);
+      window.alert(
+        `Restored ${r.projects} project${r.projects === 1 ? "" : "s"}, ${r.photos} photo${r.photos === 1 ? "" : "s"} and ${r.templates} template${r.templates === 1 ? "" : "s"}.`,
+      );
     } catch (err) {
       window.alert(`Restore failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -62,15 +65,13 @@ export default function HomePage() {
       </header>
 
       <div className="home-actions">
-        <Link className="card card-primary" to="/new/hero-spill-3">
-          <span className="card-title">New from demo template</span>
-          <span className="card-sub">3 slides · 4:5 · “Hero spill”</span>
-        </Link>
-        <div className="card card-disabled" aria-disabled="true">
+        <Link className="card card-primary" to="/templates">
+          <LayoutTemplate size={26} aria-hidden className="card-icon" />
           <span className="card-title">Templates</span>
-          <span className="card-sub">Coming in M6</span>
-        </div>
+          <span className="card-sub">Seamless layouts across 2–4 slides · or your own saved ones</span>
+        </Link>
         <Link className="card" to="/make">
+          <SquarePlus size={26} aria-hidden className="card-icon" />
           <span className="card-title">Make your own</span>
           <span className="card-sub">Blank black, white or colour canvas · place photos freely</span>
         </Link>
@@ -98,10 +99,12 @@ export default function HomePage() {
           back up now and then.
         </p>
         <div className="row">
-          <button className="btn" onClick={onBackup} disabled={!!busy || !projects?.length}>
+          <button className="btn btn-icon" onClick={onBackup} disabled={!!busy || !projects?.length}>
+            <DatabaseBackup size={18} aria-hidden />
             Back up all
           </button>
-          <button className="btn" onClick={() => restoreRef.current?.click()} disabled={!!busy}>
+          <button className="btn btn-icon" onClick={() => restoreRef.current?.click()} disabled={!!busy}>
+            <FolderInput size={18} aria-hidden />
             Restore…
           </button>
           {busy && <span className="muted">{busy}</span>}
@@ -131,7 +134,7 @@ function ProjectCard({ project, onDelete }: { project: ProjectListItem; onDelete
         </span>
       </Link>
       <button className="project-delete" onClick={onDelete} aria-label={`Delete ${project.name}`} title="Delete">
-        ×
+        <X size={16} aria-hidden />
       </button>
     </li>
   );

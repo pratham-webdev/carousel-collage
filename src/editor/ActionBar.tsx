@@ -1,10 +1,18 @@
-import { useState } from "react";
-import { newFill, newFit } from "../model/photoFit";
+import { useEffect, useState, type ComponentType } from "react";
+import {
+  BringToFront, CaseSensitive, Check, Circle, Copy, Crop, ImageMinus, ImagePlus,
+  Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Replace, RotateCcw, SendToBack, Shapes, Square,
+  SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, TextAlignCenter, TextAlignEnd, TextAlignStart, Trash2, Type,
+  type LucideProps,
+} from "lucide-react";
 import { newTextElement } from "../canvas/textLayout";
+import { newFill, newFit } from "../model/photoFit";
 import type { Background, Element, ShapeElement, TextElement } from "../model/types";
 import { emptyFrameIds, uid, useEditorStore } from "../store/editorStore";
+import { ColourPanel } from "./ColourPanel";
+import { CropPanel } from "./CropPanel";
 import { FontPicker } from "./FontPicker";
-import { scaleText } from "./textActions";
+import { TextStylePanel } from "./TextStylePanel";
 
 export const SWATCHES = [
   "#000000", "#ffffff", "#f4f1ea", "#1d1b18", "#e0457b",
@@ -33,78 +41,136 @@ type Props = {
   visibleCentre: () => { x: number; y: number };
 };
 
-/** The bottom bar: actions for whatever is selected (PLAN.md §5.3). */
+type Icon = ComponentType<LucideProps>;
+
+/** One thumb-sized tool: icon over a short label (PLAN.md §5.3, phone first). */
+function Tool({
+  icon: I, label, onClick, on, primary, danger, disabled, ariaLabel, style,
+}: {
+  icon: Icon; label: string; onClick: () => void; on?: boolean; primary?: boolean; danger?: boolean;
+  disabled?: boolean; ariaLabel?: string; style?: React.CSSProperties;
+}) {
+  return (
+    <button
+      className={`tool${on ? " tool-on" : ""}${primary ? " tool-primary" : ""}${danger ? " tool-danger" : ""}`}
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={on}
+      aria-label={ariaLabel ?? label}
+      title={ariaLabel ?? label}
+    >
+      <I size={22} strokeWidth={1.9} aria-hidden />
+      <span style={style}>{label}</span>
+    </button>
+  );
+}
+
+function Bar({ children, menu, className = "" }: { children: React.ReactNode; menu?: React.ReactNode; className?: string }) {
+  return (
+    <footer className={`actionbar ${className}`}>
+      {menu}
+      <div className="ab-scroll">{children}</div>
+    </footer>
+  );
+}
+
+type Menu = "shape" | "background" | "colour" | "style" | null;
+
+/** The bottom bar: tools for whatever is selected. */
 export function ActionBar({ openPicker, visibleCentre }: Props) {
   const mode = useEditorStore((s) => s.meta.mode);
   const doc = useEditorStore((s) => s.doc);
   const selectedId = useEditorStore((s) => s.selectedId);
   const cropId = useEditorStore((s) => s.cropId);
-  const selected = selectedId ? doc.elements.find((e) => e.id === selectedId) : undefined;
-  const [menu, setMenu] = useState<"shape" | "background" | null>(null);
   const editingTextId = useEditorStore((s) => s.editingTextId);
   const addElements = useEditorStore((s) => s.addElements);
   const setEditingText = useEditorStore((s) => s.setEditingText);
+  const selected = selectedId ? doc.elements.find((e) => e.id === selectedId) : undefined;
+  const [menu, setMenuState] = useState<{ menu: Menu; for: string | null }>({ menu: null, for: null });
+  // A menu belongs to the selection it was opened for.
+  const open = menu.for === (selectedId ?? null) ? menu.menu : null;
+  const setMenu = (m: Menu) => setMenuState({ menu: open === m ? null : m, for: selectedId ?? null });
+  const closeMenu = () => setMenuState({ menu: null, for: null });
+  // Colour and style panels cover the lower canvas: keep the element in view above them.
+  const setPanelFocus = useEditorStore((s) => s.setPanelFocus);
+  const focusOnPanel = (open === "colour" || open === "style") && !!selectedId ? selectedId : null;
+  useEffect(() => {
+    setPanelFocus(focusOnPanel);
+    return () => setPanelFocus(null);
+  }, [focusOnPanel, setPanelFocus]);
 
   if (editingTextId && selected?.id === editingTextId) return <TypingBar />;
+  if (cropId && selected?.id === cropId) return <CropBar id={cropId} />;
 
   if (mode === "template") {
     if (selected?.kind === "text") {
       return (
-        <footer className="actionbar">
-          <div className="ab-scroll">
-            <TextTools el={selected} />
-          </div>
-        </footer>
+        <Bar menu={<TextMenus el={selected} open={open} onClose={closeMenu} />}>
+          <TextTools el={selected} open={open} setMenu={setMenu} />
+        </Bar>
       );
     }
     return <TemplateBar openPicker={openPicker} />;
   }
 
-  if (cropId && selected?.id === cropId) return <CropBar id={cropId} />;
-
   if (!selected) {
     return (
-      <footer className="actionbar">
-        {menu === "shape" && <ShapeMenu onDone={() => setMenu(null)} visibleCentre={visibleCentre} />}
-        {menu === "background" && <BackgroundMenu onDone={() => setMenu(null)} />}
-        <div className="ab-scroll">
-          <button className="ab-btn ab-primary" onClick={() => openPicker(null)}>
-            Add photos
-          </button>
-          <button
-            className="ab-btn"
-            onClick={() => {
-              const el = newTextElement(visibleCentre(), doc.background);
-              addElements([el]);
-              setEditingText(el.id);
-            }}
-          >
-            Text
-          </button>
-          <button className={`ab-btn${menu === "shape" ? " ab-on" : ""}`} onClick={() => setMenu(menu === "shape" ? null : "shape")}>
-            Shape
-          </button>
-          <button
-            className={`ab-btn${menu === "background" ? " ab-on" : ""}`}
-            onClick={() => setMenu(menu === "background" ? null : "background")}
-          >
-            Background
-          </button>
-          <span className="ab-hint">Tap something to edit it · double-tap a photo to crop, or text to type</span>
-        </div>
-      </footer>
+      <Bar
+        menu={
+          (open === "shape" && <ShapeMenu onDone={closeMenu} visibleCentre={visibleCentre} />) ||
+          (open === "background" && <BackgroundMenu onDone={closeMenu} />)
+        }
+      >
+        <Tool icon={ImagePlus} label="Photos" primary onClick={() => openPicker(null)} ariaLabel="Add photos" />
+        <Tool
+          icon={Type}
+          label="Text"
+          onClick={() => {
+            const el = newTextElement(visibleCentre(), doc.background);
+            addElements([el]);
+            setEditingText(el.id);
+          }}
+          ariaLabel="Add text"
+        />
+        <Tool icon={Shapes} label="Shape" on={open === "shape"} onClick={() => setMenu("shape")} ariaLabel="Add shape" />
+        <Tool icon={PaintBucket} label="Background" on={open === "background"} onClick={() => setMenu("background")} />
+      </Bar>
     );
   }
 
+  const menus =
+    selected.kind === "text" ? (
+      <TextMenus el={selected} open={open} onClose={closeMenu} />
+    ) : selected.kind === "shape" && open === "colour" ? (
+      <ShapeColour el={selected} onClose={closeMenu} />
+    ) : null;
+
   return (
-    <footer className="actionbar">
-      <div className="ab-scroll">
-        {selected.kind === "photo" && <PhotoTools el={selected} />}
-        {selected.kind === "shape" && <ShapeTools el={selected} />}
-        {selected.kind === "text" && <TextTools el={selected} />}
-        <LayerTools id={selected.id} />
-      </div>
-    </footer>
+    <Bar menu={menus}>
+      {selected.kind === "photo" && <PhotoTools el={selected} />}
+      {selected.kind === "shape" && (
+        <>
+          <Tool icon={Palette} label="Colour" on={open === "colour"} onClick={() => setMenu("colour")} />
+          {selected.shape !== "line" && <RatioLock />}
+        </>
+      )}
+      {selected.kind === "text" && <TextTools el={selected} open={open} setMenu={setMenu} />}
+      <LayerTools id={selected.id} />
+    </Bar>
+  );
+}
+
+function RatioLock() {
+  const locked = useEditorStore((s) => s.aspectLocked);
+  const setLocked = useEditorStore((s) => s.setAspectLocked);
+  return (
+    <Tool
+      icon={locked ? Lock : LockOpen}
+      label={locked ? "Ratio" : "Free"}
+      on={!locked}
+      onClick={() => setLocked(!locked)}
+      ariaLabel={locked ? "Aspect ratio locked. Tap to resize freely" : "Free resize. Tap to lock the aspect ratio"}
+    />
   );
 }
 
@@ -116,81 +182,91 @@ function TemplateBar({ openPicker }: { openPicker: (frameId: string | null) => v
   const select = useEditorStore((s) => s.select);
   const selectedFill = selectedId ? fills[selectedId] : undefined;
   const emptyCount = emptyFrameIds({ doc, fills }).length;
+  const [adjust, setAdjust] = useState(false);
 
   if (selectedId && selectedFill) {
     return (
-      <footer className="actionbar">
-        <span className="ab-hint">Drag to move · pinch to zoom · double-tap to reset</span>
-        <button className="ab-btn" onClick={() => openPicker(selectedId)}>
-          Replace
-        </button>
-        <button className="ab-btn" onClick={() => commitFill(selectedId, newFill(selectedFill.blobId))}>
-          Reset
-        </button>
-        <button
-          className="ab-btn ab-danger"
+      <Bar menu={adjust && <CropPanel id={selectedId} onDone={() => setAdjust(false)} />}>
+        <Tool icon={Crop} label="Adjust" on={adjust} onClick={() => setAdjust(!adjust)} ariaLabel="Adjust photo" />
+        <Tool icon={Replace} label="Replace" onClick={() => openPicker(selectedId)} ariaLabel="Replace photo" />
+        <Tool icon={RotateCcw} label="Reset" onClick={() => commitFill(selectedId, newFill(selectedFill.blobId))} ariaLabel="Reset crop" />
+        <Tool
+          icon={ImageMinus}
+          label="Remove"
+          danger
           onClick={() => {
             commitFill(selectedId, null);
             select(null);
           }}
-        >
-          Remove
-        </button>
-      </footer>
+          ariaLabel="Remove photo"
+        />
+
+      </Bar>
     );
   }
   return (
-    <footer className="actionbar">
-      <span className="ab-hint">
-        {emptyCount > 0 ? `Tap a frame to add a photo · ${emptyCount} empty` : "Tap a photo to adjust it"}
-      </span>
-      <button className="ab-btn ab-primary" onClick={() => openPicker(null)} disabled={emptyCount === 0}>
-        Add photos
-      </button>
-    </footer>
+    <Bar>
+      <Tool icon={ImagePlus} label="Photos" primary onClick={() => openPicker(null)} disabled={emptyCount === 0} ariaLabel="Add photos" />
+      <span className="ab-hint">{emptyCount > 0 ? `${emptyCount} empty frame${emptyCount === 1 ? "" : "s"} · tap one to fill it` : "Tap a photo to adjust it · double-tap text to edit"}</span>
+    </Bar>
   );
 }
 
 function TypingBar() {
   return (
-    <footer className="actionbar">
+    <Bar>
       <span className="ab-hint">Typing · Enter for a new line</span>
       {/* The textarea commits on blur, which this tap causes. */}
-      <button className="ab-btn ab-primary" onPointerDown={(e) => e.preventDefault()} onClick={() => (document.activeElement as HTMLElement | null)?.blur()}>
-        Done
+      <button
+        className="tool tool-primary"
+        onPointerDown={(e) => e.preventDefault()}
+        onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
+      >
+        <Check size={22} aria-hidden />
+        <span>Done</span>
       </button>
-    </footer>
+    </Bar>
   );
 }
 
 const ALIGNS: TextElement["align"][] = ["left", "center", "right"];
-const ALIGN_ICON = { left: "⯇ Left", center: "☰ Centre", right: "Right ⯈" } as const;
+const ALIGN_ICON = { left: TextAlignStart, center: TextAlignCenter, right: TextAlignEnd } as const;
+const ALIGN_LABEL = { left: "Left", center: "Centre", right: "Right" } as const;
 
-function TextTools({ el }: { el: TextElement }) {
+function TextTools({ el, open, setMenu }: { el: TextElement; open: Menu; setMenu: (m: Menu) => void }) {
   const update = useEditorStore((s) => s.updateElement);
   const setEditingText = useEditorStore((s) => s.setEditingText);
   const [fonts, setFonts] = useState(false);
   const nextAlign = ALIGNS[(ALIGNS.indexOf(el.align) + 1) % ALIGNS.length];
   return (
     <>
-      <button className="ab-btn ab-primary" onClick={() => setEditingText(el.id)}>
-        Edit
-      </button>
-      <button className="ab-btn ab-font" onClick={() => setFonts(true)} style={{ fontFamily: `"${el.font.family}", system-ui` }}>
-        {el.font.family}
-      </button>
-      <button className="ab-btn" onClick={() => scaleText(el, 1 / 1.15)} aria-label="Smaller text">
-        A−
-      </button>
-      <button className="ab-btn" onClick={() => scaleText(el, 1.15)} aria-label="Bigger text">
-        A+
-      </button>
-      <button className="ab-btn" onClick={() => update(el.id, { align: nextAlign })} aria-label={`Align ${el.align}. Tap for ${nextAlign}`}>
-        {ALIGN_ICON[el.align]}
-      </button>
-      <ColorSwatches current={el.color} onPick={(color) => update(el.id, { color })} />
+      <Tool icon={PenLine} label="Edit" primary onClick={() => setEditingText(el.id)} ariaLabel="Edit text" />
+      <Tool icon={CaseSensitive} label={el.font.family} onClick={() => setFonts(true)} ariaLabel={`Font: ${el.font.family}`} style={{ fontFamily: `"${el.font.family}", system-ui` }} />
+      <Tool icon={SlidersHorizontal} label="Style" on={open === "style"} onClick={() => setMenu("style")} ariaLabel="Text style" />
+      <Tool icon={Palette} label="Colour" on={open === "colour"} onClick={() => setMenu("colour")} ariaLabel="Text colour" />
+      <Tool icon={ALIGN_ICON[el.align]} label={ALIGN_LABEL[el.align]} onClick={() => update(el.id, { align: nextAlign })} ariaLabel={`Align ${el.align}. Tap for ${nextAlign}`} />
       {fonts && <FontPicker el={el} onClose={() => setFonts(false)} />}
     </>
+  );
+}
+
+function TextMenus({ el, open, onClose }: { el: TextElement; open: Menu; onClose: () => void }) {
+  const update = useEditorStore((s) => s.updateElement);
+  if (open === "style") return <TextStylePanel el={el} onClose={onClose} />;
+  if (open === "colour") return <ColourPanel title="Text colour" current={el.color} onPick={(color) => update(el.id, { color })} onClose={onClose} />;
+  return null;
+}
+
+function ShapeColour({ el, onClose }: { el: ShapeElement; onClose: () => void }) {
+  const update = useEditorStore((s) => s.updateElement);
+  const isLine = el.shape === "line";
+  return (
+    <ColourPanel
+      title={isLine ? "Line colour" : "Fill colour"}
+      current={isLine ? el.stroke?.color : el.fill}
+      onPick={(color) => update(el.id, isLine ? { stroke: { width: el.stroke?.width ?? 6, color } } : { fill: color })}
+      onClose={onClose}
+    />
   );
 }
 
@@ -198,80 +274,49 @@ function CropBar({ id }: { id: string }) {
   const commitFit = useEditorStore((s) => s.commitFit);
   const setCropId = useEditorStore((s) => s.setCropId);
   return (
-    <footer className="actionbar ab-crop">
-      <span className="ab-hint">Cropping: drag, pinch or scroll · double-tap resets</span>
-      <button className="ab-btn" onClick={() => commitFit(id, newFit())}>
-        Reset
-      </button>
-      <button className="ab-btn ab-primary" onClick={() => setCropId(null)}>
-        Done
-      </button>
-    </footer>
+    <Bar className="ab-crop" menu={<CropPanel id={id} onDone={() => setCropId(null)} />}>
+      <Tool icon={RotateCcw} label="Reset" onClick={() => commitFit(id, newFit())} ariaLabel="Reset crop" />
+      <span className="ab-hint">Drag the photo · pinch to zoom</span>
+      <Tool icon={Check} label="Done" primary onClick={() => setCropId(null)} ariaLabel="Done cropping" />
+    </Bar>
   );
 }
 
 const BORDERS: { label: string; border?: { width: number; color: string } }[] = [
-  { label: "Border: off" },
-  { label: "Border: white", border: { width: 24, color: "#ffffff" } },
-  { label: "Border: black", border: { width: 24, color: "#000000" } },
+  { label: "Off" },
+  { label: "White", border: { width: 24, color: "#ffffff" } },
+  { label: "Black", border: { width: 24, color: "#000000" } },
 ];
 
 function PhotoTools({ el }: { el: Extract<Element, { kind: "photo" }> }) {
   const update = useEditorStore((s) => s.updateElement);
   const setCropId = useEditorStore((s) => s.setCropId);
-  const borderIndex = el.border ? BORDERS.findIndex((b) => b.border?.color === el.border?.color) : 0;
-  const nextBorder = BORDERS[(Math.max(0, borderIndex) + 1) % BORDERS.length];
+  const borderIndex = Math.max(0, el.border ? BORDERS.findIndex((b) => b.border?.color === el.border?.color) : 0);
+  const nextBorder = BORDERS[(borderIndex + 1) % BORDERS.length];
   return (
     <>
-      <button className="ab-btn ab-primary" onClick={() => setCropId(el.id)}>
-        Crop
-      </button>
-      <button className="ab-btn" onClick={() => update(el.id, { border: nextBorder.border })} title={`Tap for ${nextBorder.label.toLowerCase()}`} aria-label={`${BORDERS[Math.max(0, borderIndex)].label}. Tap for ${nextBorder.label.toLowerCase()}`}>
-        {BORDERS[Math.max(0, borderIndex)].label}
-      </button>
-      <button
-        className={`ab-btn${el.shadow ? " ab-on" : ""}`}
+      <Tool icon={Crop} label="Crop" primary onClick={() => setCropId(el.id)} ariaLabel="Crop photo" />
+      <RatioLock />
+      <Tool
+        icon={el.border ? Square : SquareDashed}
+        label={`Border: ${BORDERS[borderIndex].label}`}
+        on={!!el.border}
+        onClick={() => update(el.id, { border: nextBorder.border })}
+        ariaLabel={`Border ${BORDERS[borderIndex].label.toLowerCase()}. Tap for ${nextBorder.label.toLowerCase()}`}
+      />
+      <Tool
+        icon={Sun}
+        label="Shadow"
+        on={!!el.shadow}
         onClick={() => update(el.id, { shadow: el.shadow ? undefined : { blur: 28, offsetY: 12, color: "rgba(0,0,0,0.35)" } })}
-      >
-        Shadow
-      </button>
-      <button
-        className={`ab-btn${el.cornerRadius ? " ab-on" : ""}`}
+      />
+      <Tool
+        icon={SquareRoundCorner}
+        label="Rounded"
+        on={!!el.cornerRadius}
         onClick={() => update(el.id, { cornerRadius: el.cornerRadius ? undefined : 32 })}
-      >
-        Rounded
-      </button>
+      />
     </>
-  );
-}
-
-function ShapeTools({ el }: { el: ShapeElement }) {
-  const update = useEditorStore((s) => s.updateElement);
-  const isLine = el.shape === "line";
-  const current = isLine ? el.stroke?.color : el.fill;
-  const setColor = (color: string) =>
-    update(el.id, isLine ? { stroke: { width: el.stroke?.width ?? 6, color } } : { fill: color });
-  return <ColorSwatches current={current} onPick={setColor} />;
-}
-
-function ColorSwatches({ current, onPick }: { current?: string; onPick: (color: string) => void }) {
-  return (
-    <div className="swatches" role="radiogroup" aria-label="Colour">
-      {SWATCHES.map((c) => (
-        <button
-          key={c}
-          role="radio"
-          aria-checked={current === c}
-          aria-label={c}
-          className={`swatch${current === c ? " on" : ""}`}
-          style={{ background: c }}
-          onClick={() => onPick(c)}
-        />
-      ))}
-      <label className="swatch swatch-custom" title="Custom colour">
-        <input type="color" value={current && /^#[0-9a-f]{6}$/i.test(current) ? current : "#000000"} onChange={(e) => onPick(e.target.value)} />
-      </label>
-    </div>
   );
 }
 
@@ -281,18 +326,11 @@ function LayerTools({ id }: { id: string }) {
   const remove = useEditorStore((s) => s.removeElement);
   return (
     <>
-      <button className="ab-btn" onClick={() => moveLayer(id, "up")} title="Bring forward">
-        Forward
-      </button>
-      <button className="ab-btn" onClick={() => moveLayer(id, "down")} title="Send backward">
-        Back
-      </button>
-      <button className="ab-btn" onClick={() => duplicate(id)}>
-        Duplicate
-      </button>
-      <button className="ab-btn ab-danger" onClick={() => remove(id)}>
-        Delete
-      </button>
+      <span className="tool-sep" aria-hidden />
+      <Tool icon={BringToFront} label="Forward" onClick={() => moveLayer(id, "up")} ariaLabel="Bring forward" />
+      <Tool icon={SendToBack} label="Back" onClick={() => moveLayer(id, "down")} ariaLabel="Send backward" />
+      <Tool icon={Copy} label="Copy" onClick={() => duplicate(id)} ariaLabel="Duplicate" />
+      <Tool icon={Trash2} label="Delete" danger onClick={() => remove(id)} />
     </>
   );
 }
@@ -315,15 +353,9 @@ function ShapeMenu({ onDone, visibleCentre }: { onDone: () => void; visibleCentr
   };
   return (
     <div className="ab-menu" role="menu">
-      <button className="ab-btn" role="menuitem" onClick={() => make("rect")}>
-        ▭ Rectangle
-      </button>
-      <button className="ab-btn" role="menuitem" onClick={() => make("ellipse")}>
-        ◯ Ellipse
-      </button>
-      <button className="ab-btn" role="menuitem" onClick={() => make("line")}>
-        ― Line
-      </button>
+      <Tool icon={Square} label="Rectangle" onClick={() => make("rect")} />
+      <Tool icon={Circle} label="Ellipse" onClick={() => make("ellipse")} />
+      <Tool icon={Minus} label="Line" onClick={() => make("line")} />
     </div>
   );
 }

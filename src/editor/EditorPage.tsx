@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useStore } from "zustand";
+import {
+  BookmarkPlus, Check, ChevronLeft, EllipsisVertical, GalleryHorizontal, Gauge, Minus, Plus, Redo2, Share2, Undo2,
+} from "lucide-react";
 import type Konva from "konva";
 import { EditorStage } from "../canvas/EditorStage";
 import { TextEditOverlay } from "./TextEditOverlay";
@@ -32,6 +35,7 @@ export default function EditorPage() {
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showExport, setShowExport] = useState(false);
+  const [showMore, setShowMore] = useState(false);
 
   const doc = useEditorStore((s) => s.doc);
   const meta = useEditorStore((s) => s.meta);
@@ -199,6 +203,17 @@ export default function EditorPage() {
     return { x: Math.min(cw - 100, Math.max(100, x)), y: ch / 2 };
   }, [size]);
 
+  const onSaveTemplate = async () => {
+    setShowMore(false);
+    const st = useEditorStore.getState();
+    const name = window.prompt("Name the template", st.meta.name);
+    if (name === null) return;
+    // Photos become empty frames; nothing personal is kept (PLAN.md §9 M6).
+    const { saveUserTemplate, templateFromDoc } = await import("../storage/templates");
+    await saveUserTemplate(templateFromDoc(st.doc, name));
+    setNotice("Saved to Templates.");
+  };
+
   const togglePerf = () => {
     setShowPerf((v) => {
       localStorage.setItem(PERF_KEY, v ? "0" : "1");
@@ -229,53 +244,64 @@ export default function EditorPage() {
   return (
     <div className="editor">
       <header className="toolbar">
-        <Link to="/" className="tb-btn" aria-label="Back to home">
-          ←
+        <Link to="/" className="tb-btn" aria-label="Back to home" title="Home">
+          <ChevronLeft size={24} aria-hidden />
         </Link>
         <div className="tb-title">
           <span className="tb-name">{meta.name}</span>
           <SaveBadge status={saveStatus} />
         </div>
-        <div className="tb-group">
-          <button className="tb-btn" onClick={() => undo()} disabled={!canUndo} aria-label="Undo" title="Undo">
-            ↶
-          </button>
-          <button className="tb-btn" onClick={() => redo()} disabled={!canRedo} aria-label="Redo" title="Redo">
-            ↷
-          </button>
-        </div>
-        <div className="tb-group" aria-label="Slides">
-          <button
-            className="tb-btn"
-            onClick={handleRemoveSlide}
-            disabled={doc.slideCount <= MIN_SLIDES}
-            aria-label="Remove last slide"
-            title="Remove last slide"
-          >
-            −
-          </button>
-          <span className="tb-count">{doc.slideCount} slides</span>
-          <button
-            className="tb-btn"
-            onClick={() => addSlide()}
-            disabled={doc.slideCount >= MAX_SLIDES}
-            aria-label="Add slide"
-            title="Add slide"
-          >
-            +
-          </button>
-        </div>
-        <button className="tb-btn tb-export" onClick={() => setShowExport(true)} disabled={!loaded}>
-          Export
+        <button className="tb-btn" onClick={() => undo()} disabled={!canUndo} aria-label="Undo" title="Undo">
+          <Undo2 size={22} aria-hidden />
+        </button>
+        <button className="tb-btn" onClick={() => redo()} disabled={!canRedo} aria-label="Redo" title="Redo">
+          <Redo2 size={22} aria-hidden />
         </button>
         <button
-          className={`tb-btn tb-small${showPerf ? " tb-on" : ""}`}
-          onClick={togglePerf}
-          aria-pressed={showPerf}
-          title="Performance overlay"
+          className={`tb-btn${showMore ? " tb-on" : ""}`}
+          onClick={() => setShowMore((v) => !v)}
+          aria-label="More"
+          aria-expanded={showMore}
+          title="More"
         >
-          FPS
+          <EllipsisVertical size={22} aria-hidden />
         </button>
+        <button className="tb-btn tb-export" onClick={() => setShowExport(true)} disabled={!loaded}>
+          <Share2 size={18} aria-hidden />
+          <span>Export</span>
+        </button>
+        {showMore && (
+          <>
+            <div className="more-backdrop" onClick={() => setShowMore(false)} />
+            <div className="more-menu" role="menu">
+              <div className="more-row" aria-label="Slides">
+                <GalleryHorizontal size={20} aria-hidden />
+                <span className="more-label">Slides</span>
+                <button
+                  className="tb-btn"
+                  onClick={handleRemoveSlide}
+                  disabled={doc.slideCount <= MIN_SLIDES}
+                  aria-label="Remove last slide"
+                >
+                  <Minus size={20} aria-hidden />
+                </button>
+                <span className="more-count">{doc.slideCount}</span>
+                <button className="tb-btn" onClick={() => addSlide()} disabled={doc.slideCount >= MAX_SLIDES} aria-label="Add slide">
+                  <Plus size={20} aria-hidden />
+                </button>
+              </div>
+              <button className="more-item" role="menuitem" onClick={onSaveTemplate}>
+                <BookmarkPlus size={20} aria-hidden />
+                Save as template
+              </button>
+              <button className="more-item" role="menuitemcheckbox" aria-checked={showPerf} onClick={togglePerf}>
+                <Gauge size={20} aria-hidden />
+                Performance overlay
+                {showPerf && <Check size={18} className="more-check" aria-hidden />}
+              </button>
+            </div>
+          </>
+        )}
       </header>
 
       <div className="canvas-area" ref={areaRef}>

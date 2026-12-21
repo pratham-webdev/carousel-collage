@@ -182,6 +182,8 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
   - Add text, stickers and shapes (lines, rectangles, ellipses).
   - Snap to slide edges and centres, and to other elements' edges.
 - Both modes: layer list (forward, back, lock), add or remove slides, change background.
+- **Phone first:** a bottom bar of icon-over-label tools (Lucide icons, 56 px tall, thumb-reachable), a compact top bar with a ⋮ menu (slides, Save as template, performance overlay). Resizing **keeps the aspect ratio by default** (corner handles only); a Ratio lock toggle frees it. Two-finger pinch on the selected element resizes and rotates it. Handles have 44 px touch targets. While typing, the page shrinks above the keyboard (`interactive-widget=resizes-content`) and the canvas zooms to the text.
+- **Drop-up panels** rise from the bottom bar and keep the edited element in view above them: **Colour** (recent colours, a 28-colour palette, hex field, system picker), **Text style** (font, weight, italic, size, line height, letter spacing, alignment) and **Crop** (shape presets Original/1:1/4:5/3:4/16:9/9:16, zoom and straighten sliders). While cropping, the whole photo shows dimmed outside the crop window and the view zooms to the photo. Each slider drag is one undo step.
 - **Undo/redo:** one step per gesture (a whole pinch or drag is one step, not one per frame). Undo history stores blob IDs only, never photo data.
 - **Preview mode:** a mock Instagram post with swipe and dot indicators.
 
@@ -222,6 +224,70 @@ All text fonts come from the [Google Fonts](https://fonts.google.com) library, t
 - If a font is unavailable (offline and never downloaded), draw a fallback font and show a warning icon on the text node.
 
 **Font picker UI:** each name is shown in its own typeface, loaded as its row scrolls into view (the bundled files are local, so no preview images are needed). Filter by category. Recently used fonts stay at the top. Weight and italic toggles show only what the family offers.
+
+### 5.7 Visual design: "Studio" (M7)
+
+The app is a pocket photo studio for making carousels on a phone. The photos are the colour; the interface is the quiet, expensive room they hang in. Today's UI (near-black panels, one hot-pink accent, system font, full-width bars) works but looks like every dark editor. M7 gives it its own identity.
+
+**Direction.** A neutral graphite studio wall, the 18 % grey photographers judge colour against, so the user's photos read true. The controls float over the canvas as frosted islands instead of bars bolted to the screen edges. One champagne accent, used like the light catching a camera's metal, only for what is selected or what saves work.
+
+**Colour tokens**
+
+| Token | Hex | Role |
+|---|---|---|
+| `studio` | `#2F2E33` | The wall around the canvas (neutral graphite, not black) |
+| `glass` | `rgba(248,246,242,0.10)` + `blur(24px)` | Floating dock, drop-ups, top bar |
+| `paper` | `#F5F3EF` | Primary text and icons |
+| `pencil` | `#ABA69E` | Secondary text, disabled at 40 % |
+| `champagne` | `#E7CF9F` | The one accent: selection, active tool, primary action (dark `#1F1C17` text on it) |
+| `signal` | `#FF6B5E` | Delete and errors only |
+
+Selection handles and snap guides switch from blue to champagne so the canvas and the chrome speak one language.
+
+**Type.** Two families from Google Fonts, self-hosted through Fontsource like the text fonts (§5.6):
+- **Instrument Sans** (variable, with width axis) for all UI. Tabular figures for slider values instead of the current monospace. Tight tracking at 20 px and above, normal below.
+- **Instrument Serif** for exactly three things: the app name on Home, screen titles, and empty states. Never for buttons or labels.
+- Sentence case everywhere. No all-caps labels (today's "RECENT" and font-group headings go), no middle-dot meta strings ("3 slides · 4:5" becomes small chips).
+
+Scale (px): 12 / 14 / 16 / 20 / 28 / 40, line height 1.3 for UI, 1.1 for serif titles.
+
+**Layout (phone first)**
+
+```
+ Editor                               Home
+┌──────────────────────────────┐    ┌──────────────────────────────┐
+│ ‹  My carousel   ↶ ↷  ⋯ [⇪] │    │ Carousel Collage   (serif)   │
+│    saved                     │    │                              │
+│                              │    │ ┌──────────────────────────┐ │
+│   ░░░░ canvas on graphite ░░ │    │ │ recent carousel, whole   │ │ ← swipeable strip,
+│   ░░░░ (edge to edge)    ░░░ │    │ │ strip, all slides  ⇠ ⇢   │ │   not just slide 1
+│                              │    │ └──────────────────────────┘ │
+│  ╭────────────────────────╮  │    │ ┌──────────┐ ┌──────────┐   │
+│  │ ⊕   T   ◇   ◐   ⧉   …  │  │    │ │ template │ │ make own │   │
+│  ╰────────────────────────╯  │    │ └──────────┘ └──────────┘   │
+└──────────────────────────────┘    │                    ( + New ) │
+   floating dock, 12 px inset,       └──────────────────────────────┘
+   28 px radius, frosted glass
+```
+
+- The canvas runs edge to edge behind the top bar and dock; both float on glass, so the work fills the phone.
+- Drop-ups (colour, text style, crop) become sheets with a grab handle: swipe down to close, they snap to half and full height, and the canvas keeps the edited item above them (already done in the editor focus logic).
+- Content is left-aligned; only the dock is centred.
+- Radii carry hierarchy: dock and sheets 28 px, chips full pill, swatches circles, thumbnails 12 px. Not one radius for everything.
+- Touch targets stay at least 48 px; the dock's main tools sit in the thumb zone.
+
+**Motion.** Motion answers what the user did and never decorates:
+- Sheets rise on a short spring (about 260 ms) and follow the finger when dragged.
+- Tools compress slightly when pressed; the selected tool's champagne fill slides between tools.
+- Android haptics (`navigator.vibrate(8)`) when an element snaps to a guide, when the ratio lock changes, and on export done.
+- The one signature moment: when export finishes, the slides fan out in a quick swipe preview, the way they will appear on Instagram, before the share buttons.
+- Everything respects `prefers-reduced-motion` (sheets fade, no fan-out).
+
+**Components to restyle:** top bar, dock (action bar), tools, drop-up sheets, sliders (thin track, champagne thumb with value bubble while dragging), chips, swatches, toasts (pill at the top, out of the thumb's way), Home cards and project strips, template cards, export sheet, empty states with a one-line serif prompt ("Nothing here yet. Start with a template.").
+
+**Checked against generic defaults.** The first idea, a deeper near-black with a brighter pink, was the stock "dark editor plus one loud accent" look, so it was dropped for graphite and a metallic accent tied to photography. A warm cream UI with a serif was also rejected: it is the current generated-design cliché, and the app's own templates already use cream, so the chrome would compete with the work. Frosted glass stays because it earns its place: it lets the canvas fill the screen behind the controls.
+
+**Done when:** every screen uses the tokens (no stray hex values in components), the two UI fonts are precached and the home bundle stays under budget, contrast is at least 4.5:1 for text, keyboard focus is visible, reduced motion is respected, and screenshots on a Pixel-sized screen of Home, the editor (nothing selected, photo selected, text style open, crop), the template picker and export are reviewed side by side with the old UI.
 
 ---
 
@@ -372,7 +438,7 @@ scrl-template-app/
 
 ## 9. Milestones
 
-**Progress:** M1–M5 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
+**Progress:** M1–M6 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
 
 | # | Milestone | Done when |
 |---|---|---|
@@ -382,10 +448,11 @@ scrl-template-app/
 | **M3** ✅ | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram (still to do by hand). JPEG encoding off the main thread. Benchmark fixture meets the export budget. **First usable version.** |
 | **M4** ✅ | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
 | **M5** ✅ | Text | Text tool, the bundled Google Fonts set (loaded on demand), font picker (names in their own face), wrap-once text. |
-| **M6** | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
-| **M7** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |
-| **M8** | Polish | Instagram preview mode, seam warnings, photo filters, auto-fill, gradients and stickers. Grow the library to 15–20 templates. |
-| **M9** | Extras | Background removal, smart auto-layout. |
+| **M6** ✅ | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
+| **M7** | Design refresh: "Studio" | The visual language in §5.7: graphite wall, frosted floating dock and sheets, champagne accent, Instrument Sans and Serif, swipe-to-close sheets, haptics, the export fan-out. Old and new screenshots reviewed side by side. |
+| **M8** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |
+| **M9** | Polish | Instagram preview mode, seam warnings, photo filters, auto-fill, gradients and stickers. Grow the library to 15–20 templates. |
+| **M10** | Extras | Background removal, smart auto-layout. |
 
 Every milestone ends with a performance check against the budgets in §7.1, on the test phone.
 
