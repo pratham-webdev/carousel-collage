@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Pipette } from "lucide-react";
+import { Plus } from "lucide-react";
 import { DropUp } from "./DropUp";
+import { photoColours } from "../photos/photoColours";
+import { useEditorStore } from "../store/editorStore";
 import { beginLiveEdit, endLiveEdit } from "./liveEdit";
 
-/** Neutrals, then each hue light → deep. */
+/** Two rows by the thumb: neutrals, then one strong shade per hue. Anything else: the picker at the end. */
 export const PALETTE = [
-  "#000000", "#1d1b18", "#4a4743", "#8c8577", "#d8d2c6", "#f4f1ea", "#ffffff",
-  "#ffd1dc", "#ff8fab", "#e0457b", "#b0204f", "#ffd6a5", "#ff8a3d", "#d9480f",
-  "#fff3b0", "#ffd23f", "#c99a00", "#c7f9cc", "#3ddc97", "#1b7f5a", "#bde0fe",
-  "#3d7eff", "#1d3fa8", "#e0c3fc", "#8a5cff", "#4b2a99", "#c9a77c", "#7a5230",
+  "#000000", "#ffffff", "#f4f1ea", "#1d1b18", "#8c8577", "#e0457b", "#b0204f",
+  "#ff8a3d", "#ffd23f", "#3ddc97", "#1b7f5a", "#3d7eff", "#8a5cff",
 ];
 
 const RECENT_KEY = "recent-colours";
@@ -31,17 +31,27 @@ function remember(c: string) {
   }
 }
 
-/** Colour drop-up: recent colours, a palette, and any colour by hex or the system picker. */
+/** Colours taken from the photos in this project, for text and shapes that match them. */
+function usePhotoColours() {
+  const doc = useEditorStore((s) => s.doc);
+  const fills = useEditorStore((s) => s.fills);
+  const [ids] = useState(() => [
+    ...Object.values(fills).map((f) => f.blobId),
+    ...doc.elements.flatMap((e) => (e.kind === "photo" ? [e.blobId] : [])),
+  ]);
+  return useState(() => photoColours(ids))[0];
+}
+
+/** The Colour menu: two rows of colours and a picker for any other, then colours from your photos, then recent ones. */
 export function ColourPanel({ title = "Colour", current, onPick, onClose }: {
   title?: string; current?: string; onPick: (color: string) => void; onClose: () => void;
 }) {
   const [recent, setRecent] = useState(readRecent);
-  const [hex, setHex] = useState(current && HEX.test(current) ? current : "");
+  const fromPhotos = usePhotoColours();
   const pick = (c: string) => {
     onPick(c);
     remember(c);
     setRecent(readRecent());
-    setHex(c);
   };
   const swatch = (c: string) => (
     <button
@@ -56,45 +66,15 @@ export function ColourPanel({ title = "Colour", current, onPick, onClose }: {
   );
   return (
     <DropUp title={title} onClose={onClose}>
-      {recent.length > 0 && (
-        <>
-          <div className="dropup-label">Recent</div>
-          <div className="swatch-row" role="radiogroup" aria-label="Recent colours">
-            {recent.map(swatch)}
-          </div>
-        </>
-      )}
       <div className="swatch-grid" role="radiogroup" aria-label="Palette">
         {PALETTE.map(swatch)}
-      </div>
-      <div className="hex-row">
-        <span className="hex-preview" style={{ background: HEX.test(hex) ? hex : "transparent" }} />
-        <input
-          className="hex-input"
-          value={hex}
-          placeholder="#RRGGBB"
-          maxLength={7}
-          spellCheck={false}
-          autoCapitalize="off"
-          aria-label="Hex colour"
-          onChange={(e) => {
-            const v = e.target.value.startsWith("#") ? e.target.value : `#${e.target.value}`;
-            setHex(v);
-            if (HEX.test(v)) onPick(v);
-          }}
-          onBlur={() => HEX.test(hex) && remember(hex)}
-        />
-        <label className="btn btn-icon picker-btn">
-          <Pipette size={18} aria-hidden />
-          Pick
+        <label className="swatch swatch-custom" aria-label="Pick any colour" title="Pick any colour">
+          <Plus size={18} strokeWidth={2.6} aria-hidden />
           <input
             type="color"
-            value={HEX.test(hex) ? hex : "#000000"}
+            value={current && HEX.test(current) ? current : "#000000"}
             onFocus={(e) => beginLiveEdit(e.currentTarget)}
-            onChange={(e) => {
-              setHex(e.target.value);
-              onPick(e.target.value);
-            }}
+            onChange={(e) => onPick(e.target.value)}
             onBlur={(e) => {
               endLiveEdit(e.currentTarget);
               remember(e.target.value);
@@ -103,6 +83,22 @@ export function ColourPanel({ title = "Colour", current, onPick, onClose }: {
           />
         </label>
       </div>
+      {fromPhotos.length > 0 && (
+        <>
+          <div className="dropup-label">From your photos</div>
+          <div className="swatch-row" role="radiogroup" aria-label="Colours from your photos">
+            {fromPhotos.map(swatch)}
+          </div>
+        </>
+      )}
+      {recent.length > 0 && (
+        <>
+          <div className="dropup-label">Recent</div>
+          <div className="swatch-row" role="radiogroup" aria-label="Recent colours">
+            {recent.map(swatch)}
+          </div>
+        </>
+      )}
     </DropUp>
   );
 }

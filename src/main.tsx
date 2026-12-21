@@ -4,6 +4,9 @@ import { registerSW } from "virtual:pwa-register";
 import { App } from "./app/App";
 import "./fonts/uiFonts";
 import "./styles.css";
+import { initTheme } from "./ui/theme";
+
+initTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

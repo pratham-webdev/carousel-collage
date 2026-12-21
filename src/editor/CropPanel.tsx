@@ -1,5 +1,4 @@
-import { Check, RotateCcw } from "lucide-react";
-import { clampFill, MAX_ZOOM, newFit } from "../model/photoFit";
+import { clampFill, MAX_ZOOM } from "../model/photoFit";
 import type { PhotoFit } from "../model/types";
 import { getPreview } from "../photos/photoCache";
 import { useEditorStore } from "../store/editorStore";
@@ -68,16 +67,6 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
       <Slider label="Zoom" value={fit.zoom} min={1} max={MAX_ZOOM} step={0.01} format={(v) => `${v.toFixed(1)}×`} onChange={(v) => set({ zoom: v })} />
       <Slider label="Straighten" value={fit.rotation} min={-45} max={45} step={0.5} format={(v) => `${Math.round(v)}°`} onChange={(v) => set({ rotation: v })} />
       <p className="dropup-hint">Drag the photo to move it, pinch to zoom, double-tap to reset</p>
-      {!isPhoto && (
-      <div className="row">
-        <button className="btn btn-icon" onClick={() => set({ ...newFit() })}>
-          <RotateCcw size={18} aria-hidden /> Reset
-        </button>
-        <button className="btn btn-primary btn-icon" onClick={onDone} style={{ marginLeft: "auto" }}>
-          <Check size={18} aria-hidden /> Done
-        </button>
-      </div>
-      )}
     </DropUp>
   );
 }

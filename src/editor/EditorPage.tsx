@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useStore } from "zustand";
 import {
-  BookmarkPlus, Check, ChevronLeft, EllipsisVertical, GalleryHorizontal, Gauge, Minus, Plus, Redo2, Share2, Undo2,
+  BookmarkPlus, Check, ChevronLeft, Ellipsis, GalleryHorizontal, Gauge, Minus, Plus, Share, SunMoon,
 } from "lucide-react";
 import type Konva from "konva";
 import { EditorStage } from "../canvas/EditorStage";
@@ -19,6 +18,7 @@ import { emptyFrameIds, useEditorStore } from "../store/editorStore";
 import { ActionBar } from "./ActionBar";
 import { layoutNewPhotos } from "./freeformLayout";
 import { useAutosave, type SaveStatus } from "./useAutosave";
+import { setTheme, useTheme } from "../ui/theme";
 
 const PERF_KEY = "perf-overlay";
 
@@ -47,9 +47,8 @@ export default function EditorPage() {
   const select = useEditorStore((s) => s.select);
   const commitFill = useEditorStore((s) => s.commitFill);
   const addElements = useEditorStore((s) => s.addElements);
-  const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
-  const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
   const { undo, redo } = useEditorStore.temporal.getState();
+  const theme = useTheme();
   const saveStatus = useAutosave(loaded);
 
   useEffect(() => {
@@ -245,7 +244,7 @@ export default function EditorPage() {
 
   return (
     <div className="editor">
-      <header className="toolbar glass" ref={toolbarRef}>
+      <header className="toolbar" ref={toolbarRef}>
         <Link to="/" className="tb-btn" aria-label="Back to home" title="Home">
           <ChevronLeft size={24} aria-hidden />
         </Link>
@@ -253,23 +252,17 @@ export default function EditorPage() {
           <span className="tb-name">{meta.name}</span>
           <SaveBadge status={saveStatus} />
         </div>
-        <button className="tb-btn" onClick={() => undo()} disabled={!canUndo} aria-label="Undo" title="Undo">
-          <Undo2 size={22} aria-hidden />
-        </button>
-        <button className="tb-btn" onClick={() => redo()} disabled={!canRedo} aria-label="Redo" title="Redo">
-          <Redo2 size={22} aria-hidden />
-        </button>
         <button
           className={`tb-btn${showMore ? " tb-on" : ""}`}
           onClick={() => setShowMore((v) => !v)}
-          aria-label="More"
+          aria-label="Project menu"
           aria-expanded={showMore}
-          title="More"
+          title="Project menu"
         >
-          <EllipsisVertical size={22} aria-hidden />
+          <Ellipsis size={22} aria-hidden />
         </button>
         <button className="tb-btn tb-export" onClick={() => setShowExport(true)} disabled={!loaded}>
-          <Share2 size={18} aria-hidden />
+          <Share size={18} aria-hidden />
           <span>Export</span>
         </button>
         {showMore && (
@@ -291,6 +284,16 @@ export default function EditorPage() {
                 <button className="tb-btn" onClick={() => addSlide()} disabled={doc.slideCount >= MAX_SLIDES} aria-label="Add slide">
                   <Plus size={20} aria-hidden />
                 </button>
+              </div>
+              <div className="more-row" aria-label="Appearance">
+                <SunMoon size={20} aria-hidden />
+                <div className="seg seg-3" role="radiogroup" aria-label="Appearance">
+                  {(["system", "light", "dark"] as const).map((t) => (
+                    <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? "on" : ""} onClick={() => setTheme(t)}>
+                      {{ system: "Auto", light: "Light", dark: "Dark" }[t]}
+                    </button>
+                  ))}
+                </div>
               </div>
               <button className="more-item" role="menuitem" onClick={onSaveTemplate}>
                 <BookmarkPlus size={20} aria-hidden />
@@ -359,12 +362,13 @@ function SaveBadge({ status }: { status: SaveStatus }) {
 }
 
 /**
- * Screen space covered by the floating toolbar (top) and dock (bottom), so the
- * canvas fits between them. The dock is re-created when the selection changes,
+ * Screen space covered by the top bar and the tray (bottom), so the canvas fits
+ * between them. Open menus aren't counted: the view keeps the selection above
+ * them instead of refitting. The tray is re-created when the selection changes,
  * so it is found again on every resize of the editor.
  */
 function useChromeInsets(toolbarRef: React.RefObject<HTMLElement | null>, size: { width: number; height: number } | null) {
-  const [insets, setInsets] = useState({ top: 76, bottom: 92 });
+  const [insets, setInsets] = useState({ top: 68, bottom: 132 });
   useLayoutEffect(() => {
     const bar = toolbarRef.current;
     const editor = bar?.parentElement;
@@ -372,8 +376,9 @@ function useChromeInsets(toolbarRef: React.RefObject<HTMLElement | null>, size: 
     const box = editor.getBoundingClientRect();
     const dock = editor.querySelector<HTMLElement>(".actionbar");
     const top = Math.round(bar.getBoundingClientRect().bottom - box.top + 4);
-    const bottom = dock ? Math.round(box.bottom - dock.getBoundingClientRect().top + 4) : 92;
-    setInsets((prev) => (prev.top === top && prev.bottom === Math.min(bottom, 120) ? prev : { top, bottom: Math.min(bottom, 120) }));
+    const tray = dock?.querySelector<HTMLElement>(".tray-row") ?? dock;
+    const bottom = tray ? Math.round(box.bottom - tray.getBoundingClientRect().top + 8) : 132;
+    setInsets((prev) => (prev.top === top && prev.bottom === Math.min(bottom, 180) ? prev : { top, bottom: Math.min(bottom, 180) }));
   }, [toolbarRef, size]);
   return insets;
 }
