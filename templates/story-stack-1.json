@@ -1,0 +1,90 @@
+{
+ "schemaVersion": 1,
+ "id": "story-stack-1",
+ "name": "Story stack",
+ "tags": [
+  "1-slide",
+  "story",
+  "scrapbook",
+  "tall"
+ ],
+ "slideCount": 1,
+ "aspect": "9:16",
+ "background": {
+  "type": "solid",
+  "color": "#e8e2f0"
+ },
+ "elements": [
+  {
+   "kind": "text",
+   "id": "title",
+   "box": {
+    "x": 40,
+    "y": 80,
+    "w": 1000,
+    "h": 100,
+    "rotation": 0
+   },
+   "text": "weekend recap",
+   "font": {
+    "family": "Syne",
+    "weight": 800,
+    "style": "normal"
+   },
+   "size": 70,
+   "color": "#2a2238",
+   "align": "center"
+  },
+  {
+   "kind": "photoFrame",
+   "id": "one",
+   "box": {
+    "x": 140,
+    "y": 250,
+    "w": 800,
+    "h": 500,
+    "rotation": -2
+   },
+   "shape": "rounded",
+   "cornerRadius": 18,
+   "border": {
+    "width": 12,
+    "color": "#ffffff"
+   }
+  },
+  {
+   "kind": "photoFrame",
+   "id": "two",
+   "box": {
+    "x": 140,
+    "y": 800,
+    "w": 800,
+    "h": 500,
+    "rotation": 2
+   },
+   "shape": "rounded",
+   "cornerRadius": 18,
+   "border": {
+    "width": 12,
+    "color": "#ffffff"
+   }
+  },
+  {
+   "kind": "photoFrame",
+   "id": "three",
+   "box": {
+    "x": 140,
+    "y": 1350,
+    "w": 800,
+    "h": 500,
+    "rotation": -1.5
+   },
+   "shape": "rounded",
+   "cornerRadius": 18,
+   "border": {
+    "width": 12,
+    "color": "#ffffff"
+   }
+  }
+ ]
+}

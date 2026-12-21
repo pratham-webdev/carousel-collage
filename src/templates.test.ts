@@ -8,6 +8,12 @@ describe("bundled templates", () => {
     expect(bundledTemplateIds().length).toBeGreaterThanOrEqual(6);
   });
 
+  it("offers one-slide layouts in more than one shape", () => {
+    const single = bundledTemplateIds().map((id) => loadBundledTemplate(id)!).filter((t) => t.slideCount === 1);
+    expect(single.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(single.map((t) => t.aspect)).size).toBeGreaterThan(1);
+  });
+
   for (const id of bundledTemplateIds()) {
     describe(id, () => {
       const t = loadBundledTemplate(id)!;

@@ -1,0 +1,64 @@
+{
+ "schemaVersion": 1,
+ "id": "polaroid-1",
+ "name": "Polaroid",
+ "tags": [
+  "1-slide",
+  "polaroid",
+  "simple",
+  "portrait"
+ ],
+ "slideCount": 1,
+ "aspect": "4:5",
+ "background": {
+  "type": "solid",
+  "color": "#d8d2c8"
+ },
+ "elements": [
+  {
+   "kind": "shape",
+   "id": "card",
+   "box": {
+    "x": 150.0,
+    "y": 190.0,
+    "w": 780,
+    "h": 940,
+    "rotation": -3
+   },
+   "shape": "rect",
+   "fill": "#fdfcf9"
+  },
+  {
+   "kind": "photoFrame",
+   "id": "photo",
+   "box": {
+    "x": 186,
+    "y": 230,
+    "w": 700,
+    "h": 700,
+    "rotation": -3
+   },
+   "shape": "rect"
+  },
+  {
+   "kind": "text",
+   "id": "caption",
+   "box": {
+    "x": 209,
+    "y": 984,
+    "w": 700,
+    "h": 90,
+    "rotation": -3
+   },
+   "text": "summer, 2026",
+   "font": {
+    "family": "Caveat",
+    "weight": 600,
+    "style": "normal"
+   },
+   "size": 76,
+   "color": "#3a3631",
+   "align": "center"
+  }
+ ]
+}
