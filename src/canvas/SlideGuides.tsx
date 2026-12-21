@@ -21,14 +21,24 @@ export function SlideGuides({ slideCount, height, scale }: Props) {
       {Array.from({ length: slideCount }, (_, i) => (
         <Fragment key={i}>
           {i > 0 && (
-            <Line
-              points={[i * SLIDE_W, -10 * px, i * SLIDE_W, height + 10 * px]}
-              stroke="#e0457b"
-              strokeWidth={1.5 * px}
-              dash={[6 * px, 5 * px]}
-              listening={false}
-              perfectDrawEnabled={false}
-            />
+            <>
+              {/* A dark hairline under a champagne dash: visible on light and dark slides. */}
+              <Line
+                points={[i * SLIDE_W, -10 * px, i * SLIDE_W, height + 10 * px]}
+                stroke="rgba(0,0,0,0.28)"
+                strokeWidth={2.5 * px}
+                listening={false}
+                perfectDrawEnabled={false}
+              />
+              <Line
+                points={[i * SLIDE_W, -10 * px, i * SLIDE_W, height + 10 * px]}
+                stroke="#e7cf9f"
+                strokeWidth={1.5 * px}
+                dash={[6 * px, 5 * px]}
+                listening={false}
+                perfectDrawEnabled={false}
+              />
+            </>
           )}
           <Text
             x={i * SLIDE_W}
@@ -37,8 +47,8 @@ export function SlideGuides({ slideCount, height, scale }: Props) {
             align="center"
             text={`${i + 1}`}
             fontSize={labelSize}
-            fontFamily="system-ui, sans-serif"
-            fill="#a7a7b3"
+            fontFamily="'Instrument Sans', system-ui, sans-serif"
+            fill="#aba69e"
             listening={false}
             perfectDrawEnabled={false}
           />

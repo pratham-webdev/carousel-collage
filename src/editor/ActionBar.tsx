@@ -13,6 +13,7 @@ import { ColourPanel } from "./ColourPanel";
 import { CropPanel } from "./CropPanel";
 import { FontPicker } from "./FontPicker";
 import { TextStylePanel } from "./TextStylePanel";
+import { tick } from "../ui/haptics";
 
 export const SWATCHES = [
   "#000000", "#ffffff", "#f4f1ea", "#1d1b18", "#e0457b",
@@ -67,7 +68,7 @@ function Tool({
 
 function Bar({ children, menu, className = "" }: { children: React.ReactNode; menu?: React.ReactNode; className?: string }) {
   return (
-    <footer className={`actionbar ${className}`}>
+    <footer className={`actionbar glass ${className}`}>
       {menu}
       <div className="ab-scroll">{children}</div>
     </footer>
@@ -168,7 +169,10 @@ function RatioLock() {
       icon={locked ? Lock : LockOpen}
       label={locked ? "Ratio" : "Free"}
       on={!locked}
-      onClick={() => setLocked(!locked)}
+      onClick={() => {
+        tick();
+        setLocked(!locked);
+      }}
       ariaLabel={locked ? "Aspect ratio locked. Tap to resize freely" : "Free resize. Tap to lock the aspect ratio"}
     />
   );
@@ -207,7 +211,7 @@ function TemplateBar({ openPicker }: { openPicker: (frameId: string | null) => v
   return (
     <Bar>
       <Tool icon={ImagePlus} label="Photos" primary onClick={() => openPicker(null)} disabled={emptyCount === 0} ariaLabel="Add photos" />
-      <span className="ab-hint">{emptyCount > 0 ? `${emptyCount} empty frame${emptyCount === 1 ? "" : "s"} · tap one to fill it` : "Tap a photo to adjust it · double-tap text to edit"}</span>
+      <span className="ab-hint">{emptyCount > 0 ? `Tap an empty frame to fill it (${emptyCount} left)` : "Tap a photo to adjust it, or double-tap text to edit"}</span>
     </Bar>
   );
 }
@@ -215,7 +219,7 @@ function TemplateBar({ openPicker }: { openPicker: (frameId: string | null) => v
 function TypingBar() {
   return (
     <Bar>
-      <span className="ab-hint">Typing · Enter for a new line</span>
+      <span className="ab-hint">Enter starts a new line</span>
       {/* The textarea commits on blur, which this tap causes. */}
       <button
         className="tool tool-primary"
@@ -276,7 +280,7 @@ function CropBar({ id }: { id: string }) {
   return (
     <Bar className="ab-crop" menu={<CropPanel id={id} onDone={() => setCropId(null)} />}>
       <Tool icon={RotateCcw} label="Reset" onClick={() => commitFit(id, newFit())} ariaLabel="Reset crop" />
-      <span className="ab-hint">Drag the photo · pinch to zoom</span>
+      <span className="ab-hint">Drag the photo, pinch to zoom</span>
       <Tool icon={Check} label="Done" primary onClick={() => setCropId(null)} ariaLabel="Done cropping" />
     </Bar>
   );

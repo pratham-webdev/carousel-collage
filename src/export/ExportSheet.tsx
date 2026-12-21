@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { dateStamp, downloadBlob } from "../lib/download";
 import { useEditorStore } from "../store/editorStore";
 import { emptyFrameCount, exportSlides, slideFileName, slug, type ExportedSlide } from "./exportSlides";
+import { tick } from "../ui/haptics";
 
 type Props = { onClose: () => void };
 
@@ -49,6 +50,7 @@ export function ExportSheet({ onClose }: Props) {
         onProgress: (done, total) => setPhase({ kind: "rendering", done, total }),
       });
       setPhase({ kind: "ready", slides, ms: Math.round(performance.now() - start) });
+      tick(14);
     } catch (err) {
       if (ctrl.signal.aborted) setPhase({ kind: "setup" });
       else setPhase({ kind: "error", message: err instanceof Error ? err.message : String(err) });
@@ -111,10 +113,10 @@ export function ExportSheet({ onClose }: Props) {
           <>
             <div className="seg" role="radiogroup" aria-label="Resolution">
               <button role="radio" aria-checked={scale === 2} className={scale === 2 ? "on" : ""} onClick={() => setScale(2)}>
-                2× · {2160} px <small>recommended</small>
+                2× ({2160} px) <small>recommended</small>
               </button>
               <button role="radio" aria-checked={scale === 1} className={scale === 1 ? "on" : ""} onClick={() => setScale(1)}>
-                1× · {1080} px
+                1× ({1080} px)
               </button>
             </div>
             <p className="muted small">
@@ -147,11 +149,15 @@ export function ExportSheet({ onClose }: Props) {
         {phase.kind === "ready" && (
           <>
             <p className="small">
-              {phase.slides.length} slides ready · {totalMb.toFixed(1)} MB · {(phase.ms / 1000).toFixed(1)} s
+              {phase.slides.length === 1 ? "1 slide is ready" : `${phase.slides.length} slides are ready`}
             </p>
+            <div className="tags">
+              <span className="tag">{totalMb.toFixed(1)} MB</span>
+              <span className="tag">{(phase.ms / 1000).toFixed(1)} s</span>
+            </div>
             <div className="export-strip">
-              {files.slice(0, 20).map((f) => (
-                <SlidePreview key={f.name} file={f} />
+              {files.slice(0, 20).map((f, i) => (
+                <SlidePreview key={f.name} file={f} index={i} />
               ))}
             </div>
             {canShareFiles && (
@@ -185,8 +191,9 @@ export function ExportSheet({ onClose }: Props) {
   );
 }
 
-function SlidePreview({ file }: { file: File }) {
+function SlidePreview({ file, index }: { file: File; index: number }) {
   const url = useMemo(() => URL.createObjectURL(file), [file]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  return <img src={url} alt={file.name} />;
+  // --i staggers the fan-out animation in styles.css.
+  return <img src={url} alt={file.name} style={{ "--i": index } as React.CSSProperties} />;
 }

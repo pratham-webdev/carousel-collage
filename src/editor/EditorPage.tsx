@@ -31,6 +31,8 @@ export default function EditorPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const pickTarget = useRef<string | null>(null);
   const size = useElementSize(areaRef);
+  const toolbarRef = useRef<HTMLElement>(null);
+  const insets = useChromeInsets(toolbarRef, size);
   const [showPerf, setShowPerf] = useState(() => localStorage.getItem(PERF_KEY) === "1");
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -243,7 +245,7 @@ export default function EditorPage() {
 
   return (
     <div className="editor">
-      <header className="toolbar">
+      <header className="toolbar glass" ref={toolbarRef}>
         <Link to="/" className="tb-btn" aria-label="Back to home" title="Home">
           <ChevronLeft size={24} aria-hidden />
         </Link>
@@ -306,7 +308,14 @@ export default function EditorPage() {
 
       <div className="canvas-area" ref={areaRef}>
         {loaded && size && (
-          <EditorStage width={size.width} height={size.height} stageRef={stageRef} onFrameTap={onFrameTap} />
+          <EditorStage
+            width={size.width}
+            height={size.height}
+            insetTop={insets.top}
+            insetBottom={insets.bottom}
+            stageRef={stageRef}
+            onFrameTap={onFrameTap}
+          />
         )}
         {loaded && size && <TextEditOverlay stageRef={stageRef} />}
         {showPerf && loaded && size && <PerfOverlay stageRef={stageRef} />}
@@ -347,6 +356,26 @@ function isTyping(target: EventTarget | null) {
 function SaveBadge({ status }: { status: SaveStatus }) {
   const text = { saved: "Saved", unsaved: "Editing", saving: "Saving…", error: "Not saved!" }[status];
   return <span className={`save-badge save-${status}`}>{text}</span>;
+}
+
+/**
+ * Screen space covered by the floating toolbar (top) and dock (bottom), so the
+ * canvas fits between them. The dock is re-created when the selection changes,
+ * so it is found again on every resize of the editor.
+ */
+function useChromeInsets(toolbarRef: React.RefObject<HTMLElement | null>, size: { width: number; height: number } | null) {
+  const [insets, setInsets] = useState({ top: 76, bottom: 92 });
+  useLayoutEffect(() => {
+    const bar = toolbarRef.current;
+    const editor = bar?.parentElement;
+    if (!bar || !editor) return;
+    const box = editor.getBoundingClientRect();
+    const dock = editor.querySelector<HTMLElement>(".actionbar");
+    const top = Math.round(bar.getBoundingClientRect().bottom - box.top + 4);
+    const bottom = dock ? Math.round(box.bottom - dock.getBoundingClientRect().top + 4) : 92;
+    setInsets((prev) => (prev.top === top && prev.bottom === Math.min(bottom, 120) ? prev : { top, bottom: Math.min(bottom, 120) }));
+  }, [toolbarRef, size]);
+  return insets;
 }
 
 function useElementSize(ref: React.RefObject<HTMLElement | null>) {

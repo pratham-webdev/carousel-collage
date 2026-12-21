@@ -11,11 +11,16 @@ import { SelectionOutline } from "./SelectionOutline";
 import { SlideGuides } from "./SlideGuides";
 import { snapBox } from "./snapping";
 import { withMeasuredHeight } from "./textLayout";
+import { tick } from "../ui/haptics";
 import { VIEW_MARGIN, clampStageX, fitScale, stageY, visibleRange } from "./viewport";
 
 type Props = {
   width: number;
   height: number;
+  /** Screen px covered by the floating toolbar above the canvas. */
+  insetTop?: number;
+  /** Screen px covered by the floating dock below the canvas. */
+  insetBottom?: number;
   stageRef: React.RefObject<Konva.Stage | null>;
   /** Tap on a photo frame (open the picker if it's empty). */
   onFrameTap: (frameId: string) => void;
@@ -33,7 +38,7 @@ const CROP_PANEL_PX = 300;
  *  - content: photos, text, shapes (culled to the visible range), plus the transformer
  *  - ui: slide guides, snap guides and selection, never exported
  */
-export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
+export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stageRef, onFrameTap }: Props) {
   const doc = useEditorStore((s) => s.doc);
   const fills = useEditorStore((s) => s.fills);
   const mode = useEditorStore((s) => s.meta.mode);
@@ -55,9 +60,11 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
   const freeform = mode === "freeform";
 
   const { width: canvasW, height: canvasH } = canvasSize(doc);
-  const fit = fitScale(width, height, canvasW, canvasH);
+  // The canvas fits in the band between the floating toolbar and dock.
+  const bandH = Math.max(120, height - insetTop - insetBottom);
+  const fit = fitScale(width, bandH, canvasW, canvasH);
   const canvasScreenW = canvasW * fit;
-  const y = stageY(height, canvasH * fit);
+  const y = insetTop + stageY(bandH, canvasH * fit);
 
   // While typing, zoom to the text so it stays big and visible above the phone keyboard.
   // While cropping, zoom to the photo in the space above the crop panel.
@@ -75,16 +82,16 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
     if (cropping) {
       // The drop-up covers roughly the bottom 300 px of the canvas area. Cropping zooms
       // to the photo; style panels only pan, so size changes still look like size changes.
-      const avail = Math.max(160, height - CROP_PANEL_PX);
+      const avail = Math.max(160, height - insetTop - insetBottom - CROP_PANEL_PX);
       const s = panelOnly
         ? fit
         : Math.min(fit * 3, Math.max(fit * 0.6, Math.min((width * 0.78) / bw, (avail * 0.7) / bh)));
-      return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: avail / 2 - (b.minY + bh / 2) * s };
+      return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: insetTop + avail / 2 - (b.minY + bh / 2) * s };
     }
     const s = Math.min(fit * 3, Math.max(fit, Math.min((width - 32) / bw, (height * 0.6) / bh)));
-    const top = Math.max(12, Math.min(height * 0.3, height - bh * s - 12));
+    const top = Math.max(insetTop, Math.min(height * 0.3, height - bh * s - 12));
     return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: top - b.minY * s };
-  }, [focusBox, cropping, panelOnly, fit, width, height]);
+  }, [focusBox, cropping, panelOnly, fit, width, height, insetTop, insetBottom]);
   /** The scale on screen: the fitted view, or the zoomed-in typing view. */
   const scale = focus?.scale ?? fit;
   // The first positioning of a document starts at the left margin.
@@ -178,22 +185,27 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
       g.destroyChildren();
       const px = 1 / scale;
       for (const x of xs) {
-        g.add(new Konva.Line({ points: [x, -20 * px, x, canvasH + 20 * px], stroke: "#22c3ff", strokeWidth: px, listening: false }));
+        g.add(new Konva.Line({ points: [x, -20 * px, x, canvasH + 20 * px], stroke: "#ff6b5e", strokeWidth: px, listening: false }));
       }
       for (const yy of ys) {
-        g.add(new Konva.Line({ points: [-20 * px, yy, canvasW + 20 * px, yy], stroke: "#22c3ff", strokeWidth: px, listening: false }));
+        g.add(new Konva.Line({ points: [-20 * px, yy, canvasW + 20 * px, yy], stroke: "#ff6b5e", strokeWidth: px, listening: false }));
       }
       g.getLayer()?.batchDraw();
     },
     [scale, canvasW, canvasH],
   );
 
+  const snapKey = useRef("|");
   const onDragSnap = useCallback(
     (node: Konva.Node, el: Element) => {
       if (!freeform) return;
       const box = { ...el.box, x: node.x() - el.box.w / 2, y: node.y() - el.box.h / 2 };
       const r = snapBox(box, doc, el.id, SNAP_PX / scale);
       if (r.dx || r.dy) node.position({ x: node.x() + r.dx, y: node.y() + r.dy });
+      // A tick when a guide first appears, not on every move while snapped.
+      const key = `${r.guidesX.join()}|${r.guidesY.join()}`;
+      if (key !== "|" && key !== snapKey.current) tick(6);
+      snapKey.current = key;
       showGuides(r.guidesX, r.guidesY);
     },
     [freeform, doc, scale, showGuides],
@@ -420,9 +432,9 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
           anchorStyleFunc={touchAnchor}
           anchorSize={18}
           anchorCornerRadius={8}
-          anchorStroke="#3d7eff"
+          anchorStroke="#e7cf9f"
           anchorFill="#ffffff"
-          borderStroke="#3d7eff"
+          borderStroke="#e7cf9f"
           borderStrokeWidth={1.5}
           rotateAnchorOffset={40}
           rotationSnaps={[0, 90, 180, 270]}
@@ -452,7 +464,7 @@ function CropHint({ box, scale }: { box: Element["box"]; scale: number }) {
     <Line
       points={[box.x, box.y, box.x + box.w, box.y, box.x + box.w, box.y + box.h, box.x, box.y + box.h]}
       closed
-      stroke="#ffcc00"
+      stroke="#e7cf9f"
       strokeWidth={2 * px}
       dash={[8 * px, 5 * px]}
       x={box.x + box.w / 2}

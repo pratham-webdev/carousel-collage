@@ -68,12 +68,12 @@ export default function HomePage() {
         <Link className="card card-primary" to="/templates">
           <LayoutTemplate size={26} aria-hidden className="card-icon" />
           <span className="card-title">Templates</span>
-          <span className="card-sub">Seamless layouts across 2–4 slides · or your own saved ones</span>
+          <span className="card-sub">Seamless layouts across slides, and the ones you saved</span>
         </Link>
         <Link className="card" to="/make">
           <SquarePlus size={26} aria-hidden className="card-icon" />
           <span className="card-title">Make your own</span>
-          <span className="card-sub">Blank black, white or colour canvas · place photos freely</span>
+          <span className="card-sub">A blank canvas to fill with photos and words</span>
         </Link>
       </div>
 
@@ -82,7 +82,7 @@ export default function HomePage() {
         {projects === null ? (
           <p className="muted">Loading…</p>
         ) : projects.length === 0 ? (
-          <p className="muted">No projects yet. They're saved on this device as you edit.</p>
+          <p className="empty">Your carousels will gather here. Pick a template to start the first one.</p>
         ) : (
           <ul className="project-grid">
             {projects.map((p) => (
@@ -120,17 +120,21 @@ function ProjectCard({ project, onDelete }: { project: ProjectListItem; onDelete
   useEffect(() => () => {
     if (url) URL.revokeObjectURL(url);
   }, [url]);
-  const ratio = { "4:5": "4 / 5", "3:4": "3 / 4", "1:1": "1 / 1", "9:16": "9 / 16" }[project.doc.aspect];
 
   return (
     <li className="project-card">
       <Link to={`/p/${project.id}`} className="project-link">
-        <div className="project-thumb" style={{ aspectRatio: ratio }}>
+        <div className="project-thumb">
           {url ? <img src={url} alt="" loading="lazy" decoding="async" /> : <span className="muted">No preview</span>}
         </div>
-        <span className="project-name">{project.name}</span>
-        <span className="project-meta">
-          {project.doc.slideCount} slides · {relativeTime(project.updatedAt)}
+        <span className="project-info">
+          <span className="project-name">{project.name}</span>
+          <span className="tags">
+            <span className="tag">
+              {project.doc.slideCount} slide{project.doc.slideCount === 1 ? "" : "s"}
+            </span>
+            <span className="tag">{relativeTime(project.updatedAt)}</span>
+          </span>
         </span>
       </Link>
       <button className="project-delete" onClick={onDelete} aria-label={`Delete ${project.name}`} title="Delete">

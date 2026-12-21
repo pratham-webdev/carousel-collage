@@ -13,7 +13,7 @@ export function SelectionOutline({ box, scale }: { box: Box; scale: number }) {
       width={box.w}
       height={box.h}
       rotation={box.rotation}
-      stroke="#3d7eff"
+      stroke="#e7cf9f"
       strokeWidth={2 * px}
       dash={[6 * px, 4 * px]}
       listening={false}
