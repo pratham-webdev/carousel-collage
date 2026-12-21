@@ -236,7 +236,7 @@ The app is a pocket photo studio for making carousels on a phone. The photos are
 | Token | Hex | Role |
 |---|---|---|
 | `studio` | `#2F2E33` | The wall around the canvas (neutral graphite, not black) |
-| `glass` | `rgba(248,246,242,0.10)` + `blur(24px)` | Floating dock, drop-ups, top bar |
+| `glass` | `rgba(40,39,44,0.74)` + `blur(24px)` | Floating dock, drop-ups, top bar. Graphite rather than a white tint: white glass washed out over light slides and lost contrast. |
 | `paper` | `#F5F3EF` | Primary text and icons |
 | `pencil` | `#ABA69E` | Secondary text, disabled at 40 % |
 | `champagne` | `#E7CF9F` | The one accent: selection, active tool, primary action (dark `#1F1C17` text on it) |
@@ -438,7 +438,7 @@ scrl-template-app/
 
 ## 9. Milestones
 
-**Progress:** M1–M6 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
+**Progress:** M1–M7 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
 
 | # | Milestone | Done when |
 |---|---|---|
@@ -449,7 +449,7 @@ scrl-template-app/
 | **M4** ✅ | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
 | **M5** ✅ | Text | Text tool, the bundled Google Fonts set (loaded on demand), font picker (names in their own face), wrap-once text. |
 | **M6** ✅ | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
-| **M7** | Design refresh: "Studio" | The visual language in §5.7: graphite wall, frosted floating dock and sheets, champagne accent, Instrument Sans and Serif, swipe-to-close sheets, haptics, the export fan-out. Old and new screenshots reviewed side by side. |
+| **M7** ✅ | Design refresh: "Studio" | The visual language in §5.7: graphite wall, frosted floating dock and sheets, champagne accent, Instrument Sans and Serif, swipe-to-close sheets, haptics, the export fan-out. Old and new screenshots reviewed side by side. |
 | **M8** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |
 | **M9** | Polish | Instagram preview mode, seam warnings, photo filters, auto-fill, gradients and stickers. Grow the library to 15–20 templates. |
 | **M10** | Extras | Background removal, smart auto-layout. |

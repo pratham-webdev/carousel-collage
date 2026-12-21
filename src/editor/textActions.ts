@@ -1,4 +1,5 @@
-import { withMeasuredHeight } from "../canvas/textLayout";
+import { widenToKeepLines, withMeasuredHeight } from "../canvas/textLayout";
+import { canvasSize } from "../model/geometry";
 import { ensureFont } from "../fonts/loadFonts";
 import type { TextElement } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
@@ -14,7 +15,7 @@ export async function applyText(id: string, patch: Partial<Omit<TextElement, "ki
   // Re-read: the document may have changed while the font loaded.
   const el = useEditorStore.getState().doc.elements.find((e) => e.id === id);
   if (!el || el.kind !== "text") return;
-  const sized = withMeasuredHeight({ ...el, ...patch, box: { ...el.box, ...patch.box } });
+  const sized = widenToKeepLines(el, { ...el, ...patch, box: { ...el.box, ...patch.box } }, maxTextWidth());
   useEditorStore.getState().updateElement(id, { ...patch, box: sized.box });
 }
 
@@ -31,4 +32,9 @@ export function scaleText(el: TextElement, factor: number) {
     size,
     box: { ...sized.box, x: Math.round(cx - w / 2), y: Math.round(cy - sized.box.h / 2) },
   });
+}
+
+/** Text boxes can grow up to the whole canvas width. */
+export function maxTextWidth() {
+  return canvasSize(useEditorStore.getState().doc).width;
 }

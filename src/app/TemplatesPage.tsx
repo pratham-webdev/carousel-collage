@@ -129,9 +129,15 @@ function TemplateCard({ entry, onDelete }: { entry: TemplateEntry; onDelete?: ()
       <div className="template-info">
         <div>
           <strong>{t.name}</strong>
-          <span className="muted">
-            {t.slideCount} slide{t.slideCount === 1 ? "" : "s"} · {t.aspect} · {frames} photo{frames === 1 ? "" : "s"}
-            {entry.source === "mine" ? " · mine" : ""}
+          <span className="tags">
+            <span className="tag">
+              {t.slideCount} slide{t.slideCount === 1 ? "" : "s"}
+            </span>
+            <span className="tag">{t.aspect}</span>
+            <span className="tag">
+              {frames} photo{frames === 1 ? "" : "s"}
+            </span>
+            {entry.source === "mine" && <span className="tag tag-mine">Saved by you</span>}
           </span>
         </div>
         <div className="row">

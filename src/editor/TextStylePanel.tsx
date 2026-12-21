@@ -1,14 +1,13 @@
 import { useState } from "react";
 import { ChevronRight, TextAlignCenter, TextAlignEnd, TextAlignStart } from "lucide-react";
-import { withMeasuredHeight } from "../canvas/textLayout";
-import { DEFAULT_LINE_HEIGHT } from "../canvas/textLayout";
+import { DEFAULT_LINE_HEIGHT, widenToKeepLines } from "../canvas/textLayout";
 import { findFamily } from "../fonts/loadFonts";
 import type { TextElement } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
 import { DropUp } from "./DropUp";
 import { FontPicker } from "./FontPicker";
 import { liveRangeProps } from "./liveEdit";
-import { applyText } from "./textActions";
+import { applyText, maxTextWidth } from "./textActions";
 
 const WEIGHT_NAMES: Record<number, string> = {
   100: "Thin", 200: "XLight", 300: "Light", 400: "Regular", 500: "Medium",
@@ -31,25 +30,25 @@ export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () =
   const setLive = (patch: Partial<TextElement>) => {
     const cur = useEditorStore.getState().doc.elements.find((e) => e.id === el.id);
     if (!cur || cur.kind !== "text") return;
-    const sized = withMeasuredHeight({ ...cur, ...patch });
+    const sized = widenToKeepLines(cur, { ...cur, ...patch }, maxTextWidth());
     update(el.id, { ...patch, box: sized.box });
   };
 
-  /** Size about the centre, with the wrap width scaling along (like Bigger/Smaller). */
+  /**
+   * Size about the centre. The box keeps its width; it only widens when the
+   * bigger text would otherwise wrap onto more lines. Letter spacing scales along.
+   */
   const setSize = (size: number) => {
     const cur = useEditorStore.getState().doc.elements.find((e) => e.id === el.id);
-    if (!cur || cur.kind !== "text") return;
+    if (!cur || cur.kind !== "text" || size === cur.size) return;
     const k = size / cur.size;
-    const w = Math.round(cur.box.w * k);
-    const cx = cur.box.x + cur.box.w / 2;
     const cy = cur.box.y + cur.box.h / 2;
-    const sized = withMeasuredHeight({
-      ...cur, size, letterSpacing: cur.letterSpacing ? cur.letterSpacing * k : cur.letterSpacing, box: { ...cur.box, w },
-    });
+    const letterSpacing = cur.letterSpacing ? Math.round(cur.letterSpacing * k * 10) / 10 : cur.letterSpacing;
+    const sized = widenToKeepLines(cur, { ...cur, size, letterSpacing }, maxTextWidth());
     update(el.id, {
       size,
-      letterSpacing: sized.letterSpacing,
-      box: { ...sized.box, x: Math.round(cx - w / 2), y: Math.round(cy - sized.box.h / 2) },
+      letterSpacing,
+      box: { ...sized.box, y: Math.round(cy - sized.box.h / 2) },
     });
   };
 
@@ -89,13 +88,23 @@ export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () =
         </div>
       )}
 
-      <Slider label="Size" value={el.size} min={16} max={400} step={1} format={(v) => `${Math.round(v)}`} onChange={setSize} />
+      <Slider
+        label="Size"
+        value={el.size}
+        min={16}
+        max={400}
+        step={1}
+        typedRange={[4, 1200]}
+        format={(v) => `${Math.round(v)}`}
+        onChange={(v) => setSize(Math.round(v))}
+      />
       <Slider
         label="Line height"
         value={lineHeight}
         min={0.7}
         max={2.4}
         step={0.05}
+        typedRange={[0.5, 5]}
         format={(v) => v.toFixed(2)}
         onChange={(v) => setLive({ lineHeight: Math.round(v * 100) / 100 })}
       />
@@ -105,6 +114,7 @@ export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () =
         min={-0.1}
         max={0.6}
         step={0.01}
+        typedRange={[-0.3, 3]}
         format={(v) => v.toFixed(2)}
         onChange={(v) => setLive({ letterSpacing: Math.round(v * el.size * 10) / 10 })}
       />
@@ -127,19 +137,43 @@ export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () =
   );
 }
 
-export function Slider({ label, value, min, max, step, format, onChange }: {
+/**
+ * A slider with a number field beside it. Drag for quick changes; tap the
+ * number to type an exact value, which may go past the slider's range up to
+ * `typedRange`. A typed value is one undo step.
+ */
+export function Slider({ label, value, min, max, step, format, onChange, typedRange }: {
   label: string; value: number; min: number; max: number; step: number;
   format: (v: number) => string; onChange: (v: number) => void;
+  /** Limits for typed values; defaults to the slider's own range. */
+  typedRange?: [number, number];
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  // While not being typed in, the field follows drags and undo.
+  const shown = format(value);
+
+  const commit = () => {
+    if (draft === null) return;
+    const n = parseFloat(draft.replace(",", "."));
+    setDraft(null);
+    if (!Number.isFinite(n)) return;
+    const [lo, hi] = typedRange ?? [min, max];
+    const v = Math.min(hi, Math.max(lo, n));
+    if (Math.abs(v - value) > 1e-9) onChange(v);
+  };
+
   return (
-    <label className="slider">
-      <span className="slider-label">{label}</span>
+    <div className="slider">
+      <label className="slider-label" htmlFor={`slider-${label}`}>
+        {label}
+      </label>
       <input
+        id={`slider-${label}`}
         type="range"
         min={min}
         max={max}
         step={step}
-        value={value}
+        value={Math.min(max, Math.max(min, value))}
         onChange={(e) => {
           // Chrome sends a last "change" after release with the same value: not a new edit.
           const v = Number(e.target.value);
@@ -147,7 +181,27 @@ export function Slider({ label, value, min, max, step, format, onChange }: {
         }}
         {...liveRangeProps()}
       />
-      <output className="slider-value">{format(value)}</output>
-    </label>
+      <input
+        className="slider-value"
+        type="text"
+        inputMode="decimal"
+        enterKeyHint="done"
+        aria-label={`${label} value`}
+        value={draft ?? shown}
+        onFocus={(e) => {
+          setDraft(String(parseFloat(shown)));
+          requestAnimationFrame(() => e.target.select());
+        }}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            setDraft(null);
+            requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
+          }
+        }}
+      />
+    </div>
   );
 }
