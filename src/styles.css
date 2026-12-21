@@ -327,9 +327,16 @@ progress { height: 6px; accent-color: var(--champagne); }
 .font-current span { font-size: 24px; }
 
 /* Sliders: thin track, champagne thumb */
-.slider { display: grid; grid-template-columns: 100px 1fr 48px; align-items: center; gap: 12px; min-height: 44px; }
+.slider { display: grid; grid-template-columns: 96px 1fr 64px; align-items: center; gap: 12px; min-height: 44px; }
 .slider-label { font-size: 14px; color: var(--pencil); }
-.slider-value { font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+.slider-value {
+  width: 100%; height: 36px; padding: 0 8px; border: 1px solid rgba(245, 243, 239, 0.16); border-radius: 12px;
+  background: var(--raise); color: var(--paper); font: inherit; font-size: 14px; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.slider input[type="range"]:focus-visible { outline: none; }
+.slider input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(231, 207, 159, 0.35); }
+.slider-value:focus { outline: none; border-color: var(--champagne); background: var(--raise-2); }
 .slider input { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; background: transparent; margin: 0; }
 .slider input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(245, 243, 239, 0.18); }
 .slider input::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(245, 243, 239, 0.18); }
