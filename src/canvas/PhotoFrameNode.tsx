@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Circle, Ellipse, Group, Image as KImage, Rect, Text } from "react-konva";
 import type Konva from "konva";
 import { clampFill, fillPlacement, newFill } from "../model/photoFit";
@@ -18,21 +18,31 @@ type Props = { el: FrameLike; fill?: PhotoFill };
  * A photo frame: the photo clipped to the frame shape, with shadow behind and
  * border on top (PLAN.md §6.4).
  *
- * Gestures (only while the frame is selected and has a photo):
+ * Gestures (while the frame is being adjusted: selected in template mode, or in
+ * crop mode for a freeform photo):
  * drag to pan, pinch to zoom, two-finger rotate, wheel to zoom, double-tap to reset.
  * Konva nodes are updated directly during a gesture; the store gets one commit
  * at the end (one undo step).
  */
 export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const handlers = useEditorHandlers();
-  const fill = el.kind === "photoFrame" ? fillProp : photoElementFill(el);
+  const fill = useMemo(
+    () => (el.kind === "photoFrame" ? fillProp : { blobId: el.blobId, ...el.fit }),
+    [el, fillProp],
+  );
   const image = usePhotoImage(fill?.blobId);
   const imageRef = useRef<Konva.Image>(null);
   const { w, h } = el.box;
   const shape = el.kind === "photoFrame" ? el.shape : "rect";
-  const radius = el.kind === "photoFrame" && el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0;
-  const selected = handlers?.selectedId === el.id;
-  const active = !!handlers && selected && !!fill && !!image && el.kind === "photoFrame";
+  const radius =
+    el.kind === "photoFrame" ? (el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0) : (el.cornerRadius ?? 0);
+  const active = !!handlers && handlers.adjustId === el.id && !!fill && !!image;
+
+  const commit = (f: PhotoFill) => {
+    if (!handlers) return;
+    if (el.kind === "photoFrame") handlers.onCommitFill(el.id, f);
+    else handlers.onCommitFit(el.id, { zoom: f.zoom, offsetX: f.offsetX, offsetY: f.offsetY, rotation: f.rotation });
+  };
 
   // Live fill during a gesture; reset whenever the committed fill changes.
   const live = useRef<PhotoFill | undefined>(fill);
@@ -119,13 +129,13 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
           const reset = { ...newFill(fill.blobId) };
           live.current = reset;
           apply(reset);
-          handlers?.onCommitFill(el.id, reset);
+          commit(reset);
         } else {
           lastTap.current = now;
         }
         return;
       }
-      if (live.current) handlers?.onCommitFill(el.id, live.current);
+      if (live.current) commit(live.current);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -165,7 +175,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
     apply(live.current);
     window.clearTimeout(wheelTimer.current);
     wheelTimer.current = window.setTimeout(() => {
-      if (live.current) handlers?.onCommitFill(el.id, live.current);
+      if (live.current) commit(live.current);
     }, 250);
   };
   useEffect(() => () => window.clearTimeout(wheelTimer.current), []);
@@ -173,11 +183,17 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const onClick = (e: Konva.KonvaEventObject<PointerEvent>) => {
     if (!handlers || active) return;
     e.cancelBubble = true;
-    if (el.kind === "photoFrame") handlers.onFrameTap(el.id);
+    if (el.kind === "photoFrame" && !handlers.framesMovable) handlers.onFrameTap(el.id);
     else handlers.onSelect(el.id);
   };
+  const onDoubleTap = (e: Konva.KonvaEventObject<Event>) => {
+    if (!handlers || active || el.kind !== "photo") return;
+    e.cancelBubble = true;
+    handlers.onEnterCrop(el.id);
+  };
 
-  const placement = fill && image ? fillPlacement(fill, w, h, image.width, image.height) : null;
+  // Clamp at render time too: after a box is resized its saved fit may no longer cover it.
+  const placement = fill && image ? fillPlacement(clamp(fill), w, h, image.width, image.height) : null;
   const shadow = el.shadow;
   const border = el.border;
   const exportMode = !handlers;
@@ -190,6 +206,8 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
       onTouchStart={stopStageDrag}
       onWheel={onWheel}
       onPointerClick={onClick}
+      onDblClick={onDoubleTap}
+      onDblTap={onDoubleTap}
     >
       {shadow && (
         shape === "circle" ? (
@@ -266,10 +284,3 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   );
 }
 
-/**
- * A freeform photo (M4) shows its crop region; for now it is drawn like a
- * frame filled to cover.
- */
-function photoElementFill(el: PhotoElement): PhotoFill {
-  return newFill(el.blobId);
-}

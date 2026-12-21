@@ -120,7 +120,8 @@ type Element =
       shadow?: { blur: number; offsetY: number; color: string } }
   | { kind: "photo"; id: string; box: Box;                // freeform photo, placed directly
       blobId: string;
-      crop: { x: number; y: number; w: number; h: number }; // fractions of the source image
+      fit: { zoom: number; offsetX: number; offsetY: number; rotation: number }; // same as a frame fill: the box is the crop window
+      cornerRadius?: number;
       border?: { width: number; color: string };
       shadow?: { blur: number; offsetY: number; color: string } }
   | { kind: "text"; id: string; box: Box; text: string;
@@ -177,7 +178,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - **Freeform mode ("make your own"):**
   - Start: choose slide count, aspect, and background (**Black**, **White**, any colour, gradient or image).
   - "Add photos": pick several, and they land side by side across the slides at a sensible size.
-  - Each photo: move, resize, rotate (Konva `Transformer`), crop (crop mode with handles), border, shadow, duplicate, delete.
+  - Each photo: move, resize, rotate (Konva `Transformer`), crop, border, shadow, duplicate, delete. Crop mode reuses the frame gesture code: the box is the crop window, and you pan, pinch or scroll the photo inside it (double-click or the Crop button to enter, Done or Esc to leave).
   - Add text, stickers and shapes (lines, rectangles, ellipses).
   - Snap to slide edges and centres, and to other elements' edges.
 - Both modes: layer list (forward, back, lock), add or remove slides, change background.
@@ -350,7 +351,7 @@ scrl-template-app/
 │  ├─ canvas/
 │  │  ├─ renderScene.tsx     # shared by editor + exporter
 │  │  ├─ PhotoFrame.tsx      # clip + pan/zoom/rotate (template mode)
-│  │  ├─ FreePhoto.tsx       # transform + crop (freeform mode)
+│  │  ├─ snapping.ts         # snap lines for freeform moves
 │  │  ├─ TextNode.tsx        # wraps once at reference size
 │  │  ├─ SlideGuides.tsx
 │  │  └─ snapping.ts
@@ -371,7 +372,7 @@ scrl-template-app/
 
 ## 9. Milestones
 
-**Progress:** M1–M3 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
+**Progress:** M1–M4 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
 
 | # | Milestone | Done when |
 |---|---|---|
@@ -379,7 +380,7 @@ scrl-template-app/
 | **M1** ✅ | Canvas and model | rpx model, large-stage editor with slide guides, a hard-coded 3-slide template rendered. Store with undo built in. Layered stage, viewport culling, dev FPS overlay. |
 | **M2** ✅ | Photos and persistence | Fill frames (pan, zoom, rotate with clamping). Photo pipeline in a worker (thumbnail, preview, original). **Autosave** (debounced) to IndexedDB. Backup and restore. |
 | **M3** ✅ | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram (still to do by hand). JPEG encoding off the main thread. Benchmark fixture meets the export budget. **First usable version.** |
-| **M4** | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
+| **M4** ✅ | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
 | **M5** | Text | Text tool, the bundled Google Fonts set (loaded on demand), font picker with preview sprites, wrap-once text. |
 | **M6** | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
 | **M7** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |

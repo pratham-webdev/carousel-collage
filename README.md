@@ -2,7 +2,7 @@
 
 A personal PWA for making seamless, swipeable Instagram carousel collages: one long canvas split into slides, exported as separate images. See [PLAN.md](PLAN.md) for the full plan.
 
-**Status:** M0–M3 are built: scaffolding, the carousel canvas, photos with autosave, and export. The first deploy to GitHub Pages is still pending (see Deploy below). You can start a project from the demo template, fill its frames with photos (auto-fill, then pan, pinch-zoom, rotate, double-tap to reset), and everything saves on the device. The home screen lists recent projects and can back up and restore everything as a .zip. **Export** renders every slide at 2160 px (2×) or 1080 px, then downloads them (one file per slide, or a .zip) or opens the Android share sheet.
+**Status:** M0–M4 are built: scaffolding, the carousel canvas, photos with autosave, export, and "Make your own". The first deploy to GitHub Pages is still pending (see Deploy below). You can start a project from the demo template, fill its frames with photos (auto-fill, then pan, pinch-zoom, rotate, double-tap to reset), and everything saves on the device. The home screen lists recent projects and can back up and restore everything as a .zip. **Export** renders every slide at 2160 px (2×) or 1080 px, then downloads them (one file per slide, or a .zip) or opens the Android share sheet. **Make your own** starts from 1–20 blank slides (black, white, cream, colours or gradients): add photos, then move, resize, rotate, crop, add borders, shadows and shapes, with snapping to slide edges, centres and other elements.
 
 ## Develop
 

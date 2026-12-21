@@ -92,7 +92,8 @@ async function decodeForSlide(
         const s = coverScale(el.box.w, el.box.h, photo.width, photo.height, f.rotation) * f.zoom * pxPerRpx;
         neededScale = Math.max(neededScale, s);
       } else if (el.kind === "photo" && el.blobId === id) {
-        const s = coverScale(el.box.w, el.box.h, photo.width, photo.height, 0) * pxPerRpx;
+        const f = el.fit;
+        const s = coverScale(el.box.w, el.box.h, photo.width, photo.height, f.rotation) * f.zoom * pxPerRpx;
         neededScale = Math.max(neededScale, s);
       }
     }

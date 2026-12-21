@@ -5,12 +5,15 @@ import type Konva from "konva";
 import { EditorStage } from "../canvas/EditorStage";
 import { MAX_SLIDES, MIN_SLIDES } from "../model/geometry";
 import { migrateProject } from "../model/migrate";
+import { canvasSize } from "../model/geometry";
 import { newFill } from "../model/photoFit";
 import { ExportSheet } from "../export/ExportSheet";
 import { PerfOverlay } from "../perf/PerfOverlay";
 import { importPhoto } from "../photos/importPhoto";
 import { getProject } from "../storage/projects";
 import { emptyFrameIds, useEditorStore } from "../store/editorStore";
+import { ActionBar } from "./ActionBar";
+import { layoutNewPhotos } from "./freeformLayout";
 import { useAutosave, type SaveStatus } from "./useAutosave";
 
 const PERF_KEY = "perf-overlay";
@@ -31,13 +34,12 @@ export default function EditorPage() {
 
   const doc = useEditorStore((s) => s.doc);
   const meta = useEditorStore((s) => s.meta);
-  const fills = useEditorStore((s) => s.fills);
-  const selectedId = useEditorStore((s) => s.selectedId);
   const loadProject = useEditorStore((s) => s.loadProject);
   const addSlide = useEditorStore((s) => s.addSlide);
   const removeLastSlide = useEditorStore((s) => s.removeLastSlide);
   const select = useEditorStore((s) => s.select);
   const commitFill = useEditorStore((s) => s.commitFill);
+  const addElements = useEditorStore((s) => s.addElements);
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
   const { undo, redo } = useEditorStore.temporal.getState();
@@ -88,7 +90,15 @@ export default function EditorPage() {
         e.preventDefault();
         redo();
       } else if (e.key === "Escape") {
-        select(null);
+        const st = useEditorStore.getState();
+        if (st.cropId) st.setCropId(null);
+        else select(null);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && !isTyping(e.target)) {
+        const st = useEditorStore.getState();
+        if (st.meta.mode === "freeform" && st.selectedId) {
+          e.preventDefault();
+          st.removeElement(st.selectedId);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -120,8 +130,13 @@ export default function EditorPage() {
     e.target.value = "";
     if (files.length === 0) return;
 
-    // Target frame first, then the empty frames in order (auto-fill).
     const state = useEditorStore.getState();
+    if (state.meta.mode === "freeform") {
+      await importFreeform(files);
+      return;
+    }
+
+    // Target frame first, then the empty frames in order (auto-fill).
     const target = pickTarget.current;
     const order = [
       ...(target ? [target] : []),
@@ -140,8 +155,8 @@ export default function EditorPage() {
     // One at a time keeps peak memory low; each photo appears as soon as it's ready.
     for (let i = 0; i < order.length; i++) {
       try {
-        const id = await importPhoto(files[i]);
-        commitFill(order[i], newFill(id));
+        const photo = await importPhoto(files[i]);
+        commitFill(order[i], newFill(photo.id));
       } catch (err) {
         console.error(err);
         failed++;
@@ -152,6 +167,34 @@ export default function EditorPage() {
     if (failed) setNotice(`${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`);
     if (target && useEditorStore.getState().fills[target]) select(target);
   };
+
+  /** Freeform: each photo lands on the next slide as soon as it's ready. */
+  const importFreeform = async (files: File[]) => {
+    setImporting({ done: 0, total: files.length });
+    let failed = 0;
+    for (let i = 0; i < files.length; i++) {
+      try {
+        const photo = await importPhoto(files[i]);
+        const doc = useEditorStore.getState().doc;
+        addElements(layoutNewPhotos(doc, [{ blobId: photo.id, width: photo.width, height: photo.height }]));
+      } catch (err) {
+        console.error(err);
+        failed++;
+      }
+      setImporting({ done: i + 1, total: files.length });
+    }
+    setImporting(null);
+    if (failed) setNotice(`${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`);
+  };
+
+  const visibleCentre = useCallback(() => {
+    const stage = stageRef.current;
+    const { doc: d } = useEditorStore.getState();
+    const { width: cw, height: ch } = canvasSize(d);
+    if (!stage || !size) return { x: cw / 2, y: ch / 2 };
+    const x = (size.width / 2 - stage.x()) / stage.scaleX();
+    return { x: Math.min(cw - 100, Math.max(100, x)), y: ch / 2 };
+  }, [size]);
 
   const togglePerf = () => {
     setShowPerf((v) => {
@@ -179,8 +222,6 @@ export default function EditorPage() {
     );
   }
 
-  const selectedFill = selectedId ? fills[selectedId] : undefined;
-  const emptyCount = emptyFrameIds({ doc, fills }).length;
 
   return (
     <div className="editor">
@@ -251,39 +292,7 @@ export default function EditorPage() {
         )}
       </div>
 
-      <footer className="actionbar">
-        {selectedId && selectedFill ? (
-          <>
-            <span className="ab-hint">Drag to move · pinch to zoom · double-tap to reset</span>
-            <button className="ab-btn" onClick={() => openPicker(selectedId)}>
-              Replace
-            </button>
-            <button className="ab-btn" onClick={() => commitFill(selectedId, newFill(selectedFill.blobId))}>
-              Reset
-            </button>
-            <button
-              className="ab-btn ab-danger"
-              onClick={() => {
-                commitFill(selectedId, null);
-                select(null);
-              }}
-            >
-              Remove
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="ab-hint">
-              {emptyCount > 0
-                ? `Tap a frame to add a photo · ${emptyCount} empty`
-                : "Tap a photo to adjust it"}
-            </span>
-            <button className="ab-btn ab-primary" onClick={() => openPicker(null)} disabled={emptyCount === 0}>
-              Add photos
-            </button>
-          </>
-        )}
-      </footer>
+      <ActionBar openPicker={openPicker} visibleCentre={visibleCentre} />
 
       {showExport && <ExportSheet onClose={() => setShowExport(false)} />}
 
@@ -298,6 +307,11 @@ export default function EditorPage() {
       />
     </div>
   );
+}
+
+function isTyping(target: EventTarget | null) {
+  const el = target as HTMLElement | null;
+  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
 }
 
 function SaveBadge({ status }: { status: SaveStatus }) {

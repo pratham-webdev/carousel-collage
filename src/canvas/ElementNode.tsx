@@ -16,7 +16,7 @@ function ElementNodeImpl({ el, fill }: Props) {
   const handlers = useEditorHandlers();
   const { box } = el;
   const isFrame = el.kind === "photoFrame";
-  const draggable = !!handlers && (!isFrame || handlers.framesMovable);
+  const draggable = !!handlers && (!isFrame || handlers.framesMovable) && handlers.adjustId !== el.id;
 
   const handleDragStart = (e: Konva.KonvaEventObject<DragEvent>) => {
     e.cancelBubble = true;
@@ -24,6 +24,7 @@ function ElementNodeImpl({ el, fill }: Props) {
   };
   const handleDragMove = (e: Konva.KonvaEventObject<DragEvent>) => {
     e.cancelBubble = true;
+    handlers?.onDragSnap(e.target, el);
   };
   const handleDragEnd = (e: Konva.KonvaEventObject<DragEvent>) => {
     e.cancelBubble = true;
@@ -45,7 +46,7 @@ function ElementNodeImpl({ el, fill }: Props) {
       onDragMove={handleDragMove}
       onDragEnd={handleDragEnd}
       onPointerClick={(e) => {
-        if (!handlers || isFrame) return;
+        if (!handlers || isFrame || el.kind === "photo") return;
         e.cancelBubble = true;
         handlers.onSelect(el.id);
       }}

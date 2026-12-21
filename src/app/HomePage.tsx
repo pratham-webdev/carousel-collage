@@ -70,10 +70,10 @@ export default function HomePage() {
           <span className="card-title">Templates</span>
           <span className="card-sub">Coming in M6</span>
         </div>
-        <div className="card card-disabled" aria-disabled="true">
+        <Link className="card" to="/make">
           <span className="card-title">Make your own</span>
-          <span className="card-sub">Coming in M4</span>
-        </div>
+          <span className="card-sub">Blank black, white or colour canvas · place photos freely</span>
+        </Link>
       </div>
 
       <section className="home-recent">

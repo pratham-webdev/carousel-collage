@@ -11,10 +11,13 @@ function isHeic(file: File) {
 
 /**
  * Store a picked photo: the original plus a preview and thumbnail made in the
- * worker. Returns the new photo id. The decoded preview goes straight into the
+ * worker. The decoded preview goes straight into the
  * editor cache, so the photo appears without another decode.
+ * Returns the new photo's id and size.
  */
-export async function importPhoto(file: File): Promise<string> {
+export type ImportedPhoto = { id: string; width: number; height: number };
+
+export async function importPhoto(file: File): Promise<ImportedPhoto> {
   performance.mark("photo:import-start");
   let source: Blob = file;
   let processed;
@@ -41,7 +44,7 @@ export async function importPhoto(file: File): Promise<string> {
   });
   put(id, await createImageBitmap(processed.preview));
   performance.measure("photo:import", "photo:import-start");
-  return id;
+  return { id, width: processed.width, height: processed.height };
 }
 
 function errorText(err: unknown) {

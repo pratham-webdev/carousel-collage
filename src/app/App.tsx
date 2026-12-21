@@ -5,6 +5,7 @@ import HomePage from "./HomePage";
 // Route-level code splitting (PLAN.md §7.2): Konva and the editor load only when needed.
 const EditorPage = lazy(() => import("../editor/EditorPage"));
 const NewProjectPage = lazy(() => import("./NewProjectPage"));
+const MakePage = lazy(() => import("./MakePage"));
 
 export function App() {
   return (
@@ -14,6 +15,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/new/:templateId" element={<NewProjectPage />} />
+          <Route path="/make" element={<MakePage />} />
           <Route path="/p/:projectId" element={<EditorPage />} />
           <Route path="*" element={<HomePage />} />
         </Routes>

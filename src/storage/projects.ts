@@ -85,3 +85,35 @@ export async function collectUnusedPhotos(keep: Iterable<string> = []): Promise<
     return unused.length;
   });
 }
+
+export type BlankOptions = {
+  slideCount: number;
+  aspect: Template["aspect"];
+  background: Template["background"];
+  name?: string;
+};
+
+/** A new "make your own" project: an empty canvas. */
+export function blankProject(opts: BlankOptions, now = Date.now()): Project {
+  const id = newId();
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id,
+    name: opts.name ?? "My carousel",
+    mode: "freeform",
+    templateId: null,
+    doc: {
+      schemaVersion: SCHEMA_VERSION,
+      id: `doc-${id}`,
+      name: opts.name ?? "My carousel",
+      tags: [],
+      slideCount: opts.slideCount,
+      aspect: opts.aspect,
+      background: opts.background,
+      elements: [],
+    },
+    fills: {},
+    createdAt: now,
+    updatedAt: now,
+  };
+}

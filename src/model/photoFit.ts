@@ -1,4 +1,4 @@
-import type { PhotoFill } from "./types";
+import type { PhotoFill, PhotoFit } from "./types";
 
 /**
  * Minimum scale at which an iw×ih image, rotated by `rotation` degrees,
@@ -18,7 +18,7 @@ export const MAX_ZOOM = 8;
  * zoom stays in [1, MAX_ZOOM] and the offset keeps all four frame corners
  * inside the rotated photo. Returns the same object if nothing changed.
  */
-export function clampFill(fill: PhotoFill, fw: number, fh: number, iw: number, ih: number): PhotoFill {
+export function clampFill<T extends PhotoFit>(fill: T, fw: number, fh: number, iw: number, ih: number): T {
   const zoom = Math.min(MAX_ZOOM, Math.max(1, fill.zoom));
   const scale = coverScale(fw, fh, iw, ih, fill.rotation) * zoom;
   const a = (iw * scale) / 2; // half width of the scaled photo
@@ -70,7 +70,7 @@ function noNegZero(v: number) {
  * Where to draw the photo inside the frame (frame-local coordinates):
  * centre position, scale and rotation, for an image of size iw×ih.
  */
-export function fillPlacement(fill: PhotoFill, fw: number, fh: number, iw: number, ih: number) {
+export function fillPlacement(fill: PhotoFit, fw: number, fh: number, iw: number, ih: number) {
   const scale = coverScale(fw, fh, iw, ih, fill.rotation) * fill.zoom;
   return {
     x: fw / 2 + fill.offsetX * fw,
@@ -80,6 +80,10 @@ export function fillPlacement(fill: PhotoFill, fw: number, fh: number, iw: numbe
   };
 }
 
+export function newFit(): PhotoFit {
+  return { zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
+}
+
 export function newFill(blobId: string): PhotoFill {
-  return { blobId, zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
+  return { blobId, ...newFit() };
 }

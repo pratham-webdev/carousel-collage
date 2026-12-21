@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
 import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, elementsOutside } from "../model/geometry";
-import type { Box, Element, PhotoFill, Project, ProjectMode, Template } from "../model/types";
+import type { Background, Box, Element, PhotoFill, PhotoFit, Project, ProjectMode, Template } from "../model/types";
 
 export type RemoveSlideResult =
   | { ok: true }
@@ -40,6 +40,20 @@ export type EditorState = {
   /** Set several fills at once (auto-fill). One undo step. */
   commitFills: (fills: Record<string, PhotoFill>) => void;
   select: (id: string | null) => void;
+  /** Freeform: the photo whose crop (pan/zoom) is being adjusted. UI state. */
+  cropId: string | null;
+  setCropId: (id: string | null) => void;
+  /** Add elements on top (one undo step) and select the last one. */
+  addElements: (els: Element[]) => void;
+  /** Change an element's properties (not its box). One undo step. */
+  updateElement: (id: string, patch: Partial<Element>) => void;
+  /** Set a freeform photo's pan/zoom. One undo step. */
+  commitFit: (id: string, fit: PhotoFit) => void;
+  removeElement: (id: string) => void;
+  duplicateElement: (id: string) => string | null;
+  /** Move an element up or down the stacking order. */
+  moveLayer: (id: string, dir: "up" | "down" | "top" | "bottom") => void;
+  setBackground: (bg: Background) => void;
   addSlide: () => boolean;
   /** Pass force=true to remove the last slide even if elements would be cut off. */
   removeLastSlide: (force?: boolean) => RemoveSlideResult;
@@ -52,6 +66,7 @@ export const useEditorStore = create<EditorState>()(
       doc: emptyDoc(),
       fills: {},
       selectedId: null,
+      cropId: null,
 
       loadProject: (p) => {
         set({
@@ -59,6 +74,7 @@ export const useEditorStore = create<EditorState>()(
           doc: p.doc,
           fills: p.fills,
           selectedId: null,
+          cropId: null,
         });
         useEditorStore.temporal.getState().clear();
       },
@@ -106,7 +122,69 @@ export const useEditorStore = create<EditorState>()(
         set((s) => ({ fills: { ...s.fills, ...next } }));
       },
 
-      select: (id) => set({ selectedId: id }),
+      select: (id) => set((s) => ({ selectedId: id, cropId: id === s.cropId ? s.cropId : null })),
+
+      setCropId: (id) => set({ cropId: id, selectedId: id ?? get().selectedId }),
+
+      addElements: (els) => {
+        if (els.length === 0) return;
+        const { doc } = get();
+        set({ doc: { ...doc, elements: [...doc.elements, ...els] }, selectedId: els[els.length - 1].id });
+      },
+
+      updateElement: (id, patch) => {
+        const { doc } = get();
+        const elements = doc.elements.map((el) => (el.id === id ? ({ ...el, ...patch, id, kind: el.kind } as Element) : el));
+        set({ doc: { ...doc, elements } });
+      },
+
+      commitFit: (id, fit) => {
+        const { doc } = get();
+        const el = doc.elements.find((e) => e.id === id);
+        if (!el || el.kind !== "photo") return;
+        const f = el.fit;
+        if (f.zoom === fit.zoom && f.offsetX === fit.offsetX && f.offsetY === fit.offsetY && f.rotation === fit.rotation) return;
+        const elements = doc.elements.map((e) => (e.id === id ? ({ ...e, fit: { ...fit } } as Element) : e));
+        set({ doc: { ...doc, elements } });
+      },
+
+      removeElement: (id) => {
+        const { doc, fills, selectedId, cropId } = get();
+        const { [id]: _gone, ...rest } = fills;
+        set({
+          doc: { ...doc, elements: doc.elements.filter((el) => el.id !== id) },
+          fills: id in fills ? rest : fills,
+          selectedId: selectedId === id ? null : selectedId,
+          cropId: cropId === id ? null : cropId,
+        });
+      },
+
+      duplicateElement: (id) => {
+        const { doc, fills } = get();
+        const el = doc.elements.find((e) => e.id === id);
+        if (!el) return null;
+        const copy = { ...structuredClone(el), id: uid(), box: { ...el.box, x: el.box.x + 40, y: el.box.y + 40 } } as Element;
+        const nextFills = fills[id] ? { ...fills, [copy.id]: { ...fills[id] } } : fills;
+        set({ doc: { ...doc, elements: [...doc.elements, copy] }, fills: nextFills, selectedId: copy.id });
+        return copy.id;
+      },
+
+      moveLayer: (id, dir) => {
+        const { doc } = get();
+        const i = doc.elements.findIndex((e) => e.id === id);
+        if (i < 0) return;
+        const els = [...doc.elements];
+        const [el] = els.splice(i, 1);
+        const to = dir === "up" ? Math.min(els.length, i + 1) : dir === "down" ? Math.max(0, i - 1) : dir === "top" ? els.length : 0;
+        if (to === i) return;
+        els.splice(to, 0, el);
+        set({ doc: { ...doc, elements: els } });
+      },
+
+      setBackground: (background) => {
+        const { doc } = get();
+        set({ doc: { ...doc, background } });
+      },
 
       addSlide: () => {
         const { doc } = get();
@@ -133,6 +211,10 @@ export const useEditorStore = create<EditorState>()(
     },
   ),
 );
+
+export function uid(): string {
+  return globalThis.crypto?.randomUUID?.().slice(0, 8) ?? Math.random().toString(36).slice(2, 10);
+}
 
 function sameFill(a: PhotoFill, b: PhotoFill) {
   return (

@@ -130,3 +130,57 @@ describe("emptyFrameIds", () => {
   });
   const fill = (blobId: string) => ({ blobId, zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 });
 });
+
+describe("freeform editing", () => {
+  const photo = (id: string) => ({
+    kind: "photo" as const, id, blobId: "b-" + id,
+    box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 },
+    fit: { zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 },
+  });
+
+  it("adding photos is one undo step and selects the last", () => {
+    store().addElements([photo("p1"), photo("p2")]);
+    expect(store().selectedId).toBe("p2");
+    expect(history().pastStates).toHaveLength(1);
+    history().undo();
+    expect(store().doc.elements.map((e) => e.id)).toEqual(["a", "b"]);
+  });
+
+  it("changes a photo's crop, ignoring no-op commits", () => {
+    store().addElements([photo("p1")]);
+    store().commitFit("p1", { zoom: 2, offsetX: 0.1, offsetY: 0, rotation: 0 });
+    store().commitFit("p1", { zoom: 2, offsetX: 0.1, offsetY: 0, rotation: 0 });
+    expect(history().pastStates).toHaveLength(2);
+    const el = store().doc.elements.find((e) => e.id === "p1");
+    expect(el?.kind === "photo" && el.fit.zoom).toBe(2);
+  });
+
+  it("duplicates with an offset and a new id", () => {
+    const id = store().duplicateElement("a")!;
+    const copy = store().doc.elements.find((e) => e.id === id)!;
+    expect(copy.box.x).toBe(40);
+    expect(id).not.toBe("a");
+    expect(store().selectedId).toBe(id);
+  });
+
+  it("reorders layers", () => {
+    store().moveLayer("a", "up");
+    expect(store().doc.elements.map((e) => e.id)).toEqual(["b", "a"]);
+    store().moveLayer("a", "bottom");
+    expect(store().doc.elements.map((e) => e.id)).toEqual(["a", "b"]);
+  });
+
+  it("removing an element also removes its photo fill and selection", () => {
+    store().commitFill("a", { blobId: "x", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 });
+    store().select("a");
+    store().removeElement("a");
+    expect(store().fills.a).toBeUndefined();
+    expect(store().selectedId).toBeNull();
+  });
+
+  it("changes the background as an undoable step", () => {
+    store().setBackground({ type: "solid", color: "#000000" });
+    history().undo();
+    expect(store().doc.background).toEqual({ type: "solid", color: "#fff" });
+  });
+});

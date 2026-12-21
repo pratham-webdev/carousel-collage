@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
-import type { PhotoFill } from "../model/types";
+import type Konva from "konva";
+import type { Element, PhotoFill, PhotoFit } from "../model/types";
 
 /**
  * Callbacks from canvas nodes to the editor. Absent when rendering for export,
@@ -14,6 +15,14 @@ export type EditorHandlers = {
   onFrameTap: (frameId: string) => void;
   /** End of a pan/zoom/rotate gesture inside a frame: one undo step. */
   onCommitFill: (frameId: string, fill: PhotoFill) => void;
+  /** End of a crop gesture on a freeform photo: one undo step. */
+  onCommitFit: (id: string, fit: PhotoFit) => void;
+  /** Double-tap on a freeform photo: start adjusting its crop. */
+  onEnterCrop: (id: string) => void;
+  /** Called on every drag move: snaps the node and shows guides. */
+  onDragSnap: (node: Konva.Node, el: Element) => void;
+  /** The element whose photo is being panned/zoomed (gestures go to the photo, not the box). */
+  adjustId: string | null;
   /** Whether frames can be moved as boxes (freeform) or only filled (template). */
   framesMovable: boolean;
 };
