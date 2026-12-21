@@ -1,0 +1,48 @@
+/**
+ * Test hooks for browser tests and benchmarks. Loaded only when the URL has
+ * ?debug (see main.tsx), so normal use never downloads this chunk.
+ */
+import { exportSlides } from "./export/exportSlides";
+import { migrateTemplate } from "./model/migrate";
+import { loadPreview } from "./photos/photoCache";
+import { renderRegion, renderSlide, type SlideImages } from "./render/renderSlide";
+import { db } from "./storage/db";
+import { createProject, projectFromTemplate } from "./storage/projects";
+import { useEditorStore } from "./store/editorStore";
+
+async function previewImages(ids: string[]): Promise<SlideImages> {
+  const m: SlideImages = new Map();
+  for (const id of ids) m.set(id, await loadPreview(id));
+  return m;
+}
+
+/** Decode originals at full size (for seam tests that compare renders). */
+async function originalImages(ids: string[]): Promise<SlideImages> {
+  const m: SlideImages = new Map();
+  for (const id of ids) {
+    const p = await db.photos.get(id);
+    if (p) m.set(id, await createImageBitmap(p.original, { imageOrientation: "from-image" }));
+  }
+  return m;
+}
+
+/** Create a project from template JSON and return its id. */
+async function createFromTemplate(json: unknown): Promise<string> {
+  const project = projectFromTemplate(migrateTemplate(json));
+  await createProject(project);
+  return project.id;
+}
+
+const api = {
+  db,
+  store: useEditorStore,
+  exportSlides,
+  renderSlide,
+  renderRegion,
+  previewImages,
+  originalImages,
+  createFromTemplate,
+};
+
+(window as unknown as { __collage: typeof api }).__collage = api;
+export default api;

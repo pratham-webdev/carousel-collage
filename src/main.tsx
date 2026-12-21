@@ -10,5 +10,8 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>,
 );
 
+// Test hooks for browser tests and benchmarks: only with ?debug in the URL.
+if (new URLSearchParams(location.search).has("debug")) void import("./debug");
+
 // Service worker: precaches the app shell so repeat launches work offline.
 registerSW({ immediate: true });

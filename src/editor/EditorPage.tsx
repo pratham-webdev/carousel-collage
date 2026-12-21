@@ -6,6 +6,7 @@ import { EditorStage } from "../canvas/EditorStage";
 import { MAX_SLIDES, MIN_SLIDES } from "../model/geometry";
 import { migrateProject } from "../model/migrate";
 import { newFill } from "../model/photoFit";
+import { ExportSheet } from "../export/ExportSheet";
 import { PerfOverlay } from "../perf/PerfOverlay";
 import { importPhoto } from "../photos/importPhoto";
 import { getProject } from "../storage/projects";
@@ -26,6 +27,7 @@ export default function EditorPage() {
   const [showPerf, setShowPerf] = useState(() => localStorage.getItem(PERF_KEY) === "1");
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [showExport, setShowExport] = useState(false);
 
   const doc = useEditorStore((s) => s.doc);
   const meta = useEditorStore((s) => s.meta);
@@ -52,8 +54,7 @@ export default function EditorPage() {
           setError("This project doesn't exist on this device.");
           return;
         }
-        const { thumb: _thumb, ...project } = stored;
-        loadProject(migrateProject(project));
+        loadProject(migrateProject(stored));
         setLoaded(true);
       })
       .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
@@ -220,6 +221,9 @@ export default function EditorPage() {
             +
           </button>
         </div>
+        <button className="tb-btn tb-export" onClick={() => setShowExport(true)} disabled={!loaded}>
+          Export
+        </button>
         <button
           className={`tb-btn tb-small${showPerf ? " tb-on" : ""}`}
           onClick={togglePerf}
@@ -280,6 +284,8 @@ export default function EditorPage() {
           </>
         )}
       </footer>
+
+      {showExport && <ExportSheet onClose={() => setShowExport(false)} />}
 
       <input
         ref={fileRef}

@@ -4,3 +4,4 @@ dev-dist/
 .lighthouseci/
 *.log
 .DS_Store
+bench/.cache/

@@ -2,7 +2,7 @@
 
 A personal PWA for making seamless, swipeable Instagram carousel collages: one long canvas split into slides, exported as separate images. See [PLAN.md](PLAN.md) for the full plan.
 
-**Status:** M0–M2 are built: scaffolding, the carousel canvas, and photos with autosave. The first deploy to GitHub Pages is still pending (see Deploy below). You can start a project from the demo template, fill its frames with photos (auto-fill, then pan, pinch-zoom, rotate, double-tap to reset), and everything saves on the device. The home screen lists recent projects and can back up and restore everything as a .zip. Export arrives in M3.
+**Status:** M0–M3 are built: scaffolding, the carousel canvas, photos with autosave, and export. The first deploy to GitHub Pages is still pending (see Deploy below). You can start a project from the demo template, fill its frames with photos (auto-fill, then pan, pinch-zoom, rotate, double-tap to reset), and everything saves on the device. The home screen lists recent projects and can back up and restore everything as a .zip. **Export** renders every slide at 2160 px (2×) or 1080 px, then downloads them (one file per slide, or a .zip) or opens the Android share sheet.
 
 ## Develop
 
@@ -17,6 +17,8 @@ npm run preview    # serve the production build
 ```
 
 Lighthouse (mobile, throttled): `npx @lhci/cli@0.15 autorun` after `npm run build`. Set `CHROME_PATH` if Chrome isn't found.
+
+Benchmark (PLAN.md §7.7): with the preview server running, `node bench/export-bench.cjs` imports 20 × 48 MP photos into a 10-slide project and times opening and exporting. Browser test hooks load only with `?debug` in the URL.
 
 In the editor, the **FPS** button toggles the performance overlay: frame rate, worst frame time, layer draws per second, JS heap, and time to open.
 
@@ -40,6 +42,8 @@ src/
   workers/    image worker (decode, resize, encode)
   render/     render a slide to an image (thumbnails, export)
   perf/       dev performance overlay
+  export/     export sheet, per-slide export, zip
 templates/    bundled template JSON
+bench/        export benchmark and its 10-slide fixture
 scripts/      icon generation
 ```

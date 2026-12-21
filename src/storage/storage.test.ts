@@ -4,7 +4,7 @@ import { loadBundledTemplate } from "../templates";
 import { createBackup, restoreBackup } from "./backup";
 import { db, type StoredPhoto } from "./db";
 import {
-  collectUnusedPhotos, createProject, deleteProject, getProject, listProjects,
+  collectUnusedPhotos, createProject, deleteProject, getProject, getThumbnail, listProjects,
   projectFromTemplate, saveProject, saveThumbnail,
 } from "./projects";
 
@@ -23,6 +23,7 @@ const template = () => loadBundledTemplate("hero-spill-3")!;
 beforeEach(async () => {
   await db.projects.clear();
   await db.photos.clear();
+  await db.thumbs.clear();
 });
 
 describe("projects", () => {
@@ -44,7 +45,8 @@ describe("projects", () => {
     await createProject(a);
     await saveThumbnail(a.id, new Blob(["t"]));
     await saveProject({ ...a, name: "Again" });
-    expect((await getProject(a.id))?.thumb).toBeDefined();
+    expect(await getThumbnail(a.id)).toBeDefined();
+    expect((await listProjects())[0].thumb).toBeDefined();
   });
 });
 
@@ -80,11 +82,12 @@ describe("backup", () => {
     const backup = await createBackup();
     await db.projects.clear();
     await db.photos.clear();
+    await db.thumbs.clear();
 
     expect(await restoreBackup(backup)).toEqual({ projects: 1, photos: 1 });
     const restored = await getProject(p.id);
     expect(restored?.fills.hero).toEqual(p.fills.hero);
-    expect(await restored?.thumb?.text()).toBe("thumb-bytes");
+    expect(await (await getThumbnail(p.id))?.text()).toBe("thumb-bytes");
     const ph = await db.photos.get("p1");
     expect(await ph?.original.text()).toBe("orig-p1");
     expect(ph?.original.type).toBe("image/jpeg");

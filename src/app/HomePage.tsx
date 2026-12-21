@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { dateStamp, downloadBlob } from "../lib/download";
-import type { StoredProject } from "../storage/db";
-import { collectUnusedPhotos, deleteProject, listProjects } from "../storage/projects";
+import { collectUnusedPhotos, deleteProject, listProjects, type ProjectListItem } from "../storage/projects";
 
 export default function HomePage() {
-  const [projects, setProjects] = useState<StoredProject[] | null>(null);
+  const [projects, setProjects] = useState<ProjectListItem[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const restoreRef = useRef<HTMLInputElement>(null);
 
@@ -19,7 +18,7 @@ export default function HomePage() {
     void collectUnusedPhotos().catch(() => {});
   }, [refresh]);
 
-  const onDelete = async (p: StoredProject) => {
+  const onDelete = async (p: ProjectListItem) => {
     if (!window.confirm(`Delete “${p.name}”? This can't be undone.`)) return;
     await deleteProject(p.id);
     await refresh();
@@ -113,7 +112,7 @@ export default function HomePage() {
   );
 }
 
-function ProjectCard({ project, onDelete }: { project: StoredProject; onDelete: () => void }) {
+function ProjectCard({ project, onDelete }: { project: ProjectListItem; onDelete: () => void }) {
   const url = useMemo(() => (project.thumb ? URL.createObjectURL(project.thumb) : null), [project.thumb]);
   useEffect(() => () => {
     if (url) URL.revokeObjectURL(url);

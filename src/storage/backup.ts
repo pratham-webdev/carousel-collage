@@ -9,7 +9,7 @@ type Manifest = {
   format: typeof FORMAT;
   version: number;
   createdAt: number;
-  projects: Omit<StoredProject, "thumb">[];
+  projects: StoredProject[];
   photos: { id: string; width: number; height: number; createdAt: number; originalType: string }[];
 };
 
@@ -19,6 +19,7 @@ type Manifest = {
  */
 export async function createBackup(): Promise<Blob> {
   const projects = await db.projects.toArray();
+  const thumbs = await db.thumbs.toArray();
   const photos = await db.photos.toArray();
   const files: Zippable = {};
 
@@ -26,16 +27,14 @@ export async function createBackup(): Promise<Blob> {
     format: FORMAT,
     version: VERSION,
     createdAt: Date.now(),
-    projects: projects.map(({ thumb: _thumb, ...p }) => p),
+    projects,
     photos: photos.map((p) => ({
       id: p.id, width: p.width, height: p.height, createdAt: p.createdAt, originalType: p.original.type,
     })),
   };
   files["manifest.json"] = [new TextEncoder().encode(JSON.stringify(manifest)), { level: 6 }];
 
-  for (const p of projects) {
-    if (p.thumb) files[`thumbs/${p.id}`] = [await bytes(p.thumb), { level: 0 }];
-  }
+  for (const t of thumbs) files[`thumbs/${t.id}`] = [await bytes(t.thumb), { level: 0 }];
   for (const p of photos) {
     files[`photos/${p.id}/original`] = [await bytes(p.original), { level: 0 }];
     files[`photos/${p.id}/preview`] = [await bytes(p.preview), { level: 0 }];
@@ -81,15 +80,16 @@ export async function restoreBackup(file: Blob): Promise<RestoreResult> {
       thumb: new Blob([get("thumb") as BlobPart], { type: "image/webp" }),
     };
   });
-  const projects: StoredProject[] = manifest.projects.map((p) => {
-    const project = migrateProject(p);
-    const thumb = files[`thumbs/${p.id}`];
-    return thumb ? { ...project, thumb: new Blob([thumb as BlobPart], { type: "image/jpeg" }) } : project;
+  const projects: StoredProject[] = manifest.projects.map((p) => migrateProject(p));
+  const thumbs = projects.flatMap((p) => {
+    const data = files[`thumbs/${p.id}`];
+    return data ? [{ id: p.id, thumb: new Blob([data as BlobPart], { type: "image/jpeg" }) }] : [];
   });
 
-  await db.transaction("rw", db.projects, db.photos, async () => {
+  await db.transaction("rw", db.projects, db.photos, db.thumbs, async () => {
     await db.photos.bulkPut(photos);
     await db.projects.bulkPut(projects);
+    await db.thumbs.bulkPut(thumbs);
   });
   return { projects: projects.length, photos: photos.length };
 }

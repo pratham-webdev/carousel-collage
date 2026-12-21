@@ -6,17 +6,21 @@ import { useEditorStore } from "../store/editorStore";
 export type SaveStatus = "saved" | "unsaved" | "saving" | "error";
 
 const SAVE_DELAY_MS = 1000;
+/** Even during constant changes (e.g. importing many photos), save at least this often. */
+const MAX_WAIT_MS = 2000;
 const THUMB_MIN_INTERVAL_MS = 5000;
 
 /**
  * Debounced autosave (PLAN.md §7.6): writes only the project JSON, about a
- * second after the last change, and immediately when the page is hidden or the
- * editor closes. Photos were already stored at import.
+ * second after the last change but at least every 2 s while changes keep
+ * coming, and immediately when the page is hidden or the editor closes.
+ * Photos were already stored at import.
  */
 export function useAutosave(enabled: boolean): SaveStatus {
   const [status, setStatus] = useState<SaveStatus>("saved");
   const timer = useRef(0);
   const dirty = useRef(false);
+  const dirtySince = useRef(0);
   const lastThumb = useRef(0);
   const thumbDirty = useRef(false);
 
@@ -27,6 +31,7 @@ export function useAutosave(enabled: boolean): SaveStatus {
       window.clearTimeout(timer.current);
       if (!dirty.current) return;
       dirty.current = false;
+      dirtySince.current = 0;
       setStatus("saving");
       const state = useEditorStore.getState();
       try {
@@ -48,11 +53,14 @@ export function useAutosave(enabled: boolean): SaveStatus {
     const unsubscribe = useEditorStore.subscribe((s, prev) => {
       if (s.doc === prev.doc && s.fills === prev.fills && s.meta.name === prev.meta.name) return;
       if (s.meta.id !== prev.meta.id) return; // a project was just opened
+      const now = Date.now();
+      if (!dirty.current) dirtySince.current = now;
       dirty.current = true;
       thumbDirty.current = true;
       setStatus("unsaved");
       window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(save, SAVE_DELAY_MS);
+      const delay = Math.max(0, Math.min(SAVE_DELAY_MS, dirtySince.current + MAX_WAIT_MS - now));
+      timer.current = window.setTimeout(save, delay);
     });
 
     const flush = () => {

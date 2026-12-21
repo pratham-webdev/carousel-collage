@@ -1,8 +1,15 @@
 import Dexie, { type Table } from "dexie";
 import type { Project } from "../model/types";
 
-/** A project as stored, with an optional small JPEG of slide 1 for the home screen. */
-export type StoredProject = Project & { thumb?: Blob };
+/** A project as stored. */
+export type StoredProject = Project;
+
+/**
+ * A small JPEG of slide 1 for the home screen. Kept in its own table so that
+ * saving a project is a single write (PLAN.md §7.6): a save started as the page
+ * unloads must not need a read first, or it never completes.
+ */
+export type StoredThumb = { id: string; thumb: Blob };
 
 /** An imported photo: the untouched original plus smaller copies made once at import. */
 export type StoredPhoto = {
@@ -22,6 +29,7 @@ export type StoredPhoto = {
 class CollageDB extends Dexie {
   projects!: Table<StoredProject, string>;
   photos!: Table<StoredPhoto, string>;
+  thumbs!: Table<StoredThumb, string>;
 
   constructor() {
     super("carousel-collage");
@@ -29,6 +37,15 @@ class CollageDB extends Dexie {
       projects: "id, updatedAt",
       photos: "id",
     });
+    // v2: thumbnails move out of the project records.
+    this.version(2)
+      .stores({ projects: "id, updatedAt", photos: "id", thumbs: "id" })
+      .upgrade(async (tx) => {
+        await tx.table("projects").toCollection().modify((p: Project & { thumb?: Blob }) => {
+          if (p.thumb) void tx.table("thumbs").put({ id: p.id, thumb: p.thumb });
+          delete p.thumb;
+        });
+      });
   }
 }
 

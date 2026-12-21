@@ -27,25 +27,33 @@ export async function getProject(id: string): Promise<StoredProject | undefined>
   return db.projects.get(id);
 }
 
-/** Save project content, keeping any existing thumbnail. */
-export async function saveProject(project: Project): Promise<void> {
-  await db.transaction("rw", db.projects, async () => {
-    const existing = await db.projects.get(project.id);
-    await db.projects.put({ ...project, thumb: existing?.thumb });
-  });
+/** Save project content: one write, so it completes even when started during page unload. */
+export function saveProject(project: Project): Promise<unknown> {
+  return db.projects.put(project);
 }
 
 export async function saveThumbnail(id: string, thumb: Blob): Promise<void> {
-  await db.projects.update(id, { thumb });
+  await db.thumbs.put({ id, thumb });
 }
 
-/** Most recently edited first. */
-export async function listProjects(): Promise<StoredProject[]> {
-  return db.projects.orderBy("updatedAt").reverse().toArray();
+export async function getThumbnail(id: string): Promise<Blob | undefined> {
+  return (await db.thumbs.get(id))?.thumb;
+}
+
+export type ProjectListItem = StoredProject & { thumb?: Blob };
+
+/** Most recently edited first, with thumbnails. */
+export async function listProjects(): Promise<ProjectListItem[]> {
+  const projects = await db.projects.orderBy("updatedAt").reverse().toArray();
+  const thumbs = await db.thumbs.bulkGet(projects.map((p) => p.id));
+  return projects.map((p, i) => ({ ...p, thumb: thumbs[i]?.thumb }));
 }
 
 export async function deleteProject(id: string): Promise<void> {
-  await db.projects.delete(id);
+  await db.transaction("rw", db.projects, db.thumbs, async () => {
+    await db.projects.delete(id);
+    await db.thumbs.delete(id);
+  });
   await collectUnusedPhotos();
 }
 

@@ -197,7 +197,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
      - **"Download all":** saves `name-01.jpg … name-NN.jpg` to Downloads, where they appear in Google Photos and Gallery. On desktop, a single .zip.
      - **"Share":** `navigator.share({ files })` opens the Android share sheet, for example to Instagram. Check that `navigator.canShare({ files })` is true first. If one share fails, send batches of up to 10.
 - Files are zero-padded and numbered, so they sort in slide order when picked in Instagram.
-- Optional: the full panorama as one PNG.
+- Optional (not built yet): the full panorama as one PNG.
 
 ### 5.6 Fonts (Google Fonts)
 
@@ -310,12 +310,15 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 ### 7.5 Export
 
 - Slides are rendered one at a time (§6.1). Between slides the app **yields to the browser** (`scheduler.yield()` or `setTimeout(0)`), so the progress bar and Cancel button stay responsive.
-- **JPEG encoding runs in a worker:** the rendered slide is handed over with `transferToImageBitmap()`, and the worker encodes it with `OffscreenCanvas.convertToBlob()` while the main thread renders the next slide.
+- **JPEG encoding off the main thread:** `canvas.toBlob()` already encodes on a background thread in Chrome, so no extra worker is needed. (Changed during M3: a worker hand-off would only add copies.)
 - For each slide, only photos that overlap it are decoded (§6.2), at the size that slide needs.
+- **The 2048 px preview is used instead of the original when it is already big enough** for the size the photo is drawn at (typical at 1×). Photos that cross into the next slide stay decoded for it instead of being decoded twice.
+- **Measured** (`bench/export-bench.cjs`, 20 × 48 MP photos on 10 slides, desktop Chromium as a Pixel 7): export 3.6 s at 2× and 0.9 s at 1×, open 35 ms, import about 450 ms per photo. Still to measure on a real mid-range phone.
 
 ### 7.6 Saving
 
-- **Autosave is debounced** (about 1 s after the last change) and writes **only the project JSON**. Photo blobs are written once, at import, and never re-saved.
+- **Autosave is debounced** (about 1 s after the last change, but **at least every 2 s** while changes keep coming) and writes **only the project JSON**, as a single write. Photo blobs are written once, at import, and never re-saved. Thumbnails live in their own table, so a save never needs a read first.
+- A save is also started when the page is hidden. Found in M3 testing: a save started during a hard reload may not finish, so up to about 2 s of edits can be lost if the app is killed abruptly. Switching apps hides the page first, while it is still alive, so the save completes there.
 - IndexedDB writes are batched in one transaction. The editor never waits on a save to respond.
 - Backup zip creation runs in a worker (`fflate` supports this).
 
@@ -368,14 +371,14 @@ scrl-template-app/
 
 ## 9. Milestones
 
-**Progress:** M1 and M2 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
+**Progress:** M1–M3 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
 
 | # | Milestone | Done when |
 |---|---|---|
 | **M0** ✅ (deploy pending) | Scaffolding | Vite + React + TS + Konva + PWA plugin, deployed to Pages, installed on my Android phone. Route code splitting, `size-limit` and Lighthouse CI set up. |
 | **M1** ✅ | Canvas and model | rpx model, large-stage editor with slide guides, a hard-coded 3-slide template rendered. Store with undo built in. Layered stage, viewport culling, dev FPS overlay. |
 | **M2** ✅ | Photos and persistence | Fill frames (pan, zoom, rotate with clamping). Photo pipeline in a worker (thumbnail, preview, original). **Autosave** (debounced) to IndexedDB. Backup and restore. |
-| **M3** | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram. JPEG encoding in a worker. Benchmark fixture meets the export budget. **First usable version.** |
+| **M3** ✅ | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram (still to do by hand). JPEG encoding off the main thread. Benchmark fixture meets the export budget. **First usable version.** |
 | **M4** | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
 | **M5** | Text | Text tool, the bundled Google Fonts set (loaded on demand), font picker with preview sprites, wrap-once text. |
 | **M6** | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |

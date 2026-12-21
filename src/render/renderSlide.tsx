@@ -26,9 +26,26 @@ export type RenderSlideOptions = {
  * slide × width, so neighbouring slides line up exactly at the seam (§6.5).
  */
 export async function renderSlide(opts: RenderSlideOptions): Promise<HTMLCanvasElement> {
-  const { doc, fills, images, slide, slideWidthPx } = opts;
-  const scale = slideWidthPx / SLIDE_W;
-  const width = slideWidthPx;
+  const { slide, slideWidthPx, ...rest } = opts;
+  return renderRegion({ ...rest, x0: slide * SLIDE_W, widthRpx: SLIDE_W, pxPerRpx: slideWidthPx / SLIDE_W });
+}
+
+export type RenderRegionOptions = {
+  doc: Template;
+  fills: Record<string, PhotoFill>;
+  images: SlideImages;
+  /** Left edge of the region, rpx. */
+  x0: number;
+  /** Region width, rpx. */
+  widthRpx: number;
+  pxPerRpx: number;
+};
+
+/** Render any full-height horizontal region of the canvas. Slides are regions. */
+export async function renderRegion(opts: RenderRegionOptions): Promise<HTMLCanvasElement> {
+  const { doc, fills, images, x0, widthRpx, pxPerRpx } = opts;
+  const scale = pxPerRpx;
+  const width = Math.round(widthRpx * scale);
   const height = Math.round(slideHeight(doc.aspect) * scale);
 
   if (document.fonts?.ready) await document.fonts.ready;
@@ -51,7 +68,7 @@ export async function renderSlide(opts: RenderSlideOptions): Promise<HTMLCanvasE
             height={height}
             scaleX={scale}
             scaleY={scale}
-            x={-slide * width}
+            x={-x0 * scale}
             listening={false}
           >
             <Layer listening={false}>
