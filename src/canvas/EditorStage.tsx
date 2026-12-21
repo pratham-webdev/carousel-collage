@@ -10,6 +10,7 @@ import { SceneBackground, SceneElements } from "./SceneContent";
 import { SelectionOutline } from "./SelectionOutline";
 import { SlideGuides } from "./SlideGuides";
 import { snapBox } from "./snapping";
+import { withMeasuredHeight } from "./textLayout";
 import { VIEW_MARGIN, clampStageX, fitScale, stageY, visibleRange } from "./viewport";
 
 type Props = {
@@ -42,6 +43,9 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
   const commitBox = useEditorStore((s) => s.commitBox);
   const commitFill = useEditorStore((s) => s.commitFill);
   const commitFit = useEditorStore((s) => s.commitFit);
+  const updateElement = useEditorStore((s) => s.updateElement);
+  const editingTextId = useEditorStore((s) => s.editingTextId);
+  const setEditingText = useEditorStore((s) => s.setEditingText);
   const contentRef = useRef<Konva.Layer>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
   const guidesRef = useRef<Konva.Group>(null);
@@ -169,6 +173,7 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
   const onCommitFill = useCallback((id: string, fill: PhotoFill) => commitFill(id, fill), [commitFill]);
   const onCommitFit = useCallback((id: string, fit: PhotoFit) => commitFit(id, fit), [commitFit]);
   const onEnterCrop = useCallback((id: string) => setCropId(id), [setCropId]);
+  const onEditText = useCallback((id: string) => setEditingText(id), [setEditingText]);
 
   // Template mode: a selected photo frame is adjusted directly. Freeform: only in crop mode.
   const adjustId = freeform ? cropId : selectedId;
@@ -185,13 +190,15 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
       onCommitFit,
       onEnterCrop,
       onDragSnap,
+      onEditText,
+      editingTextId,
       framesMovable: freeform,
     }),
-    [selectedId, adjustId, onSelect, onDragBegin, onCommitMove, onFrameTap, onCommitFill, onCommitFit, onEnterCrop, onDragSnap, freeform],
+    [selectedId, adjustId, onSelect, onDragBegin, onCommitMove, onFrameTap, onCommitFill, onCommitFit, onEnterCrop, onDragSnap, onEditText, editingTextId, freeform],
   );
 
   const selected = selectedId ? doc.elements.find((el) => el.id === selectedId) : undefined;
-  const transformable = freeform && !!selected && cropId !== selected.id;
+  const transformable = freeform && !!selected && cropId !== selected.id && editingTextId !== selected.id;
 
   // Attach the transformer to the selected node (freeform only).
   useEffect(() => {
@@ -203,10 +210,44 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
     tr.getLayer()?.batchDraw();
   }, [transformable, selected]);
 
+  /** Side handles on text change the wrap width live instead of stretching the letters. */
+  const onTransform = () => {
+    const tr = transformerRef.current;
+    const node = tr?.nodes()[0] as Konva.Group | undefined;
+    if (!tr || !node || selected?.kind !== "text") return;
+    const anchor = tr.getActiveAnchor();
+    if (anchor !== "middle-left" && anchor !== "middle-right") return;
+    const text = node.findOne<Konva.Text>("Text");
+    if (!text) return;
+    const w = Math.max(40, text.width() * node.scaleX());
+    node.scale({ x: 1, y: 1 });
+    node.offsetX(w / 2);
+    text.width(w);
+  };
+
   const onTransformEnd = () => {
     const tr = transformerRef.current;
     const node = tr?.nodes()[0];
     if (!node || !selected) return;
+    if (selected.kind === "text") {
+      const text = (node as Konva.Group).findOne<Konva.Text>("Text");
+      const k = node.scaleX(); // 1 after a side resize, uniform after a corner one
+      const w = round((text?.width() ?? selected.box.w) * k);
+      const oldH = node.offsetY() * 2 * k;
+      const rotation = round(normalizeAngle(node.rotation()));
+      node.scale({ x: 1, y: 1 });
+      const sized = withMeasuredHeight({ ...selected, size: round(selected.size * k), box: { ...selected.box, w } });
+      // Keep the top edge where it is: move the centre along the rotated vertical axis.
+      const dh = (sized.box.h - oldH) / 2;
+      const rad = (rotation * Math.PI) / 180;
+      const cx = node.x() - Math.sin(rad) * dh;
+      const cy = node.y() + Math.cos(rad) * dh;
+      updateElement(selected.id, {
+        size: sized.size,
+        box: { x: round(cx - w / 2), y: round(cy - sized.box.h / 2), w, h: sized.box.h, rotation },
+      });
+      return;
+    }
     const w = Math.max(10, selected.box.w * node.scaleX());
     const h = Math.max(selected.kind === "shape" && selected.shape === "line" ? selected.box.h : 10, selected.box.h * node.scaleY());
     // Bake the scale into the box; the React render then redraws at scale 1.
@@ -251,11 +292,12 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
         <Transformer
           ref={transformerRef}
           visible={transformable}
-          rotateEnabled={!isText}
           keepRatio={selected?.kind === "photo" ? false : undefined}
           enabledAnchors={
-            isLine || isText
+            isLine
               ? ["middle-left", "middle-right"]
+              : isText
+              ? ["top-left", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-right"]
               : ["top-left", "top-center", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-center", "bottom-right"]
           }
           anchorSize={16}
@@ -270,6 +312,7 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
           ignoreStroke
           flipEnabled={false}
           boundBoxFunc={(oldBox, newBox) => (Math.abs(newBox.width) < 12 || Math.abs(newBox.height) < 4 ? oldBox : newBox)}
+          onTransform={onTransform}
           onTransformEnd={onTransformEnd}
         />
       </Layer>

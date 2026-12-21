@@ -3,7 +3,9 @@ import { Ellipse, Group, Line, Rect, Text } from "react-konva";
 import type Konva from "konva";
 import type { Element, PhotoFill, ShapeElement, TextElement } from "../model/types";
 import { useEditorHandlers } from "./editorContext";
+import { useFontReady } from "../fonts/loadFonts";
 import { fontFamilyStack, konvaFontStyle } from "./fonts";
+import { DEFAULT_LINE_HEIGHT } from "./textLayout";
 import { PhotoFrameNode } from "./PhotoFrameNode";
 
 type Props = { el: Element; fill?: PhotoFill };
@@ -50,6 +52,16 @@ function ElementNodeImpl({ el, fill }: Props) {
         e.cancelBubble = true;
         handlers.onSelect(el.id);
       }}
+      onDblClick={(e) => {
+        if (!handlers || el.kind !== "text") return;
+        e.cancelBubble = true;
+        handlers.onEditText(el.id);
+      }}
+      onDblTap={(e) => {
+        if (!handlers || el.kind !== "text") return;
+        e.cancelBubble = true;
+        handlers.onEditText(el.id);
+      }}
     >
       {renderInner(el, fill)}
     </Group>
@@ -86,17 +98,21 @@ function renderInner(el: Element, fill?: PhotoFill) {
 }
 
 function TextInner({ el }: { el: TextElement }) {
+  const ready = useFontReady(el.font);
+  const editing = useEditorHandlers()?.editingTextId === el.id;
   return (
     <Text
+      // Remount when the real font arrives so Konva re-measures the lines.
+      key={ready ? "font" : "fallback"}
       width={el.box.w}
-      height={el.box.h}
+      opacity={editing ? 0 : 1}
       text={el.text}
       fontFamily={fontFamilyStack(el.font)}
       fontStyle={konvaFontStyle(el.font)}
       fontSize={el.size}
       fill={el.color}
       align={el.align}
-      lineHeight={el.lineHeight ?? 1.15}
+      lineHeight={el.lineHeight ?? DEFAULT_LINE_HEIGHT}
       letterSpacing={el.letterSpacing ?? 0}
       perfectDrawEnabled={false}
     />

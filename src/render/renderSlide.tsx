@@ -1,3 +1,4 @@
+import { ensureFonts, fontsIn } from "../fonts/loadFonts";
 import { useEffect } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -48,6 +49,8 @@ export async function renderRegion(opts: RenderRegionOptions): Promise<HTMLCanva
   const width = Math.round(widthRpx * scale);
   const height = Math.round(slideHeight(doc.aspect) * scale);
 
+  // Load every font the slide uses first; missing ones draw in a fallback face.
+  await ensureFonts(fontsIn(doc));
   if (document.fonts?.ready) await document.fonts.ready;
 
   const container = document.createElement("div");

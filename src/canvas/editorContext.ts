@@ -19,6 +19,10 @@ export type EditorHandlers = {
   onCommitFit: (id: string, fit: PhotoFit) => void;
   /** Double-tap on a freeform photo: start adjusting its crop. */
   onEnterCrop: (id: string) => void;
+  /** Double-tap on text: type into it. */
+  onEditText: (id: string) => void;
+  /** The text element hidden under the HTML editor overlay. */
+  editingTextId: string | null;
   /** Called on every drag move: snaps the node and shows guides. */
   onDragSnap: (node: Konva.Node, el: Element) => void;
   /** The element whose photo is being panned/zoomed (gestures go to the photo, not the box). */

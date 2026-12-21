@@ -214,3 +214,36 @@ progress { height: 10px; accent-color: var(--accent); }
 .make-preview { display: flex; align-items: center; gap: 2px; overflow: hidden; padding: 8px; border-radius: 12px; background: #2b2b31; }
 .make-preview div { height: 90px; flex: none; outline: 1px solid rgba(255, 255, 255, 0.15); }
 .make-start { margin-top: 28px; min-height: 52px; font-size: 16px; font-weight: 600; }
+
+/* Typing into a text element */
+.text-edit {
+  position: absolute; z-index: 4; margin: 0; padding: 0; border: 0; resize: none; overflow: hidden;
+  background: transparent; outline: 1.5px dashed #3d7eff; outline-offset: 2px;
+  white-space: pre-wrap; overflow-wrap: break-word; caret-color: #3d7eff;
+}
+.ab-font { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Font picker */
+.font-sheet { max-height: 78vh; display: flex; flex-direction: column; gap: 10px; }
+.chips { display: flex; gap: 6px; overflow-x: auto; flex: none; scrollbar-width: none; }
+.chip {
+  flex: none; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent; color: inherit; font-size: 14px; cursor: pointer;
+}
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.font-list { overflow-y: auto; min-height: 120px; flex: 1; display: flex; flex-direction: column; }
+.font-group { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 10px 4px 4px; }
+.font-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 8px;
+  border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: left; cursor: pointer;
+  content-visibility: auto; contain-intrinsic-size: auto 48px;
+}
+.font-row span { font-size: 24px; line-height: 1.2; }
+.font-row small { color: var(--muted); font-size: 12px; }
+.font-row.on { background: rgba(224, 69, 123, 0.18); outline: 1.5px solid var(--accent); }
+.font-style { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: none; }
+.font-style .chips { flex: 1; min-width: 0; }
+.ab-scroll > * { flex: none; }
+/* Keep the canvas visible above the font sheet so changes show live. */
+.sheet-backdrop.see-through { background: transparent; }
+.font-sheet { max-height: 46vh; }

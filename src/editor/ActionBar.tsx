@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { newFill, newFit } from "../model/photoFit";
-import type { Background, Element, ShapeElement } from "../model/types";
+import { newTextElement } from "../canvas/textLayout";
+import type { Background, Element, ShapeElement, TextElement } from "../model/types";
 import { emptyFrameIds, uid, useEditorStore } from "../store/editorStore";
+import { FontPicker } from "./FontPicker";
+import { scaleText } from "./textActions";
 
 export const SWATCHES = [
   "#000000", "#ffffff", "#f4f1ea", "#1d1b18", "#e0457b",
@@ -38,8 +41,24 @@ export function ActionBar({ openPicker, visibleCentre }: Props) {
   const cropId = useEditorStore((s) => s.cropId);
   const selected = selectedId ? doc.elements.find((e) => e.id === selectedId) : undefined;
   const [menu, setMenu] = useState<"shape" | "background" | null>(null);
+  const editingTextId = useEditorStore((s) => s.editingTextId);
+  const addElements = useEditorStore((s) => s.addElements);
+  const setEditingText = useEditorStore((s) => s.setEditingText);
 
-  if (mode === "template") return <TemplateBar openPicker={openPicker} />;
+  if (editingTextId && selected?.id === editingTextId) return <TypingBar />;
+
+  if (mode === "template") {
+    if (selected?.kind === "text") {
+      return (
+        <footer className="actionbar">
+          <div className="ab-scroll">
+            <TextTools el={selected} />
+          </div>
+        </footer>
+      );
+    }
+    return <TemplateBar openPicker={openPicker} />;
+  }
 
   if (cropId && selected?.id === cropId) return <CropBar id={cropId} />;
 
@@ -52,6 +71,16 @@ export function ActionBar({ openPicker, visibleCentre }: Props) {
           <button className="ab-btn ab-primary" onClick={() => openPicker(null)}>
             Add photos
           </button>
+          <button
+            className="ab-btn"
+            onClick={() => {
+              const el = newTextElement(visibleCentre(), doc.background);
+              addElements([el]);
+              setEditingText(el.id);
+            }}
+          >
+            Text
+          </button>
           <button className={`ab-btn${menu === "shape" ? " ab-on" : ""}`} onClick={() => setMenu(menu === "shape" ? null : "shape")}>
             Shape
           </button>
@@ -61,7 +90,7 @@ export function ActionBar({ openPicker, visibleCentre }: Props) {
           >
             Background
           </button>
-          <span className="ab-hint">Tap something to edit it · double-tap a photo to crop</span>
+          <span className="ab-hint">Tap something to edit it · double-tap a photo to crop, or text to type</span>
         </div>
       </footer>
     );
@@ -72,6 +101,7 @@ export function ActionBar({ openPicker, visibleCentre }: Props) {
       <div className="ab-scroll">
         {selected.kind === "photo" && <PhotoTools el={selected} />}
         {selected.kind === "shape" && <ShapeTools el={selected} />}
+        {selected.kind === "text" && <TextTools el={selected} />}
         <LayerTools id={selected.id} />
       </div>
     </footer>
@@ -118,6 +148,49 @@ function TemplateBar({ openPicker }: { openPicker: (frameId: string | null) => v
         Add photos
       </button>
     </footer>
+  );
+}
+
+function TypingBar() {
+  return (
+    <footer className="actionbar">
+      <span className="ab-hint">Typing · Enter for a new line</span>
+      {/* The textarea commits on blur, which this tap causes. */}
+      <button className="ab-btn ab-primary" onPointerDown={(e) => e.preventDefault()} onClick={() => (document.activeElement as HTMLElement | null)?.blur()}>
+        Done
+      </button>
+    </footer>
+  );
+}
+
+const ALIGNS: TextElement["align"][] = ["left", "center", "right"];
+const ALIGN_ICON = { left: "⯇ Left", center: "☰ Centre", right: "Right ⯈" } as const;
+
+function TextTools({ el }: { el: TextElement }) {
+  const update = useEditorStore((s) => s.updateElement);
+  const setEditingText = useEditorStore((s) => s.setEditingText);
+  const [fonts, setFonts] = useState(false);
+  const nextAlign = ALIGNS[(ALIGNS.indexOf(el.align) + 1) % ALIGNS.length];
+  return (
+    <>
+      <button className="ab-btn ab-primary" onClick={() => setEditingText(el.id)}>
+        Edit
+      </button>
+      <button className="ab-btn ab-font" onClick={() => setFonts(true)} style={{ fontFamily: `"${el.font.family}", system-ui` }}>
+        {el.font.family}
+      </button>
+      <button className="ab-btn" onClick={() => scaleText(el, 1 / 1.15)} aria-label="Smaller text">
+        A−
+      </button>
+      <button className="ab-btn" onClick={() => scaleText(el, 1.15)} aria-label="Bigger text">
+        A+
+      </button>
+      <button className="ab-btn" onClick={() => update(el.id, { align: nextAlign })} aria-label={`Align ${el.align}. Tap for ${nextAlign}`}>
+        {ALIGN_ICON[el.align]}
+      </button>
+      <ColorSwatches current={el.color} onPick={(color) => update(el.id, { color })} />
+      {fonts && <FontPicker el={el} onClose={() => setFonts(false)} />}
+    </>
   );
 }
 
@@ -178,6 +251,10 @@ function ShapeTools({ el }: { el: ShapeElement }) {
   const current = isLine ? el.stroke?.color : el.fill;
   const setColor = (color: string) =>
     update(el.id, isLine ? { stroke: { width: el.stroke?.width ?? 6, color } } : { fill: color });
+  return <ColorSwatches current={current} onPick={setColor} />;
+}
+
+function ColorSwatches({ current, onPick }: { current?: string; onPick: (color: string) => void }) {
   return (
     <div className="swatches" role="radiogroup" aria-label="Colour">
       {SWATCHES.map((c) => (
@@ -188,11 +265,11 @@ function ShapeTools({ el }: { el: ShapeElement }) {
           aria-label={c}
           className={`swatch${current === c ? " on" : ""}`}
           style={{ background: c }}
-          onClick={() => setColor(c)}
+          onClick={() => onPick(c)}
         />
       ))}
       <label className="swatch swatch-custom" title="Custom colour">
-        <input type="color" value={current ?? "#000000"} onChange={(e) => setColor(e.target.value)} />
+        <input type="color" value={current && /^#[0-9a-f]{6}$/i.test(current) ? current : "#000000"} onChange={(e) => onPick(e.target.value)} />
       </label>
     </div>
   );

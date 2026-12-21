@@ -43,6 +43,9 @@ export type EditorState = {
   /** Freeform: the photo whose crop (pan/zoom) is being adjusted. UI state. */
   cropId: string | null;
   setCropId: (id: string | null) => void;
+  /** The text element being typed into (HTML overlay). UI state. */
+  editingTextId: string | null;
+  setEditingText: (id: string | null) => void;
   /** Add elements on top (one undo step) and select the last one. */
   addElements: (els: Element[]) => void;
   /** Change an element's properties (not its box). One undo step. */
@@ -67,6 +70,7 @@ export const useEditorStore = create<EditorState>()(
       fills: {},
       selectedId: null,
       cropId: null,
+      editingTextId: null,
 
       loadProject: (p) => {
         set({
@@ -75,6 +79,7 @@ export const useEditorStore = create<EditorState>()(
           fills: p.fills,
           selectedId: null,
           cropId: null,
+          editingTextId: null,
         });
         useEditorStore.temporal.getState().clear();
       },
@@ -122,7 +127,14 @@ export const useEditorStore = create<EditorState>()(
         set((s) => ({ fills: { ...s.fills, ...next } }));
       },
 
-      select: (id) => set((s) => ({ selectedId: id, cropId: id === s.cropId ? s.cropId : null })),
+      select: (id) =>
+        set((s) => ({
+          selectedId: id,
+          cropId: id === s.cropId ? s.cropId : null,
+          editingTextId: id === s.editingTextId ? s.editingTextId : null,
+        })),
+
+      setEditingText: (id) => set({ editingTextId: id, selectedId: id ?? get().selectedId, cropId: null }),
 
       setCropId: (id) => set({ cropId: id, selectedId: id ?? get().selectedId }),
 
@@ -156,6 +168,7 @@ export const useEditorStore = create<EditorState>()(
           fills: id in fills ? rest : fills,
           selectedId: selectedId === id ? null : selectedId,
           cropId: cropId === id ? null : cropId,
+          editingTextId: get().editingTextId === id ? null : get().editingTextId,
         });
       },
 

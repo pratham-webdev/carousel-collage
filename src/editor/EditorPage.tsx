@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useStore } from "zustand";
 import type Konva from "konva";
 import { EditorStage } from "../canvas/EditorStage";
+import { TextEditOverlay } from "./TextEditOverlay";
 import { MAX_SLIDES, MIN_SLIDES } from "../model/geometry";
 import { migrateProject } from "../model/migrate";
 import { canvasSize } from "../model/geometry";
@@ -81,6 +82,8 @@ export default function EditorPage() {
   // Keyboard shortcuts: Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y, Escape.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Text fields keep their own undo, Escape and Backspace.
+      if (isTyping(e.target)) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -93,7 +96,7 @@ export default function EditorPage() {
         const st = useEditorStore.getState();
         if (st.cropId) st.setCropId(null);
         else select(null);
-      } else if ((e.key === "Delete" || e.key === "Backspace") && !isTyping(e.target)) {
+      } else if ((e.key === "Delete" || e.key === "Backspace")) {
         const st = useEditorStore.getState();
         if (st.meta.mode === "freeform" && st.selectedId) {
           e.preventDefault();
@@ -279,6 +282,7 @@ export default function EditorPage() {
         {loaded && size && (
           <EditorStage width={size.width} height={size.height} stageRef={stageRef} onFrameTap={onFrameTap} />
         )}
+        {loaded && size && <TextEditOverlay stageRef={stageRef} />}
         {showPerf && loaded && size && <PerfOverlay stageRef={stageRef} />}
         {importing && (
           <div className="toast" role="status">
