@@ -1,23 +1,23 @@
 # Carousel Collage Template App: Plan
 
-A personal app for making **seamless, swipeable carousel collages**: one long canvas that spans several Instagram slides and is exported as separate images. It uses the same kind of mechanics as SCRL but is a fresh build with its own templates and look. It does not copy SCRL's assets or branding.
+A personal app for making **seamless, swipeable carousel collages**: one long canvas that spans several Instagram slides and is exported as separate images. It is an original build with its own templates and look.
 
 **Target devices:** Chrome on Android, plus a desktop browser. iOS/Safari is out of scope.
 
 ---
 
-## 1. What SCRL does (reference research)
+## 1. The format
 
-SCRL ("Photo Collage Maker" by Appostrophe AB, iOS) is a freemium app built around these ideas:
+Carousel collage tools are built around these ideas:
 
 | Feature | Notes |
 |---|---|
 | **Carousel / panorama canvas** | One wide canvas split into N slides. Photos can cross slide boundaries, so swiping looks continuous. |
-| **Template library** | Hundreds of curated layouts, with new ones added regularly. |
+| **Template library** | Curated layouts with photo frames and text. |
 | **Make your own** | A blank canvas (for example black or white) where you place photos freely and add text, stickers and shapes. |
-| **Slide count** | Up to about 20 slides. The free tier is limited to 10. |
+| **Slide count** | Up to about 20 slides. |
 | **Media** | Photos and video. Solid and gradient backgrounds. Background removal. *(This app: photos only.)* |
-| **Export** | One image per slide, a panorama video that scrolls by itself, or posting straight to Instagram or TikTok. |
+| **Export** | One image per slide, ready to post in order. |
 
 **Takeaway for a personal version:** the core is (1) a canvas that spans slides, (2) two ways to fill it: **templates with photo frames** and a **freeform "make your own" canvas**, and (3) export sliced into separate slides.
 
@@ -404,7 +404,7 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 ## 8. Project structure
 
 ```
-scrl-template-app/
+carousel-collage/
 ├─ public/
 │  └─ stickers/
 ├─ templates/                # built-in template JSON (version-controlled)
@@ -500,8 +500,4 @@ Every milestone ends with a performance check against the budgets in §7.1, on t
 ---
 
 ## Sources
-- [SCRL: Photo Collage Maker, App Store](https://apps.apple.com/us/app/scrl/id1289057196)
-- [SCRL on screensdesign showcase](https://screensdesign.com/showcase/scrl-photo-collage-maker)
-- [SCRL overview, itechguides](https://www.itechguides.com/products/scrl/)
-- [SCRL overview, positioniseverything](https://www.positioniseverything.net/tools/scrl/)
 - [Google Fonts](https://fonts.google.com) · [Fontsource](https://fontsource.org) · [Fontsource API](https://fontsource.org/docs/api/introduction)
