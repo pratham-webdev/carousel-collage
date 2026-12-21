@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { slideHeight, SLIDE_W } from "../model/geometry";
@@ -40,7 +41,7 @@ export default function TemplatesPage() {
     <main className="home templates">
       <header className="make-header">
         <Link to="/" className="tb-btn" aria-label="Back to home">
-          ←
+          <ChevronLeft size={24} aria-hidden />
         </Link>
         <h1>Templates</h1>
       </header>

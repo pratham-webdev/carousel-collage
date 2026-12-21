@@ -182,6 +182,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
   - Add text, stickers and shapes (lines, rectangles, ellipses).
   - Snap to slide edges and centres, and to other elements' edges.
 - Both modes: layer list (forward, back, lock), add or remove slides, change background.
+- **Phone first:** a bottom bar of icon-over-label tools (Lucide icons, 56 px tall, thumb-reachable), a compact top bar with a ⋮ menu (slides, Save as template, performance overlay). Resizing **keeps the aspect ratio by default** (corner handles only); a Ratio lock toggle frees it. Two-finger pinch on the selected element resizes and rotates it. Handles have 44 px touch targets. While typing, the page shrinks above the keyboard (`interactive-widget=resizes-content`) and the canvas zooms to the text.
 - **Undo/redo:** one step per gesture (a whole pinch or drag is one step, not one per frame). Undo history stores blob IDs only, never photo data.
 - **Preview mode:** a mock Instagram post with swipe and dot indicators.
 
@@ -372,7 +373,7 @@ scrl-template-app/
 
 ## 9. Milestones
 
-**Progress:** M1–M5 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
+**Progress:** M1–M6 are done. M0 is done except the first deploy and install on the phone, which needs GitHub Pages turned on and a merge to `main` (see README.md).
 
 | # | Milestone | Done when |
 |---|---|---|
@@ -382,7 +383,7 @@ scrl-template-app/
 | **M3** ✅ | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram (still to do by hand). JPEG encoding off the main thread. Benchmark fixture meets the export budget. **First usable version.** |
 | **M4** ✅ | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
 | **M5** ✅ | Text | Text tool, the bundled Google Fonts set (loaded on demand), font picker (names in their own face), wrap-once text. |
-| **M6** | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
+| **M6** ✅ | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
 | **M7** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |
 | **M8** | Polish | Instagram preview mode, seam warnings, photo filters, auto-fill, gradients and stickers. Grow the library to 15–20 templates. |
 | **M9** | Extras | Background removal, smart auto-layout. |

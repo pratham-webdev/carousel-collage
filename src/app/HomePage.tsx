@@ -1,3 +1,4 @@
+import { DatabaseBackup, FolderInput, LayoutTemplate, SquarePlus, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { dateStamp, downloadBlob } from "../lib/download";
@@ -65,10 +66,12 @@ export default function HomePage() {
 
       <div className="home-actions">
         <Link className="card card-primary" to="/templates">
+          <LayoutTemplate size={26} aria-hidden className="card-icon" />
           <span className="card-title">Templates</span>
           <span className="card-sub">Seamless layouts across 2–4 slides · or your own saved ones</span>
         </Link>
         <Link className="card" to="/make">
+          <SquarePlus size={26} aria-hidden className="card-icon" />
           <span className="card-title">Make your own</span>
           <span className="card-sub">Blank black, white or colour canvas · place photos freely</span>
         </Link>
@@ -96,10 +99,12 @@ export default function HomePage() {
           back up now and then.
         </p>
         <div className="row">
-          <button className="btn" onClick={onBackup} disabled={!!busy || !projects?.length}>
+          <button className="btn btn-icon" onClick={onBackup} disabled={!!busy || !projects?.length}>
+            <DatabaseBackup size={18} aria-hidden />
             Back up all
           </button>
-          <button className="btn" onClick={() => restoreRef.current?.click()} disabled={!!busy}>
+          <button className="btn btn-icon" onClick={() => restoreRef.current?.click()} disabled={!!busy}>
+            <FolderInput size={18} aria-hidden />
             Restore…
           </button>
           {busy && <span className="muted">{busy}</span>}
@@ -129,7 +134,7 @@ function ProjectCard({ project, onDelete }: { project: ProjectListItem; onDelete
         </span>
       </Link>
       <button className="project-delete" onClick={onDelete} aria-label={`Delete ${project.name}`} title="Delete">
-        ×
+        <X size={16} aria-hidden />
       </button>
     </li>
   );
