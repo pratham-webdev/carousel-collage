@@ -22,6 +22,7 @@ type Props = {
 };
 
 const SNAP_PX = 8;
+const CROP_PANEL_PX = 300;
 
 /**
  * The editor canvas, using the "large stage" pattern (PLAN.md §5.3 / §7.4):
@@ -59,17 +60,31 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
   const y = stageY(height, canvasH * fit);
 
   // While typing, zoom to the text so it stays big and visible above the phone keyboard.
-  const editingEl = editingTextId ? doc.elements.find((e) => e.id === editingTextId) : undefined;
-  const focusBox = editingEl?.box;
+  // While cropping, zoom to the photo in the space above the crop panel.
+  const panelFocusId = useEditorStore((s) => s.panelFocusId);
+  const focusId = editingTextId ?? (freeform ? cropId : null) ?? panelFocusId;
+  const focusBox = focusId ? doc.elements.find((e) => e.id === focusId)?.box : undefined;
+  /** Something is open over the bottom of the canvas (crop or a style panel), not the keyboard. */
+  const cropping = !editingTextId && !!focusBox;
+  const panelOnly = cropping && !(freeform && cropId);
   const focus = useMemo(() => {
     if (!focusBox) return null;
     const b = boxBounds(focusBox);
     const bw = b.maxX - b.minX;
     const bh = b.maxY - b.minY;
+    if (cropping) {
+      // The drop-up covers roughly the bottom 300 px of the canvas area. Cropping zooms
+      // to the photo; style panels only pan, so size changes still look like size changes.
+      const avail = Math.max(160, height - CROP_PANEL_PX);
+      const s = panelOnly
+        ? fit
+        : Math.min(fit * 3, Math.max(fit * 0.6, Math.min((width * 0.78) / bw, (avail * 0.7) / bh)));
+      return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: avail / 2 - (b.minY + bh / 2) * s };
+    }
     const s = Math.min(fit * 3, Math.max(fit, Math.min((width - 32) / bw, (height * 0.6) / bh)));
     const top = Math.max(12, Math.min(height * 0.3, height - bh * s - 12));
     return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: top - b.minY * s };
-  }, [focusBox, fit, width, height]);
+  }, [focusBox, cropping, panelOnly, fit, width, height]);
   /** The scale on screen: the fitted view, or the zoomed-in typing view. */
   const scale = focus?.scale ?? fit;
   // The first positioning of a document starts at the left margin.
@@ -117,6 +132,7 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
       savedX.current ??= stage.x();
       stage.position({ x: focus.x, y: focus.y });
       cull();
+      transformerRef.current?.forceUpdate();
       stage.batchDraw();
       return;
     }
@@ -129,6 +145,7 @@ export function EditorStage({ width, height, stageRef, onFrameTap }: Props) {
     const x = fresh ? VIEW_MARGIN.side : stage.x();
     stage.position({ x: clampStageX(x, width, canvasScreenW), y });
     cull();
+    transformerRef.current?.forceUpdate();
     stage.batchDraw();
   }, [width, canvasScreenW, y, doc.id, cull, stageRef, focus]);
 

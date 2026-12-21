@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Circle, Ellipse, Group, Image as KImage, Rect, Text } from "react-konva";
 import type Konva from "konva";
 import { clampFill, fillPlacement, newFill } from "../model/photoFit";
@@ -32,6 +32,9 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   );
   const image = usePhotoImage(fill?.blobId);
   const imageRef = useRef<Konva.Image>(null);
+  // The whole photo, dimmed, outside the crop window: shows what is being cut.
+  const ghostRef = useRef<Konva.Image>(null);
+  const [gesturing, setGesturing] = useState(false);
   const { w, h } = el.box;
   const shape = el.kind === "photoFrame" ? el.shape : "rect";
   const radius =
@@ -54,9 +57,12 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
     const node = imageRef.current;
     if (!node || !image) return;
     const p = fillPlacement(f, w, h, image.width, image.height);
-    node.position({ x: p.x, y: p.y });
-    node.scale({ x: p.scale, y: p.scale });
-    node.rotation(p.rotation);
+    for (const n of [node, ghostRef.current]) {
+      if (!n) continue;
+      n.position({ x: p.x, y: p.y });
+      n.scale({ x: p.scale, y: p.scale });
+      n.rotation(p.rotation);
+    }
     node.getLayer()?.batchDraw();
   };
 
@@ -122,6 +128,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
         return;
       }
       base.current = null;
+      setGesturing(false);
       if (!moved.current && Date.now() - downAt.current < 500) {
         const now = Date.now();
         if (now - lastTap.current < DOUBLE_TAP_MS && fill) {
@@ -156,6 +163,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
     if (pointers.current.size === 0) {
       moved.current = false;
       downAt.current = Date.now();
+      setGesturing(true);
     }
     pointers.current.set(e.evt.pointerId, { x: e.evt.clientX, y: e.evt.clientY });
     rebase();
@@ -198,6 +206,8 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const border = el.border;
   const exportMode = !handlers;
   const labelSize = Math.max(24, Math.min(w, h) * 0.08);
+  // Freeform crop mode shows it all the time; a template frame while a finger is down.
+  const showGhost = active && !!placement && (el.kind === "photo" || gesturing);
 
   return (
     <Group
@@ -223,6 +233,22 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
             listening={false} perfectDrawEnabled={false}
           />
         )
+      )}
+      {showGhost && placement && image && (
+        <KImage
+          ref={ghostRef}
+          image={image as CanvasImageSource}
+          x={placement.x}
+          y={placement.y}
+          offsetX={image.width / 2}
+          offsetY={image.height / 2}
+          scaleX={placement.scale}
+          scaleY={placement.scale}
+          rotation={placement.rotation}
+          opacity={0.32}
+          listening={false}
+          perfectDrawEnabled={false}
+        />
       )}
       <Group
         clipFunc={(ctx) => {

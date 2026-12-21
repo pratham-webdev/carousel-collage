@@ -1,16 +1,18 @@
-import { useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import {
-  AArrowDown, AArrowUp, BringToFront, CaseSensitive, Check, Circle, Copy, Crop, ImageMinus, ImagePlus,
+  BringToFront, CaseSensitive, Check, Circle, Copy, Crop, ImageMinus, ImagePlus,
   Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Replace, RotateCcw, SendToBack, Shapes, Square,
-  SquareDashed, SquareRoundCorner, Sun, TextAlignCenter, TextAlignEnd, TextAlignStart, Trash2, Type,
+  SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, TextAlignCenter, TextAlignEnd, TextAlignStart, Trash2, Type,
   type LucideProps,
 } from "lucide-react";
 import { newTextElement } from "../canvas/textLayout";
 import { newFill, newFit } from "../model/photoFit";
 import type { Background, Element, ShapeElement, TextElement } from "../model/types";
 import { emptyFrameIds, uid, useEditorStore } from "../store/editorStore";
+import { ColourPanel } from "./ColourPanel";
+import { CropPanel } from "./CropPanel";
 import { FontPicker } from "./FontPicker";
-import { scaleText } from "./textActions";
+import { TextStylePanel } from "./TextStylePanel";
 
 export const SWATCHES = [
   "#000000", "#ffffff", "#f4f1ea", "#1d1b18", "#e0457b",
@@ -72,7 +74,7 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
   );
 }
 
-type Menu = "shape" | "background" | "colour" | null;
+type Menu = "shape" | "background" | "colour" | "style" | null;
 
 /** The bottom bar: tools for whatever is selected. */
 export function ActionBar({ openPicker, visibleCentre }: Props) {
@@ -89,6 +91,13 @@ export function ActionBar({ openPicker, visibleCentre }: Props) {
   const open = menu.for === (selectedId ?? null) ? menu.menu : null;
   const setMenu = (m: Menu) => setMenuState({ menu: open === m ? null : m, for: selectedId ?? null });
   const closeMenu = () => setMenuState({ menu: null, for: null });
+  // Colour and style panels cover the lower canvas: keep the element in view above them.
+  const setPanelFocus = useEditorStore((s) => s.setPanelFocus);
+  const focusOnPanel = (open === "colour" || open === "style") && !!selectedId ? selectedId : null;
+  useEffect(() => {
+    setPanelFocus(focusOnPanel);
+    return () => setPanelFocus(null);
+  }, [focusOnPanel, setPanelFocus]);
 
   if (editingTextId && selected?.id === editingTextId) return <TypingBar />;
   if (cropId && selected?.id === cropId) return <CropBar id={cropId} />;
@@ -96,8 +105,8 @@ export function ActionBar({ openPicker, visibleCentre }: Props) {
   if (mode === "template") {
     if (selected?.kind === "text") {
       return (
-        <Bar menu={open === "colour" && <ColourMenu current={selected.color} id={selected.id} kind="text" />}>
-          <TextTools el={selected} colourOpen={open === "colour"} onColour={() => setMenu("colour")} />
+        <Bar menu={<TextMenus el={selected} open={open} onClose={closeMenu} />}>
+          <TextTools el={selected} open={open} setMenu={setMenu} />
         </Bar>
       );
     }
@@ -129,16 +138,15 @@ export function ActionBar({ openPicker, visibleCentre }: Props) {
     );
   }
 
-  const colourMenu =
-    open === "colour" &&
-    (selected.kind === "text" ? (
-      <ColourMenu current={selected.color} id={selected.id} kind="text" />
-    ) : selected.kind === "shape" ? (
-      <ColourMenu current={selected.shape === "line" ? selected.stroke?.color : selected.fill} id={selected.id} kind={selected.shape === "line" ? "line" : "fill"} />
-    ) : null);
+  const menus =
+    selected.kind === "text" ? (
+      <TextMenus el={selected} open={open} onClose={closeMenu} />
+    ) : selected.kind === "shape" && open === "colour" ? (
+      <ShapeColour el={selected} onClose={closeMenu} />
+    ) : null;
 
   return (
-    <Bar menu={colourMenu}>
+    <Bar menu={menus}>
       {selected.kind === "photo" && <PhotoTools el={selected} />}
       {selected.kind === "shape" && (
         <>
@@ -146,7 +154,7 @@ export function ActionBar({ openPicker, visibleCentre }: Props) {
           {selected.shape !== "line" && <RatioLock />}
         </>
       )}
-      {selected.kind === "text" && <TextTools el={selected} colourOpen={open === "colour"} onColour={() => setMenu("colour")} />}
+      {selected.kind === "text" && <TextTools el={selected} open={open} setMenu={setMenu} />}
       <LayerTools id={selected.id} />
     </Bar>
   );
@@ -174,10 +182,12 @@ function TemplateBar({ openPicker }: { openPicker: (frameId: string | null) => v
   const select = useEditorStore((s) => s.select);
   const selectedFill = selectedId ? fills[selectedId] : undefined;
   const emptyCount = emptyFrameIds({ doc, fills }).length;
+  const [adjust, setAdjust] = useState(false);
 
   if (selectedId && selectedFill) {
     return (
-      <Bar>
+      <Bar menu={adjust && <CropPanel id={selectedId} onDone={() => setAdjust(false)} />}>
+        <Tool icon={Crop} label="Adjust" on={adjust} onClick={() => setAdjust(!adjust)} ariaLabel="Adjust photo" />
         <Tool icon={Replace} label="Replace" onClick={() => openPicker(selectedId)} ariaLabel="Replace photo" />
         <Tool icon={RotateCcw} label="Reset" onClick={() => commitFill(selectedId, newFill(selectedFill.blobId))} ariaLabel="Reset crop" />
         <Tool
@@ -190,7 +200,7 @@ function TemplateBar({ openPicker }: { openPicker: (frameId: string | null) => v
           }}
           ariaLabel="Remove photo"
         />
-        <span className="ab-hint">Drag · pinch · double-tap resets</span>
+
       </Bar>
     );
   }
@@ -223,7 +233,7 @@ const ALIGNS: TextElement["align"][] = ["left", "center", "right"];
 const ALIGN_ICON = { left: TextAlignStart, center: TextAlignCenter, right: TextAlignEnd } as const;
 const ALIGN_LABEL = { left: "Left", center: "Centre", right: "Right" } as const;
 
-function TextTools({ el, colourOpen, onColour }: { el: TextElement; colourOpen: boolean; onColour: () => void }) {
+function TextTools({ el, open, setMenu }: { el: TextElement; open: Menu; setMenu: (m: Menu) => void }) {
   const update = useEditorStore((s) => s.updateElement);
   const setEditingText = useEditorStore((s) => s.setEditingText);
   const [fonts, setFonts] = useState(false);
@@ -232,12 +242,31 @@ function TextTools({ el, colourOpen, onColour }: { el: TextElement; colourOpen: 
     <>
       <Tool icon={PenLine} label="Edit" primary onClick={() => setEditingText(el.id)} ariaLabel="Edit text" />
       <Tool icon={CaseSensitive} label={el.font.family} onClick={() => setFonts(true)} ariaLabel={`Font: ${el.font.family}`} style={{ fontFamily: `"${el.font.family}", system-ui` }} />
-      <Tool icon={AArrowDown} label="Smaller" onClick={() => scaleText(el, 1 / 1.15)} ariaLabel="Smaller text" />
-      <Tool icon={AArrowUp} label="Bigger" onClick={() => scaleText(el, 1.15)} ariaLabel="Bigger text" />
+      <Tool icon={SlidersHorizontal} label="Style" on={open === "style"} onClick={() => setMenu("style")} ariaLabel="Text style" />
+      <Tool icon={Palette} label="Colour" on={open === "colour"} onClick={() => setMenu("colour")} ariaLabel="Text colour" />
       <Tool icon={ALIGN_ICON[el.align]} label={ALIGN_LABEL[el.align]} onClick={() => update(el.id, { align: nextAlign })} ariaLabel={`Align ${el.align}. Tap for ${nextAlign}`} />
-      <Tool icon={Palette} label="Colour" on={colourOpen} onClick={onColour} />
       {fonts && <FontPicker el={el} onClose={() => setFonts(false)} />}
     </>
+  );
+}
+
+function TextMenus({ el, open, onClose }: { el: TextElement; open: Menu; onClose: () => void }) {
+  const update = useEditorStore((s) => s.updateElement);
+  if (open === "style") return <TextStylePanel el={el} onClose={onClose} />;
+  if (open === "colour") return <ColourPanel title="Text colour" current={el.color} onPick={(color) => update(el.id, { color })} onClose={onClose} />;
+  return null;
+}
+
+function ShapeColour({ el, onClose }: { el: ShapeElement; onClose: () => void }) {
+  const update = useEditorStore((s) => s.updateElement);
+  const isLine = el.shape === "line";
+  return (
+    <ColourPanel
+      title={isLine ? "Line colour" : "Fill colour"}
+      current={isLine ? el.stroke?.color : el.fill}
+      onPick={(color) => update(el.id, isLine ? { stroke: { width: el.stroke?.width ?? 6, color } } : { fill: color })}
+      onClose={onClose}
+    />
   );
 }
 
@@ -245,9 +274,9 @@ function CropBar({ id }: { id: string }) {
   const commitFit = useEditorStore((s) => s.commitFit);
   const setCropId = useEditorStore((s) => s.setCropId);
   return (
-    <Bar className="ab-crop">
-      <span className="ab-hint">Cropping · drag, pinch or scroll</span>
+    <Bar className="ab-crop" menu={<CropPanel id={id} onDone={() => setCropId(null)} />}>
       <Tool icon={RotateCcw} label="Reset" onClick={() => commitFit(id, newFit())} ariaLabel="Reset crop" />
+      <span className="ab-hint">Drag the photo · pinch to zoom</span>
       <Tool icon={Check} label="Done" primary onClick={() => setCropId(null)} ariaLabel="Done cropping" />
     </Bar>
   );
@@ -288,46 +317,6 @@ function PhotoTools({ el }: { el: Extract<Element, { kind: "photo" }> }) {
         onClick={() => update(el.id, { cornerRadius: el.cornerRadius ? undefined : 32 })}
       />
     </>
-  );
-}
-
-function ColourMenu({ current, id, kind }: { current?: string; id: string; kind: "text" | "fill" | "line" }) {
-  const update = useEditorStore((s) => s.updateElement);
-  const stroke = useEditorStore((s) => {
-    const el = s.doc.elements.find((e) => e.id === id);
-    return el?.kind === "shape" ? el.stroke : undefined;
-  });
-  const pick = (color: string) =>
-    update(id, kind === "text" ? { color } : kind === "line" ? { stroke: { width: stroke?.width ?? 6, color } } : { fill: color });
-  return (
-    <div className="ab-menu" role="menu" aria-label="Colour">
-      <ColorSwatches current={current} onPick={pick} />
-    </div>
-  );
-}
-
-function ColorSwatches({ current, onPick }: { current?: string; onPick: (color: string) => void }) {
-  return (
-    <div className="swatches" role="radiogroup" aria-label="Colour">
-      {SWATCHES.map((c) => (
-        <button
-          key={c}
-          role="radio"
-          aria-checked={current === c}
-          aria-label={c}
-          className={`swatch${current === c ? " on" : ""}`}
-          style={{ background: c }}
-          onClick={() => onPick(c)}
-        />
-      ))}
-      <label className="swatch swatch-custom" title="Custom colour">
-        <input
-          type="color"
-          value={current && /^#[0-9a-f]{6}$/i.test(current) ? current : "#000000"}
-          onChange={(e) => onPick(e.target.value)}
-        />
-      </label>
-    </div>
   );
 }
 

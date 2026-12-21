@@ -1,0 +1,52 @@
+import { useEditorStore } from "../store/editorStore";
+
+/**
+ * Slider drags and other continuous edits: the canvas updates live, but undo
+ * history records one step for the whole drag. History is paused during the
+ * drag; at the end the starting state is put back silently and the final state
+ * is set once, with history on.
+ */
+type State = ReturnType<typeof useEditorStore.getState>;
+let session: { doc: State["doc"]; fills: State["fills"]; owner: unknown } | null = null;
+
+/** Start a live edit. `owner` (e.g. the slider element) lets only that control end it. */
+export function beginLiveEdit(owner?: unknown) {
+  if (session) {
+    if (session.owner === owner) return;
+    endLiveEdit(); // another control's edit was still open: close it first
+  }
+  const { doc, fills } = useEditorStore.getState();
+  session = { doc, fills, owner };
+  useEditorStore.temporal.getState().pause();
+}
+
+/** End the live edit; with an owner, only if that owner started it. */
+export function endLiveEdit(owner?: unknown) {
+  if (!session) return;
+  if (owner !== undefined && session.owner !== owner) return;
+  const start = session;
+  session = null;
+  const { doc, fills } = useEditorStore.getState();
+  const temporal = useEditorStore.temporal.getState();
+  if (doc === start.doc && fills === start.fills) {
+    temporal.resume();
+    return;
+  }
+  useEditorStore.setState({ doc: start.doc, fills: start.fills });
+  temporal.resume();
+  useEditorStore.setState({ doc, fills });
+}
+
+/** Props for an <input type="range"> that edits live as one undo step. */
+export function liveRangeProps() {
+  const begin = (e: { currentTarget: EventTarget }) => beginLiveEdit(e.currentTarget);
+  const end = (e: { currentTarget: EventTarget }) => endLiveEdit(e.currentTarget);
+  return {
+    onPointerDown: begin,
+    onKeyDown: begin,
+    onPointerUp: end,
+    onPointerCancel: end,
+    onKeyUp: end,
+    onBlur: end,
+  };
+}

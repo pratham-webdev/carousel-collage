@@ -46,6 +46,9 @@ export type EditorState = {
   /** Resize keeps the width:height ratio unless unlocked. UI preference, remembered. */
   aspectLocked: boolean;
   setAspectLocked: (locked: boolean) => void;
+  /** An element with a drop-up panel open over the canvas: the view keeps it visible above the panel. */
+  panelFocusId: string | null;
+  setPanelFocus: (id: string | null) => void;
   /** The text element being typed into (HTML overlay). UI state. */
   editingTextId: string | null;
   setEditingText: (id: string | null) => void;
@@ -84,6 +87,10 @@ export const useEditorStore = create<EditorState>()(
       selectedId: null,
       cropId: null,
       editingTextId: null,
+      panelFocusId: null,
+      setPanelFocus: (id) => {
+        if (get().panelFocusId !== id) set({ panelFocusId: id });
+      },
       aspectLocked: readAspectLocked(),
 
       setAspectLocked: (locked) => {
