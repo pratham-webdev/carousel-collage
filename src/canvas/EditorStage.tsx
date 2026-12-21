@@ -2,7 +2,7 @@ import "./konvaSetup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Group, Layer, Line, Stage, Transformer } from "react-konva";
 import Konva from "konva";
-import { boxBounds, canvasSize } from "../model/geometry";
+import { SLIDE_W, boxBounds, canvasSize } from "../model/geometry";
 import type { Element, PhotoFill, PhotoFit } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
 import { EditorHandlersProvider, type EditorHandlers } from "./editorContext";
@@ -12,6 +12,7 @@ import { SlideGuides } from "./SlideGuides";
 import { snapBox } from "./snapping";
 import { withMeasuredHeight } from "./textLayout";
 import { tick } from "../ui/haptics";
+import { SELECT } from "./colors";
 import { VIEW_MARGIN, clampStageX, fitScale, stageY, visibleRange } from "./viewport";
 
 type Props = {
@@ -110,6 +111,10 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     const layer = contentRef.current;
     if (!stage || !layer) return;
     const { x0, x1 } = visibleRange(stage.x(), width, scale);
+    // Which slide sits in the middle of the screen, for the tray's "Slide 2 of 4".
+    const st = useEditorStore.getState();
+    const mid = Math.floor((width / 2 - stage.x()) / scale / SLIDE_W);
+    st.setViewSlide(Math.min(st.doc.slideCount - 1, Math.max(0, mid)));
     for (const node of layer.getChildren()) {
       const b = bounds.get(node.id());
       if (!b) continue;
@@ -432,9 +437,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
           anchorStyleFunc={touchAnchor}
           anchorSize={18}
           anchorCornerRadius={8}
-          anchorStroke="#e7cf9f"
+          anchorStroke={SELECT}
           anchorFill="#ffffff"
-          borderStroke="#e7cf9f"
+          borderStroke={SELECT}
           borderStrokeWidth={1.5}
           rotateAnchorOffset={40}
           rotationSnaps={[0, 90, 180, 270]}
@@ -464,7 +469,7 @@ function CropHint({ box, scale }: { box: Element["box"]; scale: number }) {
     <Line
       points={[box.x, box.y, box.x + box.w, box.y, box.x + box.w, box.y + box.h, box.x, box.y + box.h]}
       closed
-      stroke="#e7cf9f"
+      stroke={SELECT}
       strokeWidth={2 * px}
       dash={[8 * px, 5 * px]}
       x={box.x + box.w / 2}

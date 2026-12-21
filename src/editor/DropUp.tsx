@@ -1,18 +1,24 @@
 import { useRef } from "react";
-import { X } from "lucide-react";
 
 const CLOSE_PX = 70;
 
 /**
- * A panel that rises from the dock, above the thumb (phone first).
- * Drag the handle or the title row down to close it.
+ * A menu that grows up out of the tray (PLAN.md §5.3), joined to the dock tab
+ * that opened it. It has no title bar or close button: the lit tab names it,
+ * tapping the tab again closes it, and so does swiping the handle down.
  */
-export function DropUp({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function DropUp({ title, onClose, children, fixed = false }: {
+  /** Accessible name; not shown. */
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  /** The body doesn't scroll as a whole: a child list scrolls instead. */
+  fixed?: boolean;
+}) {
   const panelRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; y0: number; dy: number } | null>(null);
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest("button")) return;
     drag.current = { id: e.pointerId, y0: e.clientY, dy: 0 };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     panelRef.current?.style.setProperty("transition", "none");
@@ -39,18 +45,18 @@ export function DropUp({ title, onClose, children }: { title: string; onClose: (
       panel.style.removeProperty("opacity");
     }
   };
-  const handlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp };
 
   return (
     <div className="dropup" role="dialog" aria-label={title} ref={panelRef}>
-      <div className="dropup-grab" aria-hidden {...handlers} />
-      <div className="dropup-head" {...handlers}>
-        <h3>{title}</h3>
-        <button className="tb-btn" onClick={onClose} aria-label={`Close ${title.toLowerCase()}`}>
-          <X size={20} aria-hidden />
-        </button>
-      </div>
-      <div className="dropup-body">{children}</div>
+      <div
+        className="dropup-grab"
+        aria-hidden
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      />
+      <div className={`dropup-body${fixed ? " dropup-fixed" : ""}`}>{children}</div>
     </div>
   );
 }

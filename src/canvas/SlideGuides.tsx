@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { Line, Rect, Text } from "react-konva";
 import { SLIDE_W } from "../model/geometry";
+import { LABEL, SELECT } from "./colors";
 
 type Props = { slideCount: number; height: number; scale: number };
 
@@ -22,17 +23,17 @@ export function SlideGuides({ slideCount, height, scale }: Props) {
         <Fragment key={i}>
           {i > 0 && (
             <>
-              {/* A dark hairline under a champagne dash: visible on light and dark slides. */}
+              {/* A white hairline under a cobalt dash: visible on light and dark slides. */}
               <Line
                 points={[i * SLIDE_W, -10 * px, i * SLIDE_W, height + 10 * px]}
-                stroke="rgba(0,0,0,0.28)"
+                stroke="rgba(255,255,255,0.7)"
                 strokeWidth={2.5 * px}
                 listening={false}
                 perfectDrawEnabled={false}
               />
               <Line
                 points={[i * SLIDE_W, -10 * px, i * SLIDE_W, height + 10 * px]}
-                stroke="#e7cf9f"
+                stroke={SELECT}
                 strokeWidth={1.5 * px}
                 dash={[6 * px, 5 * px]}
                 listening={false}
@@ -47,8 +48,8 @@ export function SlideGuides({ slideCount, height, scale }: Props) {
             align="center"
             text={`${i + 1}`}
             fontSize={labelSize}
-            fontFamily="'Instrument Sans', system-ui, sans-serif"
-            fill="#aba69e"
+            fontFamily="'Hanken Grotesk', system-ui, sans-serif"
+            fill={LABEL}
             listening={false}
             perfectDrawEnabled={false}
           />

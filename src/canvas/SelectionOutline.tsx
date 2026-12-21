@@ -1,5 +1,6 @@
 import { Rect } from "react-konva";
 import type { Box } from "../model/types";
+import { SELECT } from "./colors";
 
 /** Dashed outline around the selected element (UI layer). Handles arrive in M4. */
 export function SelectionOutline({ box, scale }: { box: Box; scale: number }) {
@@ -13,7 +14,7 @@ export function SelectionOutline({ box, scale }: { box: Box; scale: number }) {
       width={box.w}
       height={box.h}
       rotation={box.rotation}
-      stroke="#e7cf9f"
+      stroke={SELECT}
       strokeWidth={2 * px}
       dash={[6 * px, 4 * px]}
       listening={false}

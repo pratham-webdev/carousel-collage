@@ -1,27 +1,18 @@
 import { useState } from "react";
-import { ChevronRight, TextAlignCenter, TextAlignEnd, TextAlignStart } from "lucide-react";
+import { TextAlignCenter, TextAlignEnd, TextAlignStart } from "lucide-react";
 import { DEFAULT_LINE_HEIGHT, widenToKeepLines } from "../canvas/textLayout";
-import { findFamily } from "../fonts/loadFonts";
 import type { TextElement } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
 import { DropUp } from "./DropUp";
-import { FontPicker } from "./FontPicker";
 import { liveRangeProps } from "./liveEdit";
-import { applyText, maxTextWidth } from "./textActions";
-
-const WEIGHT_NAMES: Record<number, string> = {
-  100: "Thin", 200: "XLight", 300: "Light", 400: "Regular", 500: "Medium",
-  600: "Semi", 700: "Bold", 800: "XBold", 900: "Black",
-};
+import { maxTextWidth } from "./textActions";
 
 /**
- * Text settings drop-up: font, weight, italic, size, line height, letter
- * spacing and alignment. Sliders redraw live; each drag is one undo step.
+ * The Style menu: size, line height, letter spacing and alignment. Font and
+ * weight live in the Font menu. Sliders redraw live; each drag is one undo step.
  */
 export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () => void }) {
   const update = useEditorStore((s) => s.updateElement);
-  const [fonts, setFonts] = useState(false);
-  const family = findFamily(el.font.family);
   const lineHeight = el.lineHeight ?? DEFAULT_LINE_HEIGHT;
   // Letter spacing is stored in rpx; the slider works in em so it suits any size.
   const spacingEm = (el.letterSpacing ?? 0) / el.size;
@@ -54,40 +45,6 @@ export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () =
 
   return (
     <DropUp title="Text style" onClose={onClose}>
-      <button className="font-current" onClick={() => setFonts(true)}>
-        <span style={{ fontFamily: `"${el.font.family}", system-ui`, fontWeight: el.font.weight, fontStyle: el.font.style }}>
-          {el.font.family}
-        </span>
-        <ChevronRight size={20} aria-hidden />
-      </button>
-
-      {family && (
-        <div className="chips" role="radiogroup" aria-label="Weight">
-          {family.weights.map((w) => (
-            <button
-              key={w}
-              role="radio"
-              aria-checked={el.font.weight === w}
-              className={`chip${el.font.weight === w ? " on" : ""}`}
-              style={{ fontWeight: w }}
-              onClick={() => void applyText(el.id, { font: { ...el.font, weight: w } })}
-            >
-              {WEIGHT_NAMES[w] ?? w}
-            </button>
-          ))}
-          {family.italic && (
-            <button
-              className={`chip${el.font.style === "italic" ? " on" : ""}`}
-              aria-pressed={el.font.style === "italic"}
-              style={{ fontStyle: "italic" }}
-              onClick={() => void applyText(el.id, { font: { ...el.font, style: el.font.style === "italic" ? "normal" : "italic" } })}
-            >
-              Italic
-            </button>
-          )}
-        </div>
-      )}
-
       <Slider
         label="Size"
         value={el.size}
@@ -109,7 +66,7 @@ export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () =
         onChange={(v) => setLive({ lineHeight: Math.round(v * 100) / 100 })}
       />
       <Slider
-        label="Letter spacing"
+        label="Spacing"
         value={spacingEm}
         min={-0.1}
         max={0.6}
@@ -128,11 +85,13 @@ export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () =
           ] as const
         ).map(([a, Icon, label]) => (
           <button key={a} role="radio" aria-checked={el.align === a} aria-label={`Align ${label.toLowerCase()}`} className={el.align === a ? "on" : ""} onClick={() => update(el.id, { align: a })}>
-            <Icon size={20} aria-hidden />
+            <span className="seg-inline">
+              <Icon size={18} aria-hidden />
+              {label}
+            </span>
           </button>
         ))}
       </div>
-      {fonts && <FontPicker el={el} onClose={() => setFonts(false)} />}
     </DropUp>
   );
 }
@@ -162,8 +121,9 @@ export function Slider({ label, value, min, max, step, format, onChange, typedRa
     if (Math.abs(v - value) > 1e-9) onChange(v);
   };
 
+  const pct = ((Math.min(max, Math.max(min, value)) - min) / (max - min)) * 100;
   return (
-    <div className="slider">
+    <div className="slider" style={{ "--fill-pct": `${pct}%` } as React.CSSProperties}>
       <label className="slider-label" htmlFor={`slider-${label}`}>
         {label}
       </label>

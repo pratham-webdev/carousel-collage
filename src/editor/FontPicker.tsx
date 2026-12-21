@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { Check, Italic } from "lucide-react";
 import { BUNDLED_FONTS } from "../fonts/bundled";
 import { ensureFont, findFamily, useFontReady } from "../fonts/loadFonts";
 import type { BundledFamily, FontCategory } from "../fonts/types";
 import type { FontRef, TextElement } from "../model/types";
+import { DropUp } from "./DropUp";
 import { applyText } from "./textActions";
 
 const CATEGORIES: { id: FontCategory | "all"; label: string }[] = [
@@ -15,8 +17,8 @@ const CATEGORIES: { id: FontCategory | "all"; label: string }[] = [
 ];
 const RECENT_KEY = "recent-fonts";
 const WEIGHT_NAMES: Record<number, string> = {
-  100: "Thin", 200: "Extra light", 300: "Light", 400: "Regular", 500: "Medium",
-  600: "Semibold", 700: "Bold", 800: "Extra bold", 900: "Black",
+  100: "Thin", 200: "XLight", 300: "Light", 400: "Regular", 500: "Medium",
+  600: "Semi", 700: "Bold", 800: "XBold", 900: "Black",
 };
 
 function readRecent(): string[] {
@@ -37,7 +39,7 @@ function nearestWeight(weights: number[], want: number) {
   return weights.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), weights[0]);
 }
 
-/** Bottom sheet for choosing a font, weight and italic (PLAN.md §5.6). Changes apply at once. */
+/** The Font menu in the tray: kinds, the list, then weight and italic by the thumb (PLAN.md §5.6). Changes apply at once. */
 export function FontPicker({ el, onClose }: { el: TextElement; onClose: () => void }) {
   const [cat, setCat] = useState<FontCategory | "all">("all");
   const [recent] = useState(readRecent);
@@ -53,69 +55,68 @@ export function FontPicker({ el, onClose }: { el: TextElement; onClose: () => vo
     void applyText(el.id, { font });
   };
 
+  // The chosen weight starts in view, even when the row has to scroll.
+  const weightsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    weightsRef.current?.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [el.font.family]);
+
   const recentFamilies = recent.map((r) => findFamily(r)).filter((f): f is BundledFamily => !!f);
   const list = BUNDLED_FONTS.filter((f) => cat === "all" || f.category === cat);
 
   return (
-    <div className="sheet-backdrop see-through" onClick={onClose}>
-      <div className="sheet font-sheet" role="dialog" aria-label="Font" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head">
-          <h2>Font</h2>
-          <button className="btn" onClick={onClose}>
-            Done
+    <DropUp title="Font" onClose={onClose} fixed>
+      <div className="chips" role="tablist" aria-label="Font kinds">
+        {CATEGORIES.map((c) => (
+          <button key={c.id} role="tab" aria-selected={cat === c.id} className={`chip${cat === c.id ? " on" : ""}`} onClick={() => setCat(c.id)}>
+            {c.label}
           </button>
-        </div>
-        <div className="chips" role="tablist">
-          {CATEGORIES.map((c) => (
-            <button key={c.id} role="tab" aria-selected={cat === c.id} className={`chip${cat === c.id ? " on" : ""}`} onClick={() => setCat(c.id)}>
-              {c.label}
-            </button>
-          ))}
-        </div>
-        <div className="font-list" role="listbox" aria-label="Fonts">
-          {cat === "all" && recentFamilies.length > 0 && (
-            <>
-              <div className="font-group">Recent</div>
-              {recentFamilies.map((f) => (
-                <FontRow key={`r-${f.family}`} f={f} on={f.family === el.font.family} onPick={() => choose(f)} />
-              ))}
-              <div className="font-group">All fonts</div>
-            </>
-          )}
-          {list.map((f) => (
-            <FontRow key={f.family} f={f} on={f.family === el.font.family} onPick={() => choose(f)} />
-          ))}
-        </div>
-        {family && (
-          <div className="font-style">
-            <div className="chips" role="radiogroup" aria-label="Weight">
-              {family.weights.map((w) => (
-                <button
-                  key={w}
-                  role="radio"
-                  aria-checked={el.font.weight === w}
-                  className={`chip${el.font.weight === w ? " on" : ""}`}
-                  style={{ fontWeight: w }}
-                  onClick={() => void applyText(el.id, { font: { ...el.font, weight: w } })}
-                >
-                  {WEIGHT_NAMES[w] ?? w}
-                </button>
-              ))}
-            </div>
-            {family.italic && (
-              <button
-                className={`chip${el.font.style === "italic" ? " on" : ""}`}
-                aria-pressed={el.font.style === "italic"}
-                style={{ fontStyle: "italic" }}
-                onClick={() => void applyText(el.id, { font: { ...el.font, style: el.font.style === "italic" ? "normal" : "italic" } })}
-              >
-                Italic
-              </button>
-            )}
-          </div>
-        )}
+        ))}
       </div>
-    </div>
+      <div className="font-list" role="listbox" aria-label="Fonts">
+        {cat === "all" && recentFamilies.length > 0 && (
+          <>
+            <div className="font-group">Recent</div>
+            {recentFamilies.map((f) => (
+              <FontRow key={`r-${f.family}`} f={f} on={f.family === el.font.family} onPick={() => choose(f)} />
+            ))}
+            <div className="font-group">All fonts</div>
+          </>
+        )}
+        {list.map((f) => (
+          <FontRow key={f.family} f={f} on={f.family === el.font.family} onPick={() => choose(f)} />
+        ))}
+      </div>
+      {family && (
+        <div className="font-style">
+          <div className="seg seg-scroll" role="radiogroup" aria-label="Weight" ref={weightsRef}>
+            {family.weights.map((w) => (
+              <button
+                key={w}
+                role="radio"
+                aria-checked={el.font.weight === w}
+                className={el.font.weight === w ? "on" : ""}
+                style={{ fontFamily: `"${el.font.family}", system-ui`, fontWeight: w }}
+                onClick={() => void applyText(el.id, { font: { ...el.font, weight: w } })}
+              >
+                {WEIGHT_NAMES[w] ?? w}
+              </button>
+            ))}
+          </div>
+          {family.italic && (
+            <button
+              className={`italic-toggle${el.font.style === "italic" ? " on" : ""}`}
+              aria-pressed={el.font.style === "italic"}
+              aria-label="Italic"
+              style={{ fontFamily: `"${el.font.family}", system-ui` }}
+              onClick={() => void applyText(el.id, { font: { ...el.font, style: el.font.style === "italic" ? "normal" : "italic" } })}
+            >
+              <Italic size={18} aria-hidden />
+            </button>
+          )}
+        </div>
+      )}
+    </DropUp>
   );
 }
 
@@ -143,7 +144,7 @@ function FontRow({ f, on, onPick }: { f: BundledFamily; on: boolean; onPick: () 
   return (
     <button ref={ref} role="option" aria-selected={on} className={`font-row${on ? " on" : ""}`} onClick={onPick}>
       <FontName font={font} />
-      <small>{f.category}</small>
+      {on && <Check size={18} strokeWidth={2.4} aria-hidden />}
     </button>
   );
 }

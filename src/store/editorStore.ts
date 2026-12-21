@@ -49,6 +49,9 @@ export type EditorState = {
   /** An element with a drop-up panel open over the canvas: the view keeps it visible above the panel. */
   panelFocusId: string | null;
   setPanelFocus: (id: string | null) => void;
+  /** The slide in the middle of the screen, 0-based. UI state, set by the canvas as it pans. */
+  viewSlide: number;
+  setViewSlide: (i: number) => void;
   /** The text element being typed into (HTML overlay). UI state. */
   editingTextId: string | null;
   setEditingText: (id: string | null) => void;
@@ -88,6 +91,10 @@ export const useEditorStore = create<EditorState>()(
       cropId: null,
       editingTextId: null,
       panelFocusId: null,
+      viewSlide: 0,
+      setViewSlide: (i) => {
+        if (get().viewSlide !== i) set({ viewSlide: i });
+      },
       setPanelFocus: (id) => {
         if (get().panelFocusId !== id) set({ panelFocusId: id });
       },
