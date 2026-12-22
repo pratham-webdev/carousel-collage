@@ -9,10 +9,11 @@ It is plain JavaScript with one dependency, [marked](https://marked.js.org), so 
 Copy this folder and a copy of marked next to your app, then make a page:
 
 ```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="docs-reader/reader.css">
 <script type="importmap">{ "imports": { "marked": "./vendor/marked.esm.js" } }</script>
-<style>html, body { height: 100%; margin: 0; font-family: system-ui; }</style>
-<div id="docs" style="height: 100%"></div>
+<style>body { margin: 0; font-family: system-ui; }</style>
+<div id="docs" style="height: 100dvh"></div>
 <script type="module">
   import { createReader } from "./docs-reader/reader.js";
   import { fromUrl } from "./docs-reader/load.js";

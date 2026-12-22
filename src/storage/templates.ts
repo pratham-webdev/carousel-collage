@@ -1,3 +1,4 @@
+import { migrateTemplate } from "../model/migrate";
 import type { Element, PhotoFrameElement, Template } from "../model/types";
 import { SCHEMA_VERSION } from "../model/types";
 import { loadBundledTemplate, loadBundledTemplates } from "../templates";
@@ -52,13 +53,26 @@ export async function listUserTemplates(): Promise<StoredTemplate[]> {
   return db.templates.orderBy("createdAt").reverse().toArray();
 }
 
-/** Bundled templates first, then the user's newest first. */
-export async function listAllTemplates(): Promise<TemplateEntry[]> {
-  const mine = await listUserTemplates();
-  return [
-    ...loadBundledTemplates().map((template) => ({ template, source: "bundled" as const })),
-    ...mine.map(({ createdAt, ...template }) => ({ template, source: "mine" as const, createdAt })),
-  ];
+export type TemplateList = {
+  /** Bundled templates first, then the user's newest first. */
+  entries: TemplateEntry[];
+  /** Ids of saved templates that can't be used. */
+  damaged: string[];
+};
+
+/** Every template. A damaged one is reported on its own and never hides the others. */
+export async function listAllTemplates(): Promise<TemplateList> {
+  const entries: TemplateEntry[] = loadBundledTemplates().map((template) => ({ template, source: "bundled" }));
+  const damaged: string[] = [];
+  for (const { createdAt, ...stored } of await listUserTemplates()) {
+    try {
+      entries.push({ template: migrateTemplate(stored), source: "mine", createdAt });
+    } catch (err) {
+      console.warn(`Saved template ${stored.id} is damaged`, err);
+      damaged.push(stored.id);
+    }
+  }
+  return { entries, damaged };
 }
 
 export async function findTemplate(id: string): Promise<Template | null> {
@@ -66,5 +80,5 @@ export async function findTemplate(id: string): Promise<Template | null> {
   const t = await db.templates.get(id);
   if (!t) return null;
   const { createdAt: _c, ...template } = t;
-  return template;
+  return migrateTemplate(template);
 }

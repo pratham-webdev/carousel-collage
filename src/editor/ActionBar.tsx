@@ -9,6 +9,7 @@ import { newTextElement } from "../canvas/textLayout";
 import { newFill, newFit } from "../model/photoFit";
 import type { Background, Element, ShapeElement, TextElement } from "../model/types";
 import { emptyFrameIds, uid, useEditorStore } from "../store/editorStore";
+import { ColourInput } from "./ColourInput";
 import { ColourPanel } from "./ColourPanel";
 import { CropPanel } from "./CropPanel";
 import { DropUp } from "./DropUp";
@@ -139,10 +140,10 @@ export function ActionBar({ openPicker, visibleCentre }: Props) {
   }
 
   const menus =
-    open === "more" ? (
-      <MoreMenu el={selected} onClose={closeMenu} />
-    ) : selected.kind === "text" ? (
+    selected.kind === "text" ? (
       <TextMenus el={selected} open={open} onClose={closeMenu} />
+    ) : open === "more" ? (
+      <MoreMenu el={selected} onClose={closeMenu} />
     ) : selected.kind === "shape" && open === "colour" ? (
       <ShapeColour el={selected} onClose={closeMenu} />
     ) : null;
@@ -209,7 +210,7 @@ function TemplateBar({ openPicker, open, setMenu, closeMenu }: {
   return (
     <Bar>
       <Tool icon={ImagePlus} label="Photos" primary onClick={() => openPicker(null)} disabled={emptyCount === 0} ariaLabel="Add photos" />
-      <span className="ab-hint">{emptyCount > 0 ? `Tap an empty frame to fill it (${emptyCount} left)` : "Tap a photo to adjust it, or double-tap text to edit"}</span>
+      <span className="ab-hint">{emptyCount > 0 ? `Tap an empty frame to fill it (${emptyCount} left)` : "Tap a photo to adjust it. Double-tap text to edit it."}</span>
     </Bar>
   );
 }
@@ -246,6 +247,7 @@ function TextTools({ el, open, setMenu }: { el: TextElement; open: Menu; setMenu
 
 function TextMenus({ el, open, onClose }: { el: TextElement; open: Menu; onClose: () => void }) {
   const update = useEditorStore((s) => s.updateElement);
+  if (open === "more") return <MoreMenu el={el} onClose={onClose} />;
   if (open === "style") return <TextStylePanel el={el} onClose={onClose} />;
   if (open === "font") return <FontPicker el={el} onClose={onClose} />;
   if (open === "colour") return <ColourPanel title="Text colour" current={el.color} onPick={(color) => update(el.id, { color })} onClose={onClose} />;
@@ -315,6 +317,8 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
   const duplicate = useEditorStore((s) => s.duplicateElement);
   const remove = useEditorStore((s) => s.removeElement);
   const update = useEditorStore((s) => s.updateElement);
+  // Nothing can be moved in a template, so a copy would be stuck next to the original.
+  const canDuplicate = useEditorStore((s) => s.meta.mode === "freeform");
   const what = el.kind === "text" ? "text" : el.kind === "photo" ? "photo" : "shape";
   return (
     <DropUp title={`More for this ${what}`} onClose={onClose}>
@@ -329,7 +333,9 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
         )}
         <Tool icon={BringToFront} label="Forward" onClick={() => moveLayer(el.id, "up")} ariaLabel="Bring forward" />
         <Tool icon={SendToBack} label="Back" onClick={() => moveLayer(el.id, "down")} ariaLabel="Send backward" />
-        <Tool icon={Copy} label="Duplicate" onClick={() => { duplicate(el.id); onClose(); }} ariaLabel="Duplicate" />
+        {canDuplicate && (
+          <Tool icon={Copy} label="Duplicate" onClick={() => { duplicate(el.id); onClose(); }} ariaLabel="Duplicate" />
+        )}
         <Tool icon={Trash2} label="Delete" danger onClick={() => { remove(el.id); onClose(); }} />
       </div>
     </DropUp>
@@ -383,7 +389,7 @@ function BackgroundMenu({ onDone }: { onDone: () => void }) {
       ))}
       <label className="bg-chip bg-custom">
         <span>Custom</span>
-        <input type="color" value={currentColor} onChange={(e) => setBackground({ type: "solid", color: e.target.value })} />
+        <ColourInput value={currentColor} onPick={(color) => setBackground({ type: "solid", color })} />
       </label>
     </div>
   );

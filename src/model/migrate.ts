@@ -3,9 +3,38 @@ import { SCHEMA_VERSION, type Project, type Template } from "./types";
 
 const ASPECTS = new Set(["4:5", "3:4", "1:1", "9:16"]);
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const allNumbers = (o: Record<string, unknown>, keys: string[]) => keys.every((k) => typeof o[k] === "number");
+
+function isBackground(v: unknown): boolean {
+  if (!isObject(v)) return false;
+  if (v.type === "solid") return typeof v.color === "string";
+  if (v.type === "image") return isObject(v.asset);
+  return (
+    v.type === "gradient" && typeof v.angle === "number" && Array.isArray(v.stops) &&
+    v.stops.every((s) => isObject(s) && typeof s.offset === "number" && typeof s.color === "string")
+  );
+}
+
+/** Whether an element has what drawing it needs. */
+function isDrawable(el: Record<string, unknown>): boolean {
+  if (!isObject(el.box) || !allNumbers(el.box, ["x", "y", "w", "h", "rotation"])) return false;
+  switch (el.kind) {
+    case "text":
+      return typeof el.text === "string" && typeof el.size === "number" && isObject(el.font) && typeof el.font.family === "string";
+    case "photo":
+      return typeof el.blobId === "string" && isObject(el.fit) && allNumbers(el.fit, ["zoom", "offsetX", "offsetY", "rotation"]);
+    case "sticker":
+      return isObject(el.asset);
+    default:
+      return typeof el.kind === "string";
+  }
+}
+
 /**
  * Loads a template from unknown JSON, upgrading older schema versions.
- * Throws if the data is not a usable template.
+ * Missing tags are only a search aid, so they become an empty list. Throws if
+ * anything needed to draw the template is missing.
  */
 export function migrateTemplate(json: unknown): Template {
   if (typeof json !== "object" || json === null) throw new Error("Template is not an object");
@@ -21,16 +50,18 @@ export function migrateTemplate(json: unknown): Template {
     throw new Error(`slideCount must be ${MIN_SLIDES}–${MAX_SLIDES}`);
   }
   if (!ASPECTS.has(t.aspect as string)) throw new Error(`Unknown aspect: ${String(t.aspect)}`);
+  if (!isBackground(t.background)) throw new Error("Template needs a background");
   if (!Array.isArray(t.elements)) throw new Error("Template needs an elements array");
 
   const ids = new Set<string>();
-  for (const el of t.elements as { id?: unknown; box?: unknown }[]) {
-    if (typeof el.id !== "string") throw new Error("Every element needs an id");
+  for (const el of t.elements as unknown[]) {
+    if (!isObject(el) || typeof el.id !== "string") throw new Error("Every element needs an id");
     if (ids.has(el.id)) throw new Error(`Duplicate element id: ${el.id}`);
     ids.add(el.id);
-    if (typeof el.box !== "object" || el.box === null) throw new Error(`Element ${el.id} needs a box`);
+    if (!isDrawable(el)) throw new Error(`Element ${el.id} is incomplete`);
   }
-  return t as unknown as Template;
+  const tags = Array.isArray(t.tags) ? t.tags.filter((tag) => typeof tag === "string") : [];
+  return { ...t, tags } as unknown as Template;
 }
 
 /** Loads a project from unknown JSON, upgrading older schema versions. */

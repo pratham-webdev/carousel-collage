@@ -1,7 +1,7 @@
 {
   "name": "carousel-collage",
   "version": "0.1.0",
-  "description": "Personal carousel collage template app (PWA)",
+  "description": "Make seamless Instagram carousels from your photos. Free, no ads, works offline.",
   "license": "MIT",
   "scripts": {
     "dev": "vite",

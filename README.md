@@ -1,64 +1,82 @@
 # Carousel Collage
 
-A personal PWA for making seamless, swipeable Instagram carousel collages: one long canvas split into slides, exported as separate images. See [PLAN.md](PLAN.md) for the full plan.
+Make one wide picture, split it into slides, and post it as a seamless Instagram carousel. It's free, with no ads and no account, and your photos never leave your device.
 
-**Open the app: <https://pratham-webdev.github.io/carousel-collage/>** (made for Chrome on Android)
+**[Open the app](https://pratham-webdev.github.io/carousel-collage/)** (made for Chrome on Android, and works in desktop browsers)
 
-**Status:** M0–M8 are built: scaffolding, the carousel canvas, photos with autosave, export, "Make your own", text with 23 bundled Google Fonts, a template picker (13 templates, 7 of them single slides in 4:5, 1:1 and 9:16, plus your own, via ⋮ → Save as template), and a light and dark look that follows your phone (or pick one in the ⋯ menu), with every editing control in thumb reach: undo and redo sit by the dock, menus grow up out of the button that opened them, and the dock never holds more than five tools. You can start a project from the demo template, fill its frames with photos (auto-fill, then pan, pinch-zoom, rotate, double-tap to reset), and everything saves on the device. The home screen lists recent projects and can back up and restore everything as a .zip. **Export** renders every slide at 2160 px (2×) or 1080 px, then downloads them (one file per slide, or a .zip) or opens the Android share sheet. **Make your own** starts from 1–20 blank slides (black, white, cream, colours or gradients): add photos, then move, resize, rotate, crop, add borders, shadows and shapes, with snapping to slide edges, centres and other elements. **Text**: tap Text (or double-tap any text, including template titles) to type; open Font for the typeface, weight and italic, Style for size, line height, letter spacing and alignment (drag a slider or tap its number to type an exact value; the box widens by itself when bigger spacing or size would add a line), or Colour for the palette, colours taken from your photos, recent colours or any colour from the picker. Crop shows the whole photo dimmed outside the crop window, with shape presets and zoom/straighten sliders. Fonts are bundled and work offline; run `node scripts/gen-bundled-fonts.mjs` after changing the font list.
+![Three slides side by side, with photos that run across the gaps between them](public/docs/cover.webp)
+
+## What it does
+
+- **Templates:** 13 layouts for one or several slides. Fill the frames with photos and change the words. You can save your own layouts too.
+- **Make your own:** 1 to 20 blank slides for photos, text and shapes, with snapping to edges and centres.
+- **Text:** 23 fonts that work offline, and colours picked from your photos.
+- **Export:** JPEG slides 2160 or 1080 px wide, as separate files, a .zip, or straight to the share sheet.
+- **On your device:** projects save by themselves and work without a connection. Back up everything as one .zip.
+
+To install it, open it in Chrome and choose **⋮ → Add to Home screen**.
+
+Read more in the app: [how to use it](https://pratham-webdev.github.io/carousel-collage/#/docs/guide), [how it works](https://pratham-webdev.github.io/carousel-collage/#/how-it-works) and [how it was built](https://pratham-webdev.github.io/carousel-collage/#/docs/story).
 
 ## Develop
 
-Needs Node 26 (the version is in `.nvmrc`; `nvm use` picks it up).
+You need Node 26 (`nvm use` picks it up from `.nvmrc`).
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # unit tests (Vitest)
-npm run typecheck
-npm run build      # production build in dist/
-npm run size       # bundle size budgets (PLAN.md §7.1)
-npm run preview    # serve the production build
 ```
 
-Lighthouse (mobile, throttled): `npx @lhci/cli@0.15 autorun` after `npm run build`. Set `CHROME_PATH` if Chrome isn't found.
+| Command | What it does |
+| --- | --- |
+| `npm test` | Unit tests |
+| `npm run typecheck` | Type check |
+| `npm run build` | Production build in `dist/` |
+| `npm run preview` | Serves that build on port 4173 |
+| `npm run size` | Checks the bundle against its size limits |
+| `npm run icons` | Makes the app icons again from the SVG |
 
-Benchmark (PLAN.md §7.7): with the preview server running, `node bench/export-bench.cjs` imports 20 × 48 MP photos into a 10-slide project and times opening and exporting. Browser test hooks load only with `?debug` in the URL.
+These need the preview server running and Playwright with Chromium:
 
-In the editor, the **FPS** button toggles the performance overlay: frame rate, worst frame time, layer draws per second, JS heap, and time to open.
+| Command | What it does |
+| --- | --- |
+| `node scripts/check-tray.cjs` | Checks the editor's controls in a browser |
+| `node scripts/shoot-docs.cjs` | Retakes the guide's pictures |
+| `node bench/export-bench.cjs` | Times opening and exporting with 20 large photos |
 
-## Deploy (GitHub Pages)
+Run `node scripts/gen-bundled-fonts.mjs` after changing the font list. To see frame rate and memory while editing, turn on **⋯ → Performance overlay**.
 
-1. In the repository on GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-2. Push or merge to `main`. The `Deploy to GitHub Pages` workflow builds with the right base path and publishes to <https://pratham-webdev.github.io/carousel-collage/>. In a fork, the address uses your own user and repository names.
-3. On the Android phone, open that URL in Chrome, then **⋮ → Add to home screen / Install app**.
+It's built with React, TypeScript, Vite, Konva, Zustand and Dexie. [PLAN.md](PLAN.md) explains the design and the reasons behind it.
 
-## Layout
+## Where things are
 
 ```
 src/
-  app/        routes (Home is eager, the editor is lazy-loaded)
-  canvas/     Konva stage, element rendering, slide guides, viewport math
-  editor/     editor page (toolbar, shortcuts)
-  docs/       the guide and article, shown with packages/docs-reader
-  diagram/    "How this app works": the app's flows, drawn with React Flow
-  model/      types (rpx units), geometry, schema migration
-  store/      Zustand store with undo/redo (zundo)
-  storage/    IndexedDB (Dexie): projects, photos, backup/restore
-  photos/     photo import, preview cache
-  workers/    image worker (decode, resize, encode)
-  render/     render a slide to an image (thumbnails, export)
-  perf/       dev performance overlay
-  export/     export sheet, per-slide export, zip
-templates/    bundled template JSON
-content/      the guide and the article, in Markdown 
-packages/     docs-reader: the documentation reader, made to drop into any app
-bench/        export benchmark and its 10-slide fixture
-scripts/      icon generation
+  app/        pages: Home, Templates, Make your own
+  editor/     the editor page, its menus and autosave
+  canvas/     the canvas: elements, selection, snapping
+  model/      data types, geometry, checks on stored data
+  store/      editor state, undo and redo
+  storage/    projects, photos and backups in IndexedDB
+  photos/     photo import and preview cache
+  workers/    decodes and resizes photos off the main thread
+  render/     draws slides to images
+  export/     the export sheet, JPEGs and .zip
+  fonts/      the font list and loading
+  docs/       shows the guide and the article
+  diagram/    "How it works", drawn with React Flow
+templates/    the bundled layouts, as JSON
+content/      the guide and the article, in Markdown
+packages/     docs-reader, a documentation reader for any web app
 ```
+
+## Deploy your own
+
+1. Fork the repo, then choose **Settings → Pages → Source: GitHub Actions**.
+2. Push to `main`. The workflow builds the app and puts it at `https://<your-name>.github.io/<repo>/`.
 
 ## Licence
 
-- Code: [MIT](LICENSE).
-- Templates in [`templates/`](templates/): [CC BY 4.0](templates/LICENSE.md). Use and adapt them freely, with credit.
-- The guide and article in [`content/`](content/): [CC BY 4.0](content/LICENSE.md).
-- Bundled fonts keep their own licences (SIL Open Font License), as shipped in their Fontsource packages.
+- Code: [MIT](LICENSE)
+- [Templates](templates/LICENSE.md), and the [guide and article](content/LICENSE.md): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Use and adapt them, with credit.
+- Fonts: their own licences, the SIL Open Font License or Apache 2.0

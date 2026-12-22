@@ -191,7 +191,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const onClick = (e: Konva.KonvaEventObject<PointerEvent>) => {
     if (!handlers || active) return;
     e.cancelBubble = true;
-    if (el.kind === "photoFrame" && !handlers.framesMovable) handlers.onFrameTap(el.id);
+    if (el.kind === "photoFrame" && !handlers.movable) handlers.onFrameTap(el.id);
     else handlers.onSelect(el.id);
   };
   const onDoubleTap = (e: Konva.KonvaEventObject<Event>) => {

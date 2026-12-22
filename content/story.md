@@ -88,6 +88,20 @@ I also dropped an idea. I'd asked for photo editing on top, then decided “phot
 
 [See the parts and how they fit together](#/how-it-works).
 
+## The page you're reading came from another app
+
+This article was going to live only on LinkedIn. Then I remembered the Markdown reader in my to-do app, a project with nothing to do with photos. Why not put the guide and the story inside this app, the same way?
+
+The first idea was to borrow that reader. The better one was to stop building it twice:
+
+> “Let's build the parser to be reusable across all our projects so it's a drop in for any kind of documentation”
+
+So the reader became [its own small package](https://github.com/pratham-webdev/carousel-collage/tree/main/packages/docs-reader). Give it Markdown files and it gives you a full screen with an outline, callouts, and light and dark themes. It takes on the colours of whatever app it sits in, and it knows nothing about carousels.
+
+The next project can have its documentation built in from the start. The guide sits next to the code, so a new feature and the words that explain it can go out in the same update.
+
+I didn't plan that. When I built the to-do app, it had no connection to this one. Things you build can look unrelated at the start and still come together later, and you only find out by building them.
+
 ## If you try this
 
 **Write the plan down, then have it attacked.** The review sharpened the plan before any code existed, and the plan file kept later sessions on the same page.

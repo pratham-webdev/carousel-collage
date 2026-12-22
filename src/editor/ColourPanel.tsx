@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { DropUp } from "./DropUp";
 import { photoColours } from "../photos/photoColours";
 import { useEditorStore } from "../store/editorStore";
-import { beginLiveEdit, endLiveEdit } from "./liveEdit";
+import { ColourInput } from "./ColourInput";
 
 /** Two rows by the thumb: neutrals, then one strong shade per hue. Anything else: the picker at the end. */
 export const PALETTE = [
@@ -70,14 +70,11 @@ export function ColourPanel({ title = "Colour", current, onPick, onClose }: {
         {PALETTE.map(swatch)}
         <label className="swatch swatch-custom" aria-label="Pick any colour" title="Pick any colour">
           <Plus size={18} strokeWidth={2.6} aria-hidden />
-          <input
-            type="color"
+          <ColourInput
             value={current && HEX.test(current) ? current : "#000000"}
-            onFocus={(e) => beginLiveEdit(e.currentTarget)}
-            onChange={(e) => onPick(e.target.value)}
-            onBlur={(e) => {
-              endLiveEdit(e.currentTarget);
-              remember(e.target.value);
+            onPick={onPick}
+            onDone={(c) => {
+              remember(c);
               setRecent(readRecent());
             }}
           />

@@ -1,5 +1,6 @@
 /* docs-reader in this app's colours (src/styles.css). */
 .app-docs {
+  --doc-height: 100dvh;
   --doc-text: var(--ink); --doc-muted: var(--muted); --doc-surface: var(--surface); --doc-fill: var(--fill);
   --doc-line: var(--line); --doc-accent: var(--accent); --doc-warn: var(--warn); --doc-danger: var(--danger);
   --doc-well: var(--well); --doc-shadow: var(--shadow-c);
