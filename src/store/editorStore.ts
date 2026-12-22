@@ -118,7 +118,9 @@ export const useEditorStore = create<EditorState>()(
           cropId: null,
           editingTextId: null,
         });
-        useEditorStore.temporal.getState().clear();
+        const history = useEditorStore.temporal.getState();
+        history.clear();
+        history.resume(); // in case a live edit was still open
       },
 
       toProject: () => {

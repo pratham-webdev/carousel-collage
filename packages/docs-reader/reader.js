@@ -1,0 +1,193 @@
+import { scrollToHeading, trackHeadings } from "./outline.js";
+
+/**
+ * The reader: a whole screen for reading documents, in plain DOM. Give it an
+ * element and a list of documents. Options are described in reader.d.ts.
+ */
+
+const svg = (/** @type {string} */ paths) =>
+  `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+export const icons = {
+  back: svg('<path d="M15 5l-7 7 7 7"/>'),
+  contents: svg('<path d="M4 6h16M8 12h12M8 18h12M4 12h.01M4 18h.01"/>'),
+  page: svg('<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>'),
+  book: svg('<path d="M12 6v14M12 6c-2-1.6-5-2-9-2v14c4 0 7 .4 9 2 2-1.6 5-2 9-2V4c-4 0-7 .4-9 2z"/>'),
+  diagram: svg('<path d="M4 4h6v6H4zM14 14h6v6h-6zM7 10v4a3 3 0 0 0 3 3h4"/>'),
+  link: svg('<path d="M9 7H5v12h12v-4M13 5h6v6M19 5l-9 9"/>'),
+};
+
+/**
+ * @template {keyof HTMLElementTagNameMap} T
+ * @param {T} tag @param {string} [className] @param {string} [text]
+ */
+function make(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+/** @param {HTMLElement} el @param {string} icon @param {string} label @param {string} [name] */
+function tool(el, icon, label, name = label) {
+  el.className = "doc-tool";
+  el.innerHTML = icon; // from the app's own code, never from a document
+  el.append(make("span", "", label));
+  el.setAttribute("aria-label", name);
+  return el;
+}
+
+/** @type {typeof import("./reader.js").createReader} */
+export function createReader(root, options) {
+  const { docs, links = [], home, onNavigate, pageTitle } = options;
+  const text = { contents: "Contents", minutes: "min read", loading: "Loading…", failed: "This page couldn't be loaded.", retry: "Try again", ...options.labels };
+  const titleBefore = document.title;
+
+  const bar = make("header", "doc-bar");
+  const heading = make("span", "doc-bar-title");
+  if (home) {
+    const back = make("a", "doc-back");
+    back.href = home.href;
+    back.innerHTML = icons.back;
+    back.setAttribute("aria-label", home.label);
+    bar.append(back);
+  }
+  bar.append(heading);
+
+  const side = make("nav", "doc-side");
+  side.setAttribute("aria-label", text.contents);
+  const scroller = make("main", "doc-scroll");
+  scroller.tabIndex = -1;
+  const body = make("div", "doc-body");
+  body.append(side, scroller);
+
+  const tray = make("footer", "doc-tray");
+  const menu = make("nav", "doc-menu");
+  menu.setAttribute("aria-label", text.contents);
+  menu.hidden = true;
+  const where = make("div", "doc-where");
+  const section = make("span", "doc-where-section");
+  const minutes = make("span", "doc-where-time");
+  where.append(section, minutes);
+  const dock = make("nav", "doc-dock");
+  dock.setAttribute("aria-label", "Documents");
+  const contents = tool(make("button"), icons.contents, text.contents);
+  contents.classList.add("doc-tool-contents");
+  dock.append(contents);
+  const tabs = new Map(docs.map((d) => {
+    const tab = tool(make("button"), d.icon ?? icons.page, d.label, d.title);
+    tab.addEventListener("click", () => (onNavigate ? onNavigate(d.slug) : void show(d.slug)));
+    dock.append(tab);
+    return [d.slug, tab];
+  }));
+  for (const l of links) {
+    const a = make("a");
+    a.href = l.href;
+    dock.append(tool(a, l.icon ?? icons.link, l.label, l.title));
+  }
+  tray.append(menu, where, dock);
+
+  /** @param {boolean} open */
+  const setMenu = (open) => {
+    menu.hidden = !open;
+    contents.setAttribute("aria-expanded", String(open));
+    if (open) menu.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  };
+  setMenu(false);
+  contents.addEventListener("click", () => setMenu(menu.hidden));
+  scroller.addEventListener("pointerdown", () => setMenu(false));
+  /** @param {KeyboardEvent} e */
+  const onKey = (e) => {
+    if (e.key !== "Escape" || menu.hidden) return;
+    setMenu(false);
+    contents.focus();
+  };
+  root.addEventListener("keydown", onKey);
+
+  let stopTracking = () => {};
+  let turn = 0;
+
+  /** @param {import("./render.js").Doc} doc */
+  const render = (doc) => {
+    const article = make("article", "doc");
+    article.innerHTML = doc.html;
+    scroller.replaceChildren(article);
+    scroller.scrollTop = 0;
+    if (pageTitle) document.title = pageTitle(doc);
+    minutes.textContent = `${doc.minutes} ${text.minutes}`;
+    contents.toggleAttribute("disabled", doc.headings.length === 0);
+
+    const lists = [side, menu].map((holder) => {
+      const list = make("ol", "doc-outline");
+      list.append(...doc.headings.map((h) => {
+        const li = make("li");
+        li.dataset.level = String(h.level);
+        const button = make("button", "", h.text);
+        button.addEventListener("click", () => {
+          setMenu(false);
+          scrollToHeading(h.id);
+        });
+        li.append(button);
+        return li;
+      }));
+      holder.replaceChildren(list);
+      return [...list.querySelectorAll("button")];
+    });
+    stopTracking = trackHeadings(scroller, doc.headings, (active) => {
+      section.textContent = doc.headings[active]?.text ?? "";
+      for (const buttons of lists) {
+        buttons.forEach((b, i) => (i === active ? b.setAttribute("aria-current", "location") : b.removeAttribute("aria-current")));
+      }
+    });
+  };
+
+  /** @type {import("./reader.js").Reader["show"]} */
+  const show = async (slug) => {
+    const entry = docs.find((d) => d.slug === slug) ?? docs[0];
+    if (!entry) return;
+    const mine = ++turn;
+    stopTracking();
+    stopTracking = () => {};
+    setMenu(false);
+    heading.textContent = entry.title ?? entry.label;
+    for (const [s, tab] of tabs) {
+      if (s === entry.slug) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    }
+    if (typeof entry.doc !== "function") return render(entry.doc);
+
+    section.textContent = minutes.textContent = "";
+    side.replaceChildren();
+    menu.replaceChildren();
+    scroller.replaceChildren(make("p", "doc-status", text.loading));
+    try {
+      const doc = await entry.doc();
+      if (mine === turn) render(doc);
+    } catch (err) {
+      console.error(err);
+      if (mine !== turn) return; // another document was opened meanwhile
+      const status = make("div", "doc-status", text.failed);
+      status.setAttribute("role", "alert");
+      const retry = make("button", "", text.retry);
+      retry.addEventListener("click", () => void show(slug));
+      status.append(retry);
+      scroller.replaceChildren(status);
+    }
+  };
+
+  root.classList.add("doc-reader");
+  root.replaceChildren(bar, body, tray);
+  void show(options.current ?? docs[0]?.slug ?? "");
+
+  return {
+    show,
+    destroy() {
+      turn++;
+      stopTracking();
+      root.removeEventListener("keydown", onKey);
+      root.replaceChildren();
+      root.classList.remove("doc-reader");
+      document.title = titleBefore;
+    },
+  };
+}

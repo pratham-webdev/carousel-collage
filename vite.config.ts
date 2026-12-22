@@ -2,6 +2,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import { docsReader } from "@pratham-webdev/docs-reader/vite";
 
 // GitHub Pages serves the app from /<repo>/, so the deploy workflow sets BASE_PATH.
 const base = process.env.BASE_PATH ?? "/";
@@ -10,6 +11,7 @@ export default defineConfig({
   base,
   plugins: [
     react(),
+    docsReader(),
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["icons/favicon.svg"],
@@ -33,11 +35,19 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         // The HEIC converter is large and rarely needed: fetch it only when a HEIC photo arrives.
         globIgnores: ["**/heic2any-*.js"],
+        // The guide's pictures aren't needed up front: keep each one once it has been seen.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.includes("/docs/") && url.pathname.endsWith(".webp"),
+            handler: "StaleWhileRevalidate",
+            options: { cacheName: "docs-pictures" },
+          },
+        ],
       },
     }),
   ],
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "packages/**/*.test.ts"],
   },
 });

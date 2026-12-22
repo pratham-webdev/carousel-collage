@@ -4,6 +4,7 @@ import { loadBundledTemplate } from "../templates";
 import { createBackup, restoreBackup } from "./backup";
 import { db, type StoredPhoto } from "./db";
 import { blankProject } from "./projects";
+import { cleanUpPhotos, holdPhotos } from "./photoLock";
 import { findTemplate, listAllTemplates, saveUserTemplate, templateFromDoc } from "./templates";
 import {
   collectUnusedPhotos, createProject, deleteProject, getProject, getThumbnail, listProjects,
@@ -70,7 +71,18 @@ describe("unused photo cleanup", () => {
     p.fills.hero = { blobId: "p1", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
     await createProject(p);
     await deleteProject(p.id);
+    expect(await cleanUpPhotos()).toBe(1);
     expect(await db.photos.count()).toBe(0);
+  });
+
+  it("waits while an editor or an import holds the photos", async () => {
+    await db.photos.put(photo("for-undo"));
+    const editor = holdPhotos();
+    await editor.ready;
+    expect(await cleanUpPhotos()).toBe(0);
+    expect(await db.photos.count()).toBe(1);
+    editor.release();
+    expect(await cleanUpPhotos()).toBe(1);
   });
 });
 

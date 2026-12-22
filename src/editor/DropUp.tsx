@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
+import { endLiveEdit } from "./liveEdit";
 
 const CLOSE_PX = 70;
 
@@ -17,6 +18,9 @@ export function DropUp({ title, onClose, children, fixed = false }: {
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; y0: number; dy: number } | null>(null);
+
+  // A control removed while in use gets no blur event, which would leave undo paused.
+  useLayoutEffect(() => () => endLiveEdit(), []);
 
   const onPointerDown = (e: React.PointerEvent) => {
     drag.current = { id: e.pointerId, y0: e.clientY, dy: 0 };

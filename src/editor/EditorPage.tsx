@@ -7,18 +7,17 @@ import type Konva from "konva";
 import { EditorStage } from "../canvas/EditorStage";
 import { TextEditOverlay } from "./TextEditOverlay";
 import { MAX_SLIDES, MIN_SLIDES } from "../model/geometry";
-import { migrateProject } from "../model/migrate";
 import { canvasSize } from "../model/geometry";
-import { newFill } from "../model/photoFit";
 import { ExportSheet } from "../export/ExportSheet";
 import { PerfOverlay } from "../perf/PerfOverlay";
 import { importPhoto } from "../photos/importPhoto";
-import { getProject } from "../storage/projects";
+import { holdPhotos } from "../storage/photoLock";
 import { emptyFrameIds, useEditorStore } from "../store/editorStore";
 import { ActionBar } from "./ActionBar";
-import { layoutNewPhotos } from "./freeformLayout";
+import { openProject, placePhoto } from "./openProject";
 import { useAutosave, type SaveStatus } from "./useAutosave";
 import { setTheme, useTheme } from "../ui/theme";
+import { useElementSize } from "../ui/useElementSize";
 
 const PERF_KEY = "perf-overlay";
 
@@ -41,35 +40,31 @@ export default function EditorPage() {
 
   const doc = useEditorStore((s) => s.doc);
   const meta = useEditorStore((s) => s.meta);
-  const loadProject = useEditorStore((s) => s.loadProject);
   const addSlide = useEditorStore((s) => s.addSlide);
   const removeLastSlide = useEditorStore((s) => s.removeLastSlide);
   const select = useEditorStore((s) => s.select);
-  const commitFill = useEditorStore((s) => s.commitFill);
-  const addElements = useEditorStore((s) => s.addElements);
   const { undo, redo } = useEditorStore.temporal.getState();
   const theme = useTheme();
   const saveStatus = useAutosave(loaded);
 
   useEffect(() => {
-    let cancelled = false;
+    const leaving = new AbortController();
+    const photos = holdPhotos(); // undo may bring back photos the saved project no longer uses
     performance.mark("editor:open-start");
     setLoaded(false);
-    getProject(projectId)
-      .then((stored) => {
-        if (cancelled) return;
-        if (!stored) {
-          setError("This project doesn't exist on this device.");
-          return;
-        }
-        loadProject(migrateProject(stored));
-        setLoaded(true);
+    photos.ready
+      .then(() => openProject(projectId, leaving.signal))
+      .then((found) => {
+        if (leaving.signal.aborted) return;
+        if (found) setLoaded(true);
+        else setError("This project doesn't exist on this device.");
       })
-      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => !leaving.signal.aborted && setError(e instanceof Error ? e.message : String(e)));
     return () => {
-      cancelled = true;
+      leaving.abort();
+      photos.release();
     };
-  }, [projectId, loadProject]);
+  }, [projectId]);
 
   // Time from opening to the first painted frame (PLAN.md §7.7).
   useEffect(() => {
@@ -140,7 +135,7 @@ export default function EditorPage() {
 
     const state = useEditorStore.getState();
     if (state.meta.mode === "freeform") {
-      await importFreeform(files);
+      await importPhotos(files, () => null);
       return;
     }
 
@@ -157,41 +152,36 @@ export default function EditorPage() {
     if (files.length > order.length) {
       setNotice(`Only ${order.length} empty frame${order.length === 1 ? "" : "s"}: the extra photos were skipped.`);
     }
-
-    setImporting({ done: 0, total: order.length });
-    let failed = 0;
-    // One at a time keeps peak memory low; each photo appears as soon as it's ready.
-    for (let i = 0; i < order.length; i++) {
-      try {
-        const photo = await importPhoto(files[i]);
-        commitFill(order[i], newFill(photo.id));
-      } catch (err) {
-        console.error(err);
-        failed++;
-      }
-      setImporting({ done: i + 1, total: order.length });
-    }
-    setImporting(null);
-    if (failed) setNotice(`${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`);
-    if (target && useEditorStore.getState().fills[target]) select(target);
+    await importPhotos(files.slice(0, order.length), (i) => order[i]);
+    const now = useEditorStore.getState();
+    if (target && now.meta.id === state.meta.id && now.fills[target]) select(target);
   };
 
-  /** Freeform: each photo lands on the next slide as soon as it's ready. */
-  const importFreeform = async (files: File[]) => {
+  /**
+   * Import photos into the project that is open now, even if it is closed
+   * before they are done. `frameFor` names each photo's frame, or null for the canvas.
+   */
+  const importPhotos = async (files: File[], frameFor: (i: number) => string | null) => {
+    const id = useEditorStore.getState().meta.id;
+    const hold = holdPhotos();
     setImporting({ done: 0, total: files.length });
     let failed = 0;
-    for (let i = 0; i < files.length; i++) {
-      try {
-        const photo = await importPhoto(files[i]);
-        const doc = useEditorStore.getState().doc;
-        addElements(layoutNewPhotos(doc, [{ blobId: photo.id, width: photo.width, height: photo.height }]));
-      } catch (err) {
-        console.error(err);
-        failed++;
+    try {
+      await hold.ready;
+      // One at a time keeps peak memory low; each photo appears as soon as it's ready.
+      for (const [i, file] of files.entries()) {
+        try {
+          await placePhoto(id, await importPhoto(file), frameFor(i));
+        } catch (err) {
+          console.error(err);
+          failed++;
+        }
+        setImporting({ done: i + 1, total: files.length });
       }
-      setImporting({ done: i + 1, total: files.length });
+    } finally {
+      hold.release();
+      setImporting(null);
     }
-    setImporting(null);
     if (failed) setNotice(`${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`);
   };
 
@@ -381,25 +371,4 @@ function useChromeInsets(toolbarRef: React.RefObject<HTMLElement | null>, size: 
     setInsets((prev) => (prev.top === top && prev.bottom === Math.min(bottom, 180) ? prev : { top, bottom: Math.min(bottom, 180) }));
   }, [toolbarRef, size]);
   return insets;
-}
-
-function useElementSize(ref: React.RefObject<HTMLElement | null>) {
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const update = () => {
-      const r = el.getBoundingClientRect();
-      setSize((prev) =>
-        prev && prev.width === Math.round(r.width) && prev.height === Math.round(r.height)
-          ? prev
-          : { width: Math.round(r.width), height: Math.round(r.height) },
-      );
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
-  return size;
 }

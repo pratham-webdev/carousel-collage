@@ -1,28 +1,36 @@
-import { DatabaseBackup, FolderInput, LayoutTemplate, SquarePlus, X } from "lucide-react";
+import { BookOpen, DatabaseBackup, FolderInput, LayoutTemplate, ScrollText, SquarePlus, Workflow, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { dateStamp, downloadBlob } from "../lib/download";
-import { collectUnusedPhotos, deleteProject, listProjects, type ProjectListItem } from "../storage/projects";
+import { cleanUpPhotos } from "../storage/photoLock";
+import { deleteProject, listProjects, type ProjectListItem } from "../storage/projects";
 
 export default function HomePage() {
   const [projects, setProjects] = useState<ProjectListItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const restoreRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
-    setProjects(await listProjects());
+    try {
+      setProjects(await listProjects());
+      setFailed(false);
+    } catch (err) {
+      console.error("Couldn't list projects", err);
+      setFailed(true);
+    }
   }, []);
 
   useEffect(() => {
     void refresh();
-    // No editor is open here, so photos no project uses can go (PLAN.md §6.8).
-    void collectUnusedPhotos().catch(() => {});
+    void cleanUpPhotos().catch((err) => console.warn("Photo clean-up failed", err));
   }, [refresh]);
 
   const onDelete = async (p: ProjectListItem) => {
     if (!window.confirm(`Delete “${p.name}”? This can't be undone.`)) return;
     await deleteProject(p.id);
     await refresh();
+    void cleanUpPhotos().catch((err) => console.warn("Photo clean-up failed", err));
   };
 
   const onBackup = async () => {
@@ -62,6 +70,10 @@ export default function HomePage() {
       <header className="home-header">
         <h1>Carousel Collage</h1>
         <p>Seamless, swipeable collages for Instagram.</p>
+        <Link className="home-guide" to="/docs/guide">
+          <BookOpen size={18} aria-hidden />
+          How to use it
+        </Link>
       </header>
 
       <div className="home-actions">
@@ -79,7 +91,9 @@ export default function HomePage() {
 
       <section className="home-recent">
         <h2>Recent projects</h2>
-        {projects === null ? (
+        {failed ? (
+          <p className="warn">Your projects couldn't be loaded. Close other tabs of this app and reload the page.</p>
+        ) : projects === null ? (
           <p className="muted">Loading…</p>
         ) : projects.length === 0 ? (
           <p className="empty">Your carousels will gather here. Pick a template to start the first one.</p>
@@ -92,25 +106,37 @@ export default function HomePage() {
         )}
       </section>
 
-      <section className="home-backup">
-        <h2>Backup</h2>
-        <p className="muted">
-          Projects live only on this device. Clearing Chrome's site data or uninstalling the app deletes them, so
-          back up now and then.
-        </p>
-        <div className="row">
-          <button className="btn btn-icon" onClick={onBackup} disabled={!!busy || !projects?.length}>
-            <DatabaseBackup size={18} aria-hidden />
-            Back up all
-          </button>
-          <button className="btn btn-icon" onClick={() => restoreRef.current?.click()} disabled={!!busy}>
-            <FolderInput size={18} aria-hidden />
-            Restore…
-          </button>
-          {busy && <span className="muted">{busy}</span>}
-        </div>
-        <input ref={restoreRef} type="file" accept=".zip,application/zip" hidden onChange={onRestore} />
-      </section>
+      {/* Shown once the list above has its height, so nothing jumps while it loads. */}
+      {(projects !== null || failed) && (
+        <>
+          <section className="home-backup">
+            <h2>Backup</h2>
+            <p className="muted">
+              Projects live only on this device. Clearing Chrome's site data or uninstalling the app deletes them, so
+              back up now and then.
+            </p>
+            <div className="row">
+              <button className="btn btn-icon" onClick={onBackup} disabled={!!busy || !projects?.length}>
+                <DatabaseBackup size={18} aria-hidden />
+                Back up all
+              </button>
+              <button className="btn btn-icon" onClick={() => restoreRef.current?.click()} disabled={!!busy}>
+                <FolderInput size={18} aria-hidden />
+                Restore…
+              </button>
+              {busy && <span className="muted">{busy}</span>}
+            </div>
+            <input ref={restoreRef} type="file" accept=".zip,application/zip" hidden onChange={onRestore} />
+          </section>
+
+          <nav className="home-learn" aria-labelledby="learn">
+            <h2 id="learn">Learn</h2>
+            <Link to="/docs/guide"><BookOpen size={20} aria-hidden />Guide</Link>
+            <Link to="/how-it-works"><Workflow size={20} aria-hidden />How it works</Link>
+            <Link to="/docs/story"><ScrollText size={20} aria-hidden />How it was built</Link>
+          </nav>
+        </>
+      )}
     </main>
   );
 }

@@ -1,0 +1,125 @@
+/* docs-reader. Set any --doc-* on the reader or an ancestor to match your project. Dark mode follows
+   color-scheme, or data-theme="light|dark" on <html>. */
+:where(:root[data-theme="light"]) { color-scheme: light; }
+:where(:root[data-theme="dark"]) { color-scheme: dark; }
+:where(:root) {
+  color-scheme: light dark;
+  --doc-text: light-dark(#15181d, #eef0f3);
+  --doc-muted: light-dark(#5d6470, #9aa1ac);
+  --doc-surface: light-dark(#ffffff, #22252b);
+  --doc-fill: light-dark(#f1f3f6, #2f333b);
+  --doc-line: light-dark(#dfe2e7, #3b4049);
+  --doc-accent: light-dark(#2747ff, #8ea2ff);
+  --doc-warn: light-dark(#8a5800, #f4c27a);
+  --doc-danger: light-dark(#d0342c, #ff6b61);
+  --doc-font: inherit;
+  --doc-size: 16.5px;
+  --doc-width: 640px;
+  --doc-radius: 14px;
+  --doc-well: light-dark(#f1f3f6, #1a1d22);
+  --doc-shadow: light-dark(rgba(21, 24, 29, 0.09), rgba(0, 0, 0, 0.45));
+}
+
+/* The screen: a bar, the document and a tray, filling the element it is given. */
+.doc-reader {
+  position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;
+  background: var(--doc-surface); color: var(--doc-text); font-family: var(--doc-font); line-height: 1.3;
+}
+.doc-reader, .doc-reader * { box-sizing: border-box; }
+.doc-reader [hidden] { display: none; }
+.doc-reader :focus-visible { outline: 2px solid var(--doc-accent); outline-offset: 2px; }
+.doc-bar {
+  flex: none; display: flex; align-items: center; gap: 4px; min-height: calc(60px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 16px 0 4px; border-bottom: 1px solid var(--doc-line);
+}
+.doc-bar-title { padding-left: 2px; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-bar-title:first-child { padding-left: 16px; }
+.doc-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: inherit; }
+.doc-back:active { background: var(--doc-fill); }
+.doc-body { flex: 1; min-height: 0; display: flex; }
+.doc-side { display: none; }
+.doc-scroll { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 20px; outline: none; }
+.doc-reader .doc { margin: 0 auto; padding: 28px 20px 48px; max-width: calc(var(--doc-width) + 40px); }
+.doc-status { display: grid; justify-items: center; gap: 14px; margin: 0; padding: 64px 20px; color: var(--doc-muted); }
+.doc-status button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--doc-accent); color: var(--doc-surface); font: inherit; font-weight: 600; cursor: pointer; }
+
+.doc-tray { position: relative; flex: none; border-radius: 20px 20px 0 0; background: var(--doc-surface); box-shadow: 0 -8px 24px var(--doc-shadow); }
+.doc-tray:has(.doc-menu:not([hidden])) { border-radius: 0; box-shadow: none; }
+.doc-where { display: flex; align-items: center; gap: 16px; min-height: 42px; padding: 4px 16px 2px; font-size: 14px; }
+.doc-where-section { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-where-time { flex: none; font-size: 13px; color: var(--doc-muted); }
+.doc-dock {
+  display: flex; justify-content: center; gap: 2px; padding: 0 6px max(12px, env(safe-area-inset-bottom));
+  background: var(--doc-well); border-top: 1px solid var(--doc-line); overflow-x: auto;
+}
+.doc-tool {
+  flex: 1 0 64px; max-width: 150px; height: 62px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  padding: 4px; border: 0; border-radius: 0 0 14px 14px; background: transparent; color: inherit; font: inherit; text-decoration: none; cursor: pointer;
+}
+.doc-tool span { max-width: 100%; font-size: 12px; font-weight: 500; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-tool[aria-current], .doc-tool[aria-expanded="true"] { color: var(--doc-accent); }
+.doc-tool[aria-expanded="true"] { background: var(--doc-surface); }
+.doc-tool:disabled { opacity: 0.35; cursor: default; }
+.doc-menu {
+  position: absolute; left: 0; right: 0; bottom: 100%; max-height: min(44vh, 380px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 14px 16px 6px; border-radius: 20px 20px 0 0; background: var(--doc-surface); box-shadow: 0 -8px 24px var(--doc-shadow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .doc-menu { animation: doc-rise 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes doc-rise { from { transform: translateY(12px); opacity: 0; } }
+}
+
+/* The document. */
+.doc { max-width: var(--doc-width); color: var(--doc-text); font-family: var(--doc-font); font-size: var(--doc-size); line-height: 1.6; overflow-wrap: break-word; }
+.doc > * { margin: 0 0 16px; }
+.doc h1, .doc h2, .doc h3 { font-weight: 700; line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; }
+.doc h1 { font-size: 2.05em; line-height: 1.1; margin-bottom: 18px; }
+.doc h2 { font-size: 1.4em; margin: 40px 0 10px; }
+.doc h3 { font-size: 1.12em; margin: 28px 0 8px; }
+.doc h4, .doc h5, .doc h6 { font-size: 1em; margin: 24px 0 6px; }
+.doc a { color: var(--doc-accent); text-underline-offset: 3px; }
+.doc ul, .doc ol { padding-left: 22px; }
+.doc li { margin-bottom: 8px; }
+.doc li > :is(ul, ol) { margin-top: 8px; }
+.doc li::marker { color: var(--doc-muted); }
+.doc hr { border: 0; border-top: 1px solid var(--doc-line); margin: 32px 0; }
+.doc blockquote { margin: 28px 0 8px; padding-left: 14px; border-left: 3px solid var(--doc-accent); font-size: 1.1em; font-weight: 600; line-height: 1.4; }
+.doc blockquote p { margin: 0; }
+.doc img { display: block; max-width: 100%; height: auto; border-radius: var(--doc-radius); }
+.doc code { padding: 1px 5px; border-radius: 5px; background: var(--doc-fill); font-family: ui-monospace, monospace; font-size: 0.88em; }
+.doc pre { overflow-x: auto; padding: 14px 16px; border-radius: var(--doc-radius); background: var(--doc-fill); line-height: 1.5; }
+.doc pre code { padding: 0; background: none; }
+.doc-table { overflow-x: auto; }
+.doc table { width: 100%; border-collapse: collapse; font-size: 0.92em; line-height: 1.4; }
+.doc :is(th, td) { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--doc-line); text-align: left; vertical-align: top; }
+
+.doc-callout { --c: var(--doc-accent); padding: 12px 16px; border-radius: var(--doc-radius); background: color-mix(in srgb, var(--c) 9%, var(--doc-surface)); }
+.doc-callout-important, .doc-callout-warning { --c: var(--doc-warn); }
+.doc-callout-caution { --c: var(--doc-danger); }
+.doc-callout > * { margin: 0; }
+.doc-callout > * + * { margin-top: 6px; }
+.doc .doc-callout-title { color: var(--c); font-weight: 700; font-size: 0.92em; }
+
+.doc-outline { margin: 0; padding: 0; list-style: none; }
+.doc-outline button {
+  width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--doc-text); font: inherit; font-size: 15px; line-height: 1.3; text-align: left; cursor: pointer;
+}
+.doc-outline [data-level="3"] button { padding-left: 28px; }
+.doc-outline :is([data-level="4"], [data-level="5"], [data-level="6"]) button { padding-left: 44px; }
+.doc-outline button:hover { background: var(--doc-fill); }
+.doc-outline [aria-current] { background: color-mix(in srgb, var(--doc-accent) 12%, transparent); color: var(--doc-accent); font-weight: 600; }
+
+/* A picture with a light and a dark version: only one shows, and only that one loads. */
+.doc .doc-dark { display: none; }
+:root[data-theme="dark"] .doc .doc-dark { display: block; }
+:root[data-theme="dark"] .doc .doc-light { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .doc .doc-dark { display: block; }
+  :root:not([data-theme]) .doc .doc-light { display: none; }
+}
+
+@media (min-width: 960px) {
+  .doc-side { display: block; flex: none; width: 270px; padding: 28px 12px; overflow-y: auto; border-right: 1px solid var(--doc-line); }
+  .doc-tool-contents, .doc-menu { display: none; }
+}

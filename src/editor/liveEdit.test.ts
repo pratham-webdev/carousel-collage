@@ -24,6 +24,21 @@ describe("live edits", () => {
     expect(fillOf()).toBe("#000000");
   });
 
+  it("never carries one project's edit into the next", () => {
+    beginLiveEdit("picker");
+    useEditorStore.getState().updateElement("s", { fill: "#123456" });
+    const next = blankProject({ slideCount: 3, aspect: "4:5", background: { type: "solid", color: "#000000" } });
+    useEditorStore.getState().loadProject(next);
+    beginLiveEdit("slider");
+    useEditorStore.getState().addSlide();
+    endLiveEdit("slider");
+    const history = useEditorStore.temporal.getState();
+    expect(history.isTracking).toBe(true);
+    expect(history.pastStates.length).toBe(1);
+    history.undo();
+    expect(useEditorStore.getState().doc).toBe(next.doc);
+  });
+
   it("records nothing when the drag changed nothing", () => {
     beginLiveEdit();
     endLiveEdit();

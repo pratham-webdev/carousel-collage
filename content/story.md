@@ -1,0 +1,105 @@
+# I built a free carousel app with no ads, and didn't write a line of it
+
+I don't like apps that put ads in front of simple tools. They get in the way and slow down the experience for the person using them. A business needs a path to profit, but there are better ways to get there than ads on basic UI. If your app is great, the users will be there.
+
+I also like building free apps that people can use, build on or learn from. It's my way of giving back to the community I learn from. The code is MIT licensed, and the templates and this article are CC BY 4.0.
+
+So I made my own carousel collage maker: one wide canvas that splits into Instagram slides, so a photo can spill across the swipe. It's an original build with its own templates and design.
+
+![Three exported slides side by side; a sunset photo crosses from the first into the second](docs/cover.webp "1440x810")
+
+I knew where I'd use it, too: “I imagine using this more on my phone than anywhere else.” So it's built for Android, works offline, has no ads and no account, and photos never leave the device.
+
+Claude Code wrote all of it. The first full version took about 100 minutes, from the first commit of the plan to the fourth merge, going by the git history. The thinking before that first commit isn't counted. Then I used it, wasn't happy, and had the whole interface redone later the same day.
+
+You're reading this inside the app it describes. The code is on GitHub at [pratham-webdev/carousel-collage](https://github.com/pratham-webdev/carousel-collage).
+
+## Plan before code
+
+The first twenty minutes produced no app. The first eleven went on a plan and on picking it apart. I asked for a markdown plan, then asked for “an adversarial review with a subagent”: a second agent whose only job was to find holes. It questioned the scope, the font approach and the export sizes.
+
+The decisions were mine: fonts from the Google Fonts library, exports at 2×, “ignore iOS since I don't use an iphone”, no video, and “keep performance in mind”. The plan's performance budget now runs as a size check on every push.
+
+## Eight milestones in 100 minutes
+
+Each milestone ended with type checks, unit tests, a production build and the size check. Claude then drove an emulated Pixel 7 with throwaway Playwright scripts, tapping, pinching and typing, before handing it back to me. I merged this version as four pull requests.
+
+| Minutes | What was built |
+| --- | --- |
+| 0–11 | plan, review, scope cuts |
+| 11–21 | installable app and the carousel canvas |
+| 21–38 | photos in frames, autosave, backup |
+| 38–45 | export at 2160 px, straight to the Android share sheet |
+| 45–52 | a “make your own” free-form mode |
+| 52–58 | text, with 23 Google Fonts bundled in the app |
+| 58–64 | more templates, a picker, saving your own |
+| 64–73 | a phone-first pass with pinch and aspect lock |
+| 73–81 | colour and text-style panels, clearer cropping |
+| 81–91 | a full visual redesign |
+| 91–99 | typed values, one-slide templates, a polaroid |
+
+## My notes were the spec
+
+Once it ran, the useful work was using it and saying what bugged me. Here's what I typed, and what came back.
+
+> “currently the keypad on the screen covers the canvas”
+
+The canvas now zooms to the text you're editing and keeps it above the keyboard.
+
+> “lock the aspect ratio unless the user needs to unlock it”
+
+Corner handles keep the ratio, there's a lock toggle, and two fingers pinch to scale and rotate.
+
+> “Cropping images needs to be more intuitive”
+
+The whole photo now shows, dimmed, outside the crop window, with ratio presets and zoom and straighten sliders.
+
+> “so that app feels like its ultra modern and chic”
+
+A dark, floating, champagne-accented redesign. It looked smart in screenshots. It didn't last the day, and that's the next section.
+
+> “the slider can only do so much”
+
+A number field beside every slider. Text boxes also widen just enough to keep their line breaks when letter spacing grows.
+
+> “There's also no templates for one slide” … “We need a simple polaroid one as well”
+
+Seven single-slide layouts in 4:5, 1:1 and 9:16, polaroid included.
+
+## Then I threw out the look
+
+Using it on a phone showed what the screenshots hid. The menus were hard to reach and took too much effort. I asked for alternatives and got three. My reply: “aren't all of these just color swaps rather than alts?” They were.
+
+The next round changed how you edit, not only the colours. That helped me say what I wanted: “I still prefer today's iteration because it allows the user to configure and see in realtime. I have more issues with the menu design and how it is to reach”.
+
+So the live editing stayed and the menus moved. Undo and every tool now sit in one tray at the bottom, and each menu opens out of the button you tapped. A browser test checks that every text menu's controls stay in the bottom 45% of the screen. There's a light and a dark theme, and the colour menu suggests colours from your own photos.
+
+I also dropped an idea. I'd asked for photo editing on top, then decided “photo editing is best handled by the other tools”.
+
+![The editor and colour menu in light, the font menu and polaroid template in dark](docs/screens.webp "1400x875")
+
+## Under the hood
+
+- React and TypeScript on Vite, as an installable web app that works offline
+- Konva for the canvas: one wide stage that pans like the carousel, and skips drawing what's off screen so it stays smooth
+- Zustand with undo history: a whole gesture or slider drag is one step
+- IndexedDB, so projects and photos stay on the device, with zip backup and restore
+- A web worker that decodes and resizes photos without freezing the editor
+
+[See the parts and how they fit together](#/how-it-works).
+
+## If you try this
+
+**Write the plan down, then have it attacked.** The review sharpened the plan before any code existed, and the plan file kept later sessions on the same page.
+
+**Ship in slices you can check.** With small milestones, each one came with tests, so “does it still work?” took a minute, not an afternoon.
+
+**Complain precisely.** “The keypad covers the canvas” got a precise fix. “Make mobile better” wouldn't have.
+
+**Ask for different ideas, not different colours.** Sketches cost minutes. It took several rounds of them to work out that my problem was the menus, not the palette.
+
+---
+
+I didn't read every line. What I did was use it every few minutes and say what was wrong. That turned out to be most of the job.
+
+*By pratham-webdev, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Sample artwork in the pictures, not real photos.*

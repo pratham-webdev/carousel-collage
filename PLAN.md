@@ -166,6 +166,9 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 ### 5.1 Home
 - **"Templates"**, **"Make your own"** and a grid of recent projects (thumbnails from IndexedDB).
 
+- **"How this app works"** (`/how-it-works`, loaded only when opened): an overview and six flows drawn with React Flow, laid out as a carousel, one slide per flow. It uses the editor's tray, tools, menu and colours. The content is in `src/diagram/flows.ts`; a test fails if a file it names is moved or an arrow loses an end.
+- **Guide and article** (`/docs/guide`, `/docs/story`): written in Markdown in `content/`, turned into HTML at build time by `packages/docs-reader` (made to be reused in other projects), and shown in its reader, with callouts and an outline that follows the scroll. `scripts/shoot-docs.cjs` retakes the pictures.
+
 ### 5.2 Template picker
 - Filter by slide count and aspect ratio. Search by tag.
 - Thumbnail preview, swipeable like an Instagram carousel.
@@ -296,7 +299,7 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
    - Call `navigator.storage.persist()`. Installed PWAs are usually granted it on Chrome.
    - Chrome can still clear data under storage pressure, and clearing site data or uninstalling deletes everything.
    - So **"Back up all" (a .zip of JSON and photo blobs) and "Restore" arrive with persistence (M2), not at the end.**
-   - **Photo cleanup:** when the home screen opens (no editor open, so no undo history can still need a photo), photos that no project refers to are deleted. Deleting a project does the same. This mark-and-sweep is simpler than reference counts and just as safe.
+   - **Photo cleanup:** when the home screen opens, and after deleting a project, photos that no project refers to are deleted. Open editors (whose undo history may still need a photo) and running imports hold a shared Web Lock, in any tab, and cleanup is skipped while one does. This mark-and-sweep is simpler than reference counts and just as safe.
 
 ---
 

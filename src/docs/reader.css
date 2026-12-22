@@ -1,0 +1,9 @@
+/* docs-reader in this app's colours (src/styles.css). */
+.app-docs {
+  --doc-text: var(--ink); --doc-muted: var(--muted); --doc-surface: var(--surface); --doc-fill: var(--fill);
+  --doc-line: var(--line); --doc-accent: var(--accent); --doc-warn: var(--warn); --doc-danger: var(--danger);
+  --doc-well: var(--well); --doc-shadow: var(--shadow-c);
+}
+.app-docs .doc td:first-child { white-space: nowrap; font-weight: 600; }
+/* Phone screens stay phone sized. */
+.app-docs .doc img[width="560"] { width: 264px; margin: 8px auto; border: 1px solid var(--line); border-radius: 24px; }

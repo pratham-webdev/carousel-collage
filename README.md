@@ -37,6 +37,8 @@ src/
   app/        routes (Home is eager, the editor is lazy-loaded)
   canvas/     Konva stage, element rendering, slide guides, viewport math
   editor/     editor page (toolbar, shortcuts)
+  docs/       the guide and article, shown with packages/docs-reader
+  diagram/    "How this app works": the app's flows, drawn with React Flow
   model/      types (rpx units), geometry, schema migration
   store/      Zustand store with undo/redo (zundo)
   storage/    IndexedDB (Dexie): projects, photos, backup/restore
@@ -46,6 +48,8 @@ src/
   perf/       dev performance overlay
   export/     export sheet, per-slide export, zip
 templates/    bundled template JSON
+content/      the guide and the article, in Markdown 
+packages/     docs-reader: the documentation reader, made to drop into any app
 bench/        export benchmark and its 10-slide fixture
 scripts/      icon generation
 ```
@@ -54,4 +58,5 @@ scripts/      icon generation
 
 - Code: [MIT](LICENSE).
 - Templates in [`templates/`](templates/): [CC BY 4.0](templates/LICENSE.md). Use and adapt them freely, with credit.
+- The guide and article in [`content/`](content/): [CC BY 4.0](content/LICENSE.md).
 - Bundled fonts keep their own licences (SIL Open Font License), as shipped in their Fontsource packages.
