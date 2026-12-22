@@ -32,7 +32,7 @@ Adding many photos takes a moment. You can go back to the home screen meanwhile,
 In your own layout:
 
 - **Drag** something to move it. It snaps to edges and centres, with a small buzz.
-- **Pinch** with two fingers, or drag a corner, to resize it. Two fingers also rotate it.
+- **Pinch** with two fingers, or drag a corner, to resize it. Twist them to rotate it: it stays level until you mean it, shows the angle, and catches when it is straight again.
 - **Ratio** keeps the proportions. Tap it to switch to **Free** and stretch the sides.
 - **Crop** lets you move and zoom the photo inside its box.
 
