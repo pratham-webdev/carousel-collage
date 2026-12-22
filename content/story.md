@@ -14,12 +14,6 @@ The brain fart became a full-scale project, done mostly on my phone. Claude Code
 
 You're reading this inside the app it describes, which lives at [pratham-webdev.github.io/carousel-collage](https://pratham-webdev.github.io/carousel-collage/). The code is on GitHub at [pratham-webdev/carousel-collage](https://github.com/pratham-webdev/carousel-collage).
 
-## Plan before code
-
-The first eleven minutes produced no app, only a plan and an argument about it. I asked for a markdown plan, then asked for “an adversarial review with a subagent”: a second agent whose only job was to find holes. It questioned the scope, the font approach and the export sizes.
-
-The decisions were mine: fonts from the Google Fonts library, exports at 2×, “ignore iOS since I don't use an iphone”, no video, and “keep performance in mind”. The plan's performance budget now runs as a size check on every push.
-
 ## Eight milestones in 100 minutes
 
 Each milestone ended with type checks, unit tests, a production build and the size check. Claude then drove an emulated Pixel 7 with throwaway Playwright scripts, tapping, pinching and typing, before handing it back to me. I merged this version as four pull requests.
@@ -38,9 +32,13 @@ Each milestone ended with type checks, unit tests, a production build and the si
 | 81–91 | a full visual redesign |
 | 91–99 | typed values, one-slide templates, a polaroid |
 
-## My notes were the spec
+## The plan and my notes were the spec
 
-Once it ran, the useful work was using it and saying what bugged me. Here's what I typed, and what came back.
+The first eleven minutes produced no app, only a plan and an argument about it. I asked for a markdown plan, then asked for “an adversarial review with a subagent”: a second agent whose only job was to find holes. It questioned the scope, the font approach and the export sizes.
+
+The decisions were mine: fonts from the Google Fonts library, exports at 2×, “ignore iOS since I don't use an iphone”, no video, and “keep performance in mind”. The plan's performance budget now runs as a size check on every push.
+
+That was the first half of the spec. The other half came once it ran: using it and saying what bugged me. Here's what I typed, and what came back.
 
 > “currently the keypad on the screen covers the canvas”
 
