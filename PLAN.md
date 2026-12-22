@@ -186,7 +186,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
   - Snap to slide edges and centres, and to other elements' edges.
 - Both modes: layer list (forward, back, lock), add or remove slides, change background.
 - **Phone first:** a bottom bar of icon-over-label tools (Lucide icons, 56 px tall, thumb-reachable), a compact top bar with a ⋮ menu (slides, Save as template, performance overlay). Resizing **keeps the aspect ratio by default** (corner handles only); a Ratio lock toggle frees it. Two-finger pinch on the selected element resizes and rotates it. Handles have 44 px touch targets. While typing, the page shrinks above the keyboard (`interactive-widget=resizes-content`) and the canvas zooms to the text.
-- **Drop-up panels** rise from the bottom bar and keep the edited element in view above them: **Colour** (recent colours, a 28-colour palette, hex field, system picker), **Text style** (font, weight, italic, size, line height, letter spacing, alignment) and **Crop** (shape presets Original/1:1/4:5/3:4/16:9/9:16, zoom and straighten sliders). While cropping, the whole photo shows dimmed outside the crop window and the view zooms to the photo. Each slider drag is one undo step.
+- **Drop-up panels** rise from the bottom bar and keep the edited element in view above them: **Colour** (seven greys, six solid colours, colours from the photos; **+** opens a picker inside the menu, with recent colours and a hex field, so the canvas stays in view), **Text style** (font, weight, italic, size, line height, letter spacing, alignment) and **Crop** (shape presets Original/1:1/4:5/3:4/16:9/9:16, zoom and straighten sliders). While cropping, the whole photo shows dimmed outside the crop window and the view zooms to the photo. Each slider drag is one undo step.
 - **Undo/redo:** one step per gesture (a whole pinch or drag is one step, not one per frame). Undo history stores blob IDs only, never photo data.
 - **Preview mode:** a mock Instagram post with swipe and dot indicators.
 
@@ -197,6 +197,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 
 ### 5.5 Export
 - **Resolution: 2× (2160 px wide) by default**, or 1× (1080 px).
+- **Any slides:** every slide starts ticked; untick the ones to leave out. File names keep each slide's own number.
 - **Two steps.** Web Share only works straight after a tap, and rendering takes time:
   1. **"Render"** renders the slides one at a time into JPEG blobs (quality 0.92), with a progress bar.
   2. Then pick one:

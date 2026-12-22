@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { Layer, Stage } from "react-konva";
 import Konva from "konva";
 import { SLIDE_W, boxBounds, slideHeight } from "../model/geometry";
-import type { PhotoFill, Template } from "../model/types";
+import type { Element, PhotoFill, Template } from "../model/types";
 import { PhotoSourceProvider, type PhotoSource } from "../canvas/PhotoSource";
 import { SceneBackground, SceneElements } from "../canvas/SceneContent";
 
@@ -42,8 +42,20 @@ export type RenderRegionOptions = {
   pxPerRpx: number;
 };
 
-/** Render any full-height horizontal region of the canvas. Slides are regions. */
-export async function renderRegion(opts: RenderRegionOptions): Promise<HTMLCanvasElement> {
+let last: Promise<unknown> = Promise.resolve();
+
+/**
+ * Render any full-height horizontal region of the canvas. Slides are regions.
+ * One at a time: each changes Konva's global pixel ratio while it draws, and
+ * two at once would leave the editor's canvas at the wrong one.
+ */
+export function renderRegion(opts: RenderRegionOptions): Promise<HTMLCanvasElement> {
+  const turn = last.then(() => drawRegion(opts));
+  last = turn.catch(() => {});
+  return turn;
+}
+
+async function drawRegion(opts: RenderRegionOptions): Promise<HTMLCanvasElement> {
   const { doc, fills, images, x0, widthRpx, pxPerRpx } = opts;
   const scale = pxPerRpx;
   const width = Math.round(widthRpx * scale);
@@ -101,14 +113,17 @@ function Ready({ onReady }: { onReady: () => void }) {
   return null;
 }
 
+/** Whether any part of an element falls on a slide. */
+export function isOnSlide(el: Element, slide: number): boolean {
+  const b = boxBounds(el.box);
+  return b.maxX > slide * SLIDE_W && b.minX < (slide + 1) * SLIDE_W;
+}
+
 /** Photo ids drawn on a given slide (only those need decoding for it). */
 export function photoIdsOnSlide(doc: Template, fills: Record<string, PhotoFill>, slide: number): string[] {
-  const x0 = slide * SLIDE_W;
-  const x1 = x0 + SLIDE_W;
   const ids = new Set<string>();
   for (const el of doc.elements) {
-    const b = boxBounds(el.box);
-    if (b.maxX <= x0 || b.minX >= x1) continue;
+    if (!isOnSlide(el, slide)) continue;
     if (el.kind === "photoFrame" && fills[el.id]) ids.add(fills[el.id].blobId);
     if (el.kind === "photo") ids.add(el.blobId);
   }

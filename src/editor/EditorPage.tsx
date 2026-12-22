@@ -14,6 +14,7 @@ import { importPhoto } from "../photos/importPhoto";
 import { holdPhotos } from "../storage/photoLock";
 import { emptyFrameIds, useEditorStore } from "../store/editorStore";
 import { ActionBar } from "./ActionBar";
+import { redo, undo } from "./liveEdit";
 import { openProject, placePhoto } from "./openProject";
 import { useAutosave, type SaveStatus } from "./useAutosave";
 import { setTheme, useTheme } from "../ui/theme";
@@ -44,7 +45,6 @@ export default function EditorPage() {
   const addSlide = useEditorStore((s) => s.addSlide);
   const removeLastSlide = useEditorStore((s) => s.removeLastSlide);
   const select = useEditorStore((s) => s.select);
-  const { undo, redo } = useEditorStore.temporal.getState();
   const theme = useTheme();
   const saveStatus = useAutosave(loaded);
   usePageTitle(loaded ? meta.name : undefined);
@@ -108,7 +108,7 @@ export default function EditorPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, select]);
+  }, [select]);
 
   useEffect(() => {
     if (!notice || importing) return; // hidden behind the progress until the import is done
