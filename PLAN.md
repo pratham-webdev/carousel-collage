@@ -167,7 +167,8 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 ## 5. Screens and features
 
 ### 5.1 Home
-- **"Templates"**, **"Make your own"** and a grid of recent projects (thumbnails from IndexedDB).
+- Opens on templates: three real ones in a strip that runs off the screen, and **All 12** for the rest. Then **Make your own**, and your projects two across (thumbnails from IndexedDB). The **⋯** on a project renames, duplicates or deletes it.
+- One quiet list at the end: back up (with the date of the last one), restore, "How it works" and "How it was built". The guide is linked at the top.
 
 - **"How this app works"** (`/how-it-works`, loaded only when opened): an overview and six flows drawn with React Flow, laid out as a carousel, one slide per flow. It uses the editor's tray, tools, menu and colours. The content is in `src/diagram/flows.ts`; a test fails if a file it names is moved or an arrow loses an end.
 - **Guide and article** (`/docs/guide`, `/docs/story`): written in Markdown in `content/`, turned into HTML at build time by `packages/docs-reader` (made to be reused in other projects), and shown in its reader, with callouts and an outline that follows the scroll. `scripts/shoot-docs.cjs` retakes the pictures.
@@ -176,13 +177,13 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - Each card shows the whole carousel, with slide breaks as ticks below it, and opens on a tap. One-slide templates sit two across; your own come first.
 - One row of filters: slide count, Film, Yours. Search (behind its icon) finds names, tags and shapes.
 - The home screen shows three of them as ready-made pictures (`src/app/featured/`, redrawn by `scripts/shoot-featured.cjs`), so it never loads the canvas code.
-- Thumbnail preview, swipeable like an Instagram carousel.
+- A saved carousel too long to show whole keeps a readable height and scrolls sideways.
 
 ### 5.3 Editor (shared by both modes)
 - **Large-stage pattern:** the Konva stage is the size of the screen, and scrolling moves the scene. The stage is never as wide as the whole canvas. `Konva.pixelRatio` is capped at 2, which keeps memory in check on mid-range Android phones.
 - **Slide divider guides** (dashed lines) and slide numbers.
 - **Seam warning:** highlight text, and faces in photos (later), that a slide boundary cuts through. Photos and frames crossing seams are expected and not flagged.
-- **Template mode:** tap an empty frame to pick a photo. Auto-fill: pick N photos and they fill the frames in order. Inside a frame: drag to pan, pinch to zoom, two-finger rotate, double-tap to reset. Long-press and drag to swap photos between frames.
+- **Template mode:** tap an empty frame to pick a photo. Auto-fill: pick N photos and they fill the frames in order. Inside a frame: drag to pan, pinch to zoom, two-finger rotate. **Reset** is in Adjust. **Swap** in the tray, then a tap on another frame, exchanges two photos or moves one to an empty frame.
 - **Freeform mode ("make your own"):**
   - Start: choose slide count, aspect, and background (**Black**, **White**, any colour, gradient or image).
   - "Add photos": pick several, and they land one per slide from the slide on screen, at a sensible size. A single photo is selected; several are not.
@@ -190,7 +191,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
   - Add text, stickers and shapes (lines, rectangles, ellipses).
   - Snap to slide edges and centres, and to other elements' edges.
 - Both modes: forward and back (past the next item it overlaps), add or remove slides, change background.
-- **Phone first:** a bottom bar of icon-over-label tools (Lucide icons, 56 px tall, thumb-reachable), a compact top bar with a ⋮ menu (slides, Save as template, performance overlay). Resizing **keeps the aspect ratio by default** (corner handles only); a Ratio lock toggle frees it. Two-finger pinch on the selected element resizes and rotates it. Handles have 44 px touch targets. While typing, the page shrinks above the keyboard (`interactive-widget=resizes-content`) and the canvas zooms to the text.
+- **Phone first:** a bottom bar of icon-over-label tools (Lucide icons, 56 px tall, thumb-reachable), a compact top bar with a ⋯ menu (slides, light or dark, Save as template, performance overlay). Resizing **keeps the aspect ratio by default** (corner handles only); a Ratio lock toggle frees it. Two-finger pinch on the selected element resizes and rotates it. Handles have 44 px touch targets. While typing, the page shrinks above the keyboard (`interactive-widget=resizes-content`) and the canvas zooms to the text.
 - **Drop-up panels** rise from the bottom bar and keep the edited element in view above them: **Colour** (seven greys, six solid colours, colours from the photos; **+** opens a picker inside the menu, with recent colours and a hex field, so the canvas stays in view), **Text style** (font, weight, italic, size, line height, letter spacing, alignment) and **Crop** (shape presets Original/1:1/4:5/3:4/16:9/9:16, zoom and straighten sliders). While cropping, the whole photo shows dimmed outside the crop window and the view zooms to the photo. Each slider drag is one undo step.
 - **Canvas zoom:** 100% (the fitted slide) to 300%, about the detail of a 2× export. **The selection decides what a pinch does:** with something selected it edits that, wherever the fingers are; otherwise it zooms and moves the canvas. A **Zoom / Fit** button in the tray goes to the selection and back, and **Done** lets go of it. Ctrl + scroll on desktop. The zoom is kept through selecting, editing, undo, panels and typing, and resets when a project opens.
 - **Staying level** (`src/canvas/turning.ts`): a pinch does not rotate anything until the fingers have turned 6°. After that a grid and the angle show, and it catches with a buzz within 3° of level or a quarter turn. The same for photos in frames, crop mode and whole items. The Straighten slider catches within 1°; arrow keys and typed numbers do not catch. `scripts/check-level.cjs` checks it with real touches.
@@ -246,11 +247,13 @@ M7's "Studio" look (graphite wall, frosted floating bars, champagne accent) was 
 |---|---|---|---|
 | `table` | `#E9ECF0` | `#121418` | Around the slides: a cool lightbox grey |
 | `surface` | `#FFFFFF` | `#22252B` | Top bar, tray, menus, sheets |
-| `well` | `#F1F3F6` | `#1A1D22` | The dock, segmented controls, recessed areas |
+| `well` | `#F1F3F6` | `#1A1D22` | Segmented controls, recessed areas |
+| `dock` | `#ECEFF3` | `#14171B` | The dock, so the open tab stands out |
+| `raised` | `#FFFFFF` | `#434954` | The chosen option in a pair |
 | `ink` | `#15181D` | `#EEF0F3` | Text and icons |
 | `muted` | `#5D6470` | `#9AA1AC` | Secondary text (4.5:1 on its surface) |
 | `accent` | `#2747FF` | `#8EA2FF` | Selection, what is switched on, primary actions. An open tab and a plain tool stay in ink |
-| `danger` | `#D0342C` | `#FF6B61` | Delete and errors only |
+| `danger` | `#C9302A` | `#FF6B61` | Delete and errors only |
 
 The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both modes, since they sit on the slides, not on the UI.
 
@@ -259,10 +262,10 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 **The tray.** The editor is a top bar, the canvas, and the tray:
 
 ```
-[‹ Hero spill            ⋯   Export]   top: once-a-session actions only
+[‹ Film reel             ⋯   Export]   top: once-a-session actions only
 [          live canvas             ]   lifts so the selection stays above an open menu
 [ menu (only when open)            ]   no title, no X; ≤ 34 % of the screen
-[ ↶ ↷                  Slide 1 of 4]   undo, redo and where you are, always here
+[ ↶ ↷  Zoom            Slide 1 of 3]   undo, redo and zoom, always here; Done while something is selected
 [ Edit  Font [Style] Colour  More  ]   the dock: never more than 5 tools, never scrolls
 ```
 
@@ -310,7 +313,7 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 8. **Storage and backups.**
    - Call `navigator.storage.persist()`. Installed PWAs are usually granted it on Chrome.
    - Chrome can still clear data under storage pressure, and clearing site data or uninstalling deletes everything.
-   - So **"Back up all" (a .zip of JSON and photo blobs) and "Restore" arrive with persistence (M2), not at the end.**
+   - So **"Back up everything" (a .zip of JSON and photo blobs) and "Restore a backup" arrive with persistence (M2), not at the end.**
    - **Photo cleanup:** when the home screen opens, and after deleting a project, photos that no project refers to are deleted. Open editors (whose undo history may still need a photo) and running imports hold a shared Web Lock, in any tab, and cleanup is skipped while one does. This mark-and-sweep is simpler than reference counts and just as safe.
 
 ---
@@ -338,9 +341,10 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 - **Load heavy libraries only when needed:** `heic2any` (only for HEIC files), `fflate` (only for zip or backup), the full font list JSON (only when "More fonts" opens), background removal (later).
 - **Fonts:**
   - Don't load all bundled fonts at startup. Each `@fontsource` font is imported on demand when a project or the picker needs it.
-  - The picker shows **pre-rendered preview images** of font names (one sprite per category, generated at build time), so scrolling the list doesn't load dozens of fonts.
+  - The font list loads each face as its row scrolls into view. The files are local, so no preview images are needed (§5.6).
 - **Service worker** precaches the app shell and bundled assets, so repeat launches don't touch the network.
-- **Template thumbnails** are rendered in idle time (`requestIdleCallback`) and cached in IndexedDB, not rendered all at once when the picker opens.
+- **Home's first picture** is preloaded, and its three template previews are ready-made files of 30 to 50 KB (`scripts/shoot-featured.cjs`). Drawing them live would need the canvas code and miss the load budget.
+- **Template thumbnails** in the picker are rendered in idle time (`requestIdleCallback`) as their cards come near the screen, and kept in memory.
 
 ### 7.3 Images
 
@@ -362,7 +366,7 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 - **No React re-render per pointer move.** Gestures update Konva nodes directly. The result is committed to the Zustand store **once, at gesture end**, which is also the single undo step. Components subscribe with narrow selectors (per element), so editing one element doesn't re-render the rest.
 - **Cheap drawing settings:** `listening(false)` on non-interactive nodes (guides, backgrounds), `perfectDrawEnabled(false)`, `shadowForStrokeEnabled(false)`, `batchDraw()` instead of `draw()`.
 - **Caching:** nodes with shadows or complex clip paths are `cache()`d into a bitmap and re-cached only when they change.
-- **Photo filters** (brightness, contrast, saturation) use the canvas 2D `ctx.filter` (CSS filters, fast in Chrome), not Konva's pixel-by-pixel JavaScript filters.
+- **The film look** is coloured once per photo in the image worker and cached, so drawing it costs no more than any other photo (§5.7).
 - **Pixel ratio:** capped at 2 (§5.3). A canvas pinch moves the stage directly and tells React once, when it ends; hit testing is off meanwhile.
 
 ### 7.5 Export
@@ -376,7 +380,7 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 ### 7.6 Saving
 
 - **Autosave** runs straight after each change (a write started while the page unloads may not finish). During a slider or colour drag it waits for a 1 s pause, but saves **at least every 2 s**. A new project is a draft (`src/storage/drafts.ts`) until its first change. Each save is **only the project JSON**, as a single write. Photo blobs are written once, at import, and never re-saved. Thumbnails live in their own table, so a save never needs a read first.
-- A save is also started when the page is hidden. Found in M3 testing: a save started during a hard reload may not finish, so up to about 2 s of edits can be lost if the app is killed abruptly. Switching apps hides the page first, while it is still alive, so the save completes there.
+- A save is also started when the page is hidden. A save started during a hard reload may not finish, so the end of a slider or colour drag, up to about 2 s, can be lost if the app is killed abruptly. Switching apps hides the page first, while it is still alive, so the save completes there.
 - IndexedDB writes are batched in one transaction. The editor never waits on a save to respond.
 - Backup zip creation runs in a worker (`fflate` supports this).
 
@@ -384,7 +388,7 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 
 - **Test device:** a real mid-range Android phone, profiled through Chrome DevTools remote debugging (Performance and Memory panels).
 - **Bundle budget in CI:** `size-limit` fails the build if a chunk goes over its budget (§7.1).
-- **Load budget in CI:** Lighthouse CI on the deployed preview, with mobile throttling.
+- **Load budget in CI:** Lighthouse CI on the production build, with mobile throttling.
 - **Dev FPS and memory overlay:** a toggle in the editor showing frame time, Konva draw count and `performance.memory`.
 - **Timings:** `performance.mark()` / `measure()` around import, project open and export, logged in dev builds.
 - **Benchmark fixture:** a 10-slide project with 20 large (48 MP) photos, kept in the repo. A Playwright script times opening and exporting it, so regressions show up.
@@ -394,36 +398,7 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 
 ## 8. Project structure
 
-```
-carousel-collage/
-├─ public/
-│  └─ stickers/
-├─ templates/                # built-in template JSON (version-controlled)
-├─ bench/                   # benchmark fixture project + Playwright timing script
-├─ scripts/
-│  ├─ update-font-list.ts    # fetches the Fontsource font list (no key)
-│  └─ font-previews.ts       # builds font-name preview sprites for the picker
-├─ src/
-│  ├─ app/                   # routes: Home, Picker, Editor, TemplateEditor, Export
-│  ├─ canvas/
-│  │  ├─ renderScene.tsx     # shared by editor + exporter
-│  │  ├─ PhotoFrame.tsx      # clip + pan/zoom/rotate (template mode)
-│  │  ├─ snapping.ts         # snap lines for freeform moves
-│  │  ├─ TextNode.tsx        # wraps once at reference size
-│  │  ├─ SlideGuides.tsx
-│  │  └─ snapping.ts
-│  ├─ model/                 # types, migrate(), cover-fit + clamp math
-│  ├─ store/                 # zustand + undo (one step per gesture)
-│  ├─ storage/               # Dexie: projects, blobs (ref-counted), fonts, backup/restore
-│  ├─ export/                # per-slide render, download, share, zip
-│  ├─ fonts/                 # bundled imports, font-list.json, loader, picker
-│  ├─ workers/               # image decode/resize, JPEG encode, zip (comlink)
-│  ├─ perf/                  # dev FPS/memory overlay, timing marks
-│  └─ lib/                   # image decode/resize, HEIC fallback
-├─ index.html
-├─ vite.config.ts
-└─ PLAN.md
-```
+The README's [Where things are](README.md#where-things-are) lists the folders and what each is for.
 
 ---
 
@@ -431,9 +406,11 @@ carousel-collage/
 
 **Progress:** M0–M8 are done. Every merge to `main` deploys to GitHub Pages.
 
+**Since M8:** the guide, article and "How this app works"; canvas zoom and staying level; 12 new templates and the film look; and a design audit that brought drafts, immediate saving, rename, duplicate, swap, and the current home page and picker.
+
 | # | Milestone | Done when |
 |---|---|---|
-| **M0** ✅ (deploy pending) | Scaffolding | Vite + React + TS + Konva + PWA plugin, deployed to Pages, installed on my Android phone. Route code splitting, `size-limit` and Lighthouse CI set up. |
+| **M0** ✅ | Scaffolding | Vite + React + TS + Konva + PWA plugin, deployed to Pages, installed on my Android phone. Route code splitting, `size-limit` and Lighthouse CI set up. |
 | **M1** ✅ | Canvas and model | rpx model, large-stage editor with slide guides, a hard-coded 3-slide template rendered. Store with undo built in. Layered stage, viewport culling, dev FPS overlay. |
 | **M2** ✅ | Photos and persistence | Fill frames (pan, zoom, rotate with clamping). Photo pipeline in a worker (thumbnail, preview, original). **Autosave** (debounced) to IndexedDB. Backup and restore. |
 | **M3** ✅ | Export | Per-slide render at 2× and 1×, download and share, seam test passes, checked on Instagram (still to do by hand). JPEG encoding off the main thread. Benchmark fixture meets the export budget. **First usable version.** |
@@ -443,7 +420,7 @@ carousel-collage/
 | **M7** ✅ | Design refresh: "Studio" | The first visual language (replaced in M8): graphite wall, frosted floating dock and sheets, champagne accent, Instrument Sans and Serif, swipe-to-close sheets, haptics, the export fan-out. Old and new screenshots reviewed side by side. |
 | **M8** ✅ | Menus in thumb reach, light and dark | §5.7: the tray (undo, slide indicator, a five-tool dock), menus joined to their tab with no title bars, Font, Style, Colour and More reworked, colours from your photos, Hanken Grotesk, light and dark themes following the phone with a manual switch. A browser check covers reach, tabs, menus and both themes. |
 | **M9** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |
-| **M10** | Polish | Instagram preview mode, seam warnings, auto-fill, gradients and stickers. Grow the library to 15–20 templates. (Photo filters dropped: see the end of §5.7.) |
+| **M10** | Polish | Instagram preview mode, seam warnings, custom gradients and stickers. Grow the library to 15–20 templates. (Photo filters dropped: see the end of §5.7.) |
 | **M11** | Extras | Background removal, smart auto-layout. |
 
 Every milestone ends with a performance check against the budgets in §7.1, on the test phone.

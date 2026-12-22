@@ -79,7 +79,7 @@ A number field beside every slider. Text boxes also widen just enough to keep th
 
 > “There's also no templates for one slide” … “We need a simple polaroid one as well”
 
-Seven single-slide layouts in 4:5, 1:1 and 9:16, polaroid included.
+Seven single-slide layouts in 4:5, 1:1 and 9:16, polaroid included. Those didn't last either.
 
 ![Three phone screens: the crop menu, text sliders with number fields, and the template picker](docs/story-notes.webp "1440x810")
 
@@ -97,14 +97,33 @@ I also dropped an idea. I'd asked for photo editing on top, then decided “phot
 
 ![The same colour menu in two designs, labelled The one I binned and The one I kept](docs/before-after.webp "1440x810")
 
+## The templates went too
+
+Then I looked at the templates again. There were thirteen, mostly cream paper and grey boxes where your photos would go. My note was “our designs are old and not with the times”. So Claude went through what's trending and what other carousel apps offer, for inspiration rather than copying.
+
+Then I said “let's redo all of our templates”, and all thirteen went. The twelve that replaced them are built around the photos: film reels, prints on a view, a year in review. The picker now shows them full, so you can see what you're getting. They also brought a film look, because I sent Claude a picture with one and said “we need that too”.
+
+![Two phones showing the template picker: grey boxes on cream paper, labelled “old”, and layouts full of photos, labelled Redone](docs/story-templates.webp "1440x810")
+
+## Two agents, one audit
+
+With everything working, I ran two agents over the whole app at once: one on how it looks, one on how it feels to use. Same loop as the plan. They attacked, I cut. I dropped their notes on very small phones, since I don't expect anyone to use one, and parked the ones on using the canvas with a screen reader. We did the rest.
+
+The best finds weren't about looks. Peeking at a template left an empty project behind, and a quick reload could lose your last change. Neither happens now.
+
+I still had to push back on the design. Claude's first sketch marked the open menu with a solid blue pill, and I said it “doesn't fit the current vibe of the app”. Three options later, “color only is the way to go”. The home page got the biggest change. It used to open with two big buttons, and now it opens with the templates themselves.
+
+![The home page in two versions: two big buttons, labelled Before the audit, and a row of templates, labelled After](docs/story-audit.webp "1440x810")
+
 ## The right skill at the right time
 
-A skill is a set of instructions Claude loads for one kind of work. It's tempting to switch them all on at the start. I used two, plus one extra agent, and *when* I used them mattered more than which ones.
+A skill is a set of instructions Claude loads for one kind of work. It's tempting to switch them all on at the start. I used two, plus a few extra agents, and *when* I used them mattered more than which ones.
 
 - **Before any code:** a second agent, to attack the plan.
 - **Once the app worked:** the frontend design skill, to plan a new look.
 - **After I'd used it on my phone:** the same skill again, to rework the menus.
 - **When the guide showed an odd gap:** Google's Modern Web Guidance, to check the CSS.
+- **Once it all worked:** two agents at once, to audit the design.
 
 The design skill is the best example. The first time, I asked for “ultra modern and chic” and got the look I threw out the same day. The second time, I knew the problem was reaching the menus. It was the same skill with a better brief, and that's the design I kept.
 
@@ -116,6 +135,8 @@ The other half is context management: balancing how much I need to remember agai
 
 It wasn't all smooth. The first time I opened the live link, I got a white page. Later I had another agent review the code, and it found worse: leave a project while photos were still importing, and they landed in the next project you opened. One damaged template could blank the whole app. The tests hadn't caught either, and neither had I. They're fixed now, and it's why a second pair of eyes is worth having, even when it's another agent.
 
+Even the last update had one. The new home page looked great and took 4.1 seconds to show its main picture in the slow-phone test. That was over the speed budget I'd asked for in the plan, so the automatic check failed it. It took 2.4 seconds in the same test once Claude had fixed it. That one line, “keep performance in mind”, was still doing its job.
+
 ## Under the hood
 
 - React and TypeScript on Vite, as an installable web app that works offline
@@ -124,7 +145,7 @@ It wasn't all smooth. The first time I opened the live link, I got a white page.
 - IndexedDB, so projects and photos stay on the device, with zip backup and restore
 - A web worker that decodes and resizes photos without freezing the editor
 
-It was about 6,000 lines of TypeScript at the 100-minute mark. It's about 7,600 now, with 190 tests.
+It was about 6,000 lines of TypeScript at the 100-minute mark. It's about 8,900 now, with 228 tests.
 
 [See the parts and how they fit together](#/how-it-works).
 
@@ -166,4 +187,4 @@ Overall, can my life work without these new tools? Sure. But do I have fun build
 
 ---
 
-*By pratham-webdev, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Sample artwork in the pictures, not real photos.*
+*By pratham-webdev, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The photos in the template previews are by [the people credited here](https://github.com/pratham-webdev/carousel-collage/blob/main/templates/samples/README.md), [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). The rest is sample artwork.*

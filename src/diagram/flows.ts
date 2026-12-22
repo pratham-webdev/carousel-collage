@@ -57,7 +57,7 @@ export const PARTS: Record<PartId, Part> = {
   home: {
     name: "Home", sub: "Projects, templates", kind: "code",
     about: "Lists recent projects and starts new ones. It is the only screen in the first download; every other screen loads when you open it.",
-    files: ["src/app/HomePage.tsx", "src/app/TemplatesPage.tsx", "src/app/App.tsx"],
+    files: ["src/app/HomePage.tsx", "src/app/featured.ts", "src/app/TemplatesPage.tsx", "src/app/App.tsx"],
   },
   newProject: {
     name: "New project", sub: "Copies the layout", kind: "code",
