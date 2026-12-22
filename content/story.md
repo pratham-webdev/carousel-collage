@@ -32,6 +32,8 @@ Each milestone ended with type checks, unit tests, a production build and the si
 | 81–91 | a full visual redesign |
 | 91–99 | typed values, one-slide templates, a polaroid |
 
+![The same carousel in five versions of the app: at 21, 38, 81 and 91 minutes, and now](docs/story-timeline.webp "1440x702")
+
 ## Planning goes round and round
 
 It's tempting to think of planning as one big prompt. For me it's a loop:
@@ -42,6 +44,8 @@ It's tempting to think of planning as one big prompt. For me it's a loop:
 4. A second agent attacks how it would be implemented.
 
 Then we go round again, until there's enough of an idea for a speedy MVP.
+
+![A loop of four steps: I ask, Claude builds, I cut, a second agent attacks, then round again until it is an MVP](docs/story-loop.webp "1440x810")
 
 Here that took eleven minutes and three rewrites of the plan. The reviewer went after the scope, the font approach and the export sizes. I added Google Fonts, 2× exports and a “make your own” mode. I cut video and iOS (“ignore iOS since I don't use an iphone”). I also asked to “keep performance in mind”, so the plan got a performance budget, and its size limits are now checked on every push.
 
@@ -71,9 +75,13 @@ A number field beside every slider. Text boxes also widen just enough to keep th
 
 Seven single-slide layouts in 4:5, 1:1 and 9:16, polaroid included.
 
+![Three phone screens: the crop menu, text sliders with number fields, and the template picker](docs/story-notes.webp "1440x810")
+
 ## Then I threw out the look
 
 Using it on a phone showed what the screenshots hid. The menus were hard to reach and took too much effort. I asked for alternatives and got three. My reply: “aren't all of these just color swaps rather than alts?” They were.
+
+![Three sketches of the same editor in white and blue, plum and peach, and black and yellow](docs/story-swaps.webp "1440x810")
 
 The next round changed how you edit, not only the colours. That helped me say what I wanted: “I still prefer today's iteration because it allows the user to configure and see in realtime. I have more issues with the menu design and how it is to reach”.
 
@@ -123,6 +131,8 @@ The first idea was to borrow that reader. The better one was to stop building it
 > “Let's build the parser to be reusable across all our projects so it's a drop in for any kind of documentation”
 
 So the reader became [its own small package](https://github.com/pratham-webdev/carousel-collage/tree/main/packages/docs-reader). Give it Markdown files and it gives you a full screen with an outline, callouts, and light and dark themes. It takes on the colours of whatever app it sits in, and it knows nothing about carousels.
+
+![The in-app guide on a phone, in the light and dark themes](docs/story-guide.webp "1440x810")
 
 The next project can have its documentation built in from the start. The guide sits next to the code, so a new feature and the words that explain it can go out in the same update.
 
