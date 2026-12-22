@@ -12,7 +12,7 @@ Make one wide picture, split it into slides, and post it as a seamless Instagram
 - **Make your own:** 1 to 20 blank slides for photos, text and shapes, with snapping to edges and centres.
 - **Film look:** teal shadows, warm highlights, grain and dust, on or off for each photo.
 - **Text:** 26 fonts that work offline, and colours picked from your photos.
-- **Export:** JPEG slides 2160 or 1080 px wide, as separate files, a .zip, or straight to the share sheet.
+- **Export:** all the slides or just some, as JPEGs 2160 or 1080 px wide: separate files, a .zip, or straight to the share sheet.
 - **On your device:** projects save by themselves and work without a connection. Back up everything as one .zip.
 
 To install it, open it in Chrome and choose **⋮ → Add to Home screen**.
@@ -41,8 +41,11 @@ These need the preview server running and Playwright with Chromium:
 
 | Command | What it does |
 | --- | --- |
-| `node scripts/check-tray.cjs` | Checks the editor's controls in a browser |
-| `node scripts/check-editing.cjs` | Checks saving, undo, swapping, projects and the picker in a browser |
+| `node scripts/check-tray.cjs` | Checks the editor's menus and their reach |
+| `node scripts/check-editing.cjs` | Checks saving, undo, swapping, projects and the picker |
+| `node scripts/check-film.cjs` | Checks the film look, on screen and in exports |
+| `node scripts/check-zoom.cjs` | Checks zooming the canvas |
+| `node scripts/check-level.cjs` | Checks that photos stay level while pinching |
 | `node scripts/shoot-docs.cjs` | Retakes the guide's pictures |
 | `node scripts/shoot-featured.cjs` | Redraws the template previews on the home screen |
 | `node bench/export-bench.cjs` | Times opening and exporting with 20 large photos |
@@ -68,9 +71,14 @@ src/
   fonts/      the font list and loading
   docs/       shows the guide and the article
   diagram/    "How it works", drawn with React Flow
+  ui/         shared pieces: sheets, theme, haptics
+  lib/        small helpers: colour, dates, downloads
+  perf/       the performance overlay
 templates/    the bundled layouts, as JSON
 content/      the guide and the article, in Markdown
 packages/     docs-reader, a documentation reader for any web app
+scripts/      browser checks, and the tools that make pictures and icons
+bench/        the export benchmark and its test project
 ```
 
 ## Deploy your own
