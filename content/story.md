@@ -1,8 +1,8 @@
-# I built a free carousel app with no ads, and didn't write a line of it
+# A 4am brain fart became a free carousel app with no ads
 
-I don't like apps that put ads in front of simple tools. They get in the way and slow down the experience for the person using them. A business needs a path to profit, but there are better ways to get there than ads on basic UI. If your app is great, the users will be there.
+I hate apps with ads. They take away from the experience for the user. Sure, making a profitable business should be a directional goal, but there are better ways to make money than hammering ads into simple UI functions and slowing everything down for the person using them. If your app is great, the users will be there.
 
-I also like building free apps that people can use, build on or learn from. It's my way of giving back to the community I learn from. The code is MIT licensed, and the templates and this article are CC BY 4.0.
+I also like building free apps that people can use, build on or learn from. It's a way of giving back to the community I learn from.
 
 So I made my own carousel collage maker: one wide canvas that splits into Instagram slides, so a photo can spill across the swipe. It's an original build with its own templates and design.
 
@@ -10,13 +10,13 @@ So I made my own carousel collage maker: one wide canvas that splits into Instag
 
 I knew where I'd use it, too: “I imagine using this more on my phone than anywhere else.” So it's built for Android, works offline, has no ads and no account, and photos never leave the device.
 
-It started as a 4am brain fart and turned into a full-scale project, done mostly on my phone. Claude Code wrote all of it. The first full version took about 100 minutes, from the first commit of the plan to the fourth merge, going by the git history. The thinking before that first commit isn't counted. Then I used it, wasn't happy, and had the whole interface redone later the same day.
+The brain fart became a full-scale project, done mostly on my phone. Claude Code and I built it together. I brought the idea, the decisions and the complaints; Claude brought the code. The first full version took about 100 minutes, from the first commit of the plan to the fourth merge, going by the git history. The thinking before that first commit isn't counted. Then I used it, wasn't happy, and had the whole interface redone later the same day.
 
 You're reading this inside the app it describes, which lives at [pratham-webdev.github.io/carousel-collage](https://pratham-webdev.github.io/carousel-collage/). The code is on GitHub at [pratham-webdev/carousel-collage](https://github.com/pratham-webdev/carousel-collage).
 
 ## Plan before code
 
-The first twenty minutes produced no app. The first eleven went on a plan and on picking it apart. I asked for a markdown plan, then asked for “an adversarial review with a subagent”: a second agent whose only job was to find holes. It questioned the scope, the font approach and the export sizes.
+The first eleven minutes produced no app, only a plan and an argument about it. I asked for a markdown plan, then asked for “an adversarial review with a subagent”: a second agent whose only job was to find holes. It questioned the scope, the font approach and the export sizes.
 
 The decisions were mine: fonts from the Google Fonts library, exports at 2×, “ignore iOS since I don't use an iphone”, no video, and “keep performance in mind”. The plan's performance budget now runs as a size check on every push.
 
@@ -76,11 +76,11 @@ So the live editing stayed and the menus moved. Undo and every tool now sit in o
 
 I also dropped an idea. I'd asked for photo editing on top, then decided “photo editing is best handled by the other tools”.
 
-![The editor and colour menu in light, the font menu and polaroid template in dark](docs/screens.webp "1400x875")
+![The same colour menu in two designs, labelled The one I binned and The one I kept](docs/before-after.webp "1440x810")
 
 ## The right skill at the right time
 
-A skill is a set of instructions Claude loads for one kind of work. It's tempting to switch them all on at the start. I used two, and *when* I used them mattered more than which ones.
+A skill is a set of instructions Claude loads for one kind of work. It's tempting to switch them all on at the start. I used two, plus one extra agent, and *when* I used them mattered more than which ones.
 
 - **Before any code:** a second agent, to attack the plan.
 - **Once the app worked:** the frontend design skill, to plan a new look.
@@ -89,11 +89,13 @@ A skill is a set of instructions Claude loads for one kind of work. It's temptin
 
 The design skill is the best example. The first time, I asked for “ultra modern and chic” and got the look I threw out the same day. The second time, I knew the problem was reaching the menus. It was the same skill with a better brief, and that's the design I kept.
 
-So picking skills is part of the planning. You need to know a skill well enough to say what it's good at, when it helps and when it gets in the way. While autosave is being built, design advice is only noise.
+So picking skills is part of the planning, and you have to be pragmatic about it. Certain skills only make sense at certain points, so you need to be intimately familiar with them. Nobody needs design advice while autosave is being built.
 
-The other half is context: deciding what I need to remember and what the AI does. It can only hold so much of a long conversation, and so can I. I kept the parts that needed me: why I was building this, what bugged me on the phone, and what to drop. The plan file kept the decisions and the milestones. Later, a short instructions file took over the rules I didn't want to repeat, like “show a sketch before changing how something looks”.
+The other half is context management: balancing how much I need to remember against how much my AI tool does. It can only hold so much of a long conversation, and so can I. I kept the parts that needed me: why I was building this, what bugged me on the phone, and what to drop. The plan file kept the decisions and the milestones. Later, a short instructions file took over the rules I didn't want to repeat, like “show a sketch before changing how something looks”.
 
-If I'd held on to everything, I'd have been the slow part. If I'd left it all to Claude, nobody would have noticed the menus were hard to reach.
+## What broke
+
+It wasn't all smooth. The first time I opened the live link, I got a white page. Later I had another agent review the code, and it found worse: leave a project while photos were still importing, and they landed in the next project you opened. One damaged template could blank the whole app. The tests hadn't caught either, and neither had I. They're fixed now, and it's why a second pair of eyes is worth having, even when it's another agent.
 
 ## Under the hood
 
@@ -102,6 +104,8 @@ If I'd held on to everything, I'd have been the slow part. If I'd left it all to
 - Zustand with undo history: a whole gesture or slider drag is one step
 - IndexedDB, so projects and photos stay on the device, with zip backup and restore
 - A web worker that decodes and resizes photos without freezing the editor
+
+It was about 6,000 lines of TypeScript at the 100-minute mark. It's about 7,600 now, with 190 tests.
 
 [See the parts and how they fit together](#/how-it-works).
 
@@ -117,13 +121,13 @@ So the reader became [its own small package](https://github.com/pratham-webdev/c
 
 The next project can have its documentation built in from the start. The guide sits next to the code, so a new feature and the words that explain it can go out in the same update.
 
-I didn't plan that. When I built the to-do app, it had no connection to this one. Things you build can look unrelated at the start and still come together later, and you only find out by building them.
+I didn't plan that. Things can come together even when they seem completely unconnected at the start.
 
 ## If you try this
 
 **Write the plan down, then have it attacked.** The review sharpened the plan before any code existed, and the plan file kept later sessions on the same page.
 
-**Ship in slices you can check.** With small milestones, each one came with tests, so “does it still work?” took a minute, not an afternoon.
+**Ship in slices you can check.** Small milestones meant I could check each one before starting the next.
 
 **Complain precisely.** “The keypad covers the canvas” got a precise fix. “Make mobile better” wouldn't have.
 
@@ -131,16 +135,14 @@ I didn't plan that. When I built the to-do app, it had no connection to this one
 
 ## Tools for a life of one
 
-I think the future is very specialised, personal tools, built on adaptive MCPs and APIs. This app and the five others I've built in December each cover a specific day-to-day need of mine. They may or may not fit in someone else's life.
+The future looks to be very specialised, personal tools, built on adaptive MCPs and APIs. This one and the five others I've built in December target a specific set of my day-to-day needs, and may or may not fit in someone else's life.
 
-AI now gives us the capacity to take on the parts of our lives that we find challenging or frustrating. Sometimes that just becomes a side project, like my tarot app.
+AI now lets us take on the areas of our lives we find challenging or frustrating. Or sometimes it just becomes a side project, like my tarot app thing.
 
-Can my life work without these new tools? Sure. Do I have fun building and using them? Yep.
+The keyword here is planning: planning enough, and understanding what your version of an acceptable MVP is going to be. Everything else is use, test, build and iterate, consistently. The job is now focused on the product experience and, with a little bit of applied development skill (yours or your tools'), usable engineering.
 
-The key is planning sufficiently, and understanding what your version of an acceptable MVP is going to be. Everything else is use, test, build and iterate, consistently. The job is now focused on the product experience and, with a little applied development skill (yours or your tools'), usable engineering.
+Overall, can my life work without these new tools? Sure. But do I have fun building and using them? Yep.
 
 ---
-
-I didn't read every line. What I did was use it every few minutes and say what was wrong. That turned out to be most of the job.
 
 *By pratham-webdev, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Sample artwork in the pictures, not real photos.*
