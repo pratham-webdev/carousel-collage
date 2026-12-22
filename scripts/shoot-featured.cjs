@@ -19,7 +19,11 @@ const IDS = ['that-was-3', 'film-reel-3', 'prints-on-a-view-3'];
     const file = readFileSync(path.join(root, `templates/${id}.json`), 'utf8');
     const t = JSON.parse(file);
     const data = await page.evaluate(async (json) => {
-      const blob = await (await fetch(await window.__collage.templateThumbnail(json, 210))).blob();
+      // Drawn large, then saved small: these load with the first screen.
+      const big = await createImageBitmap(await (await fetch(await window.__collage.templateThumbnail(json, 400))).blob());
+      const c = new OffscreenCanvas(Math.round((big.width / big.height) * 400), 400), x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high'; x.drawImage(big, 0, 0, c.width, c.height);
+      const blob = await c.convertToBlob({ type: 'image/webp', quality: 0.68 });
       return new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result.split(',')[1]); r.readAsDataURL(blob); });
     }, t);
     writeFileSync(path.join(root, `src/app/featured/${id}.webp`), Buffer.from(data, 'base64'));
