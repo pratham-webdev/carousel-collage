@@ -1,14 +1,20 @@
 # A 4am brain fart became a free carousel app with no ads
 
+![The app on a phone with a sunset photo open, between the words No and ads; the same sunset carries on in blue behind it](docs/story-cover.webp "1440x810")
+
 I hate apps with ads. They take away from the experience for the user. Sure, making a profitable business should be a directional goal, but there are better ways to make money than hammering ads into simple UI functions and slowing everything down for the person using them. If your app is great, the users will be there.
+
+![Two phones: Apps with ads, buried in banners and a pop-up, and This one, showing only the carousel](docs/story-ads.webp "1440x810")
 
 I also like building free apps that people can use, build on or learn from. It's a way of giving back to the community I learn from.
 
 So I made my own carousel collage maker: one wide canvas that splits into Instagram slides, so a photo can spill across the swipe. It's an original build with its own templates and design.
 
-![Three exported slides side by side; a sunset photo crosses from the first into the second](docs/cover.webp "1440x810")
+![One mountain photo split across three fanned-out slides, captioned One photo. Three slides.](docs/story-one-photo.webp "1440x810")
 
 I knew where I'd use it, too: “I imagine using this more on my phone than anywhere else.” So it's built for Android, works offline, has no ads and no account, and photos never leave the device.
+
+![Three giant zeros filled with photos: 0 ads, 0 accounts, 0 uploads](docs/story-zeros.webp "1440x810")
 
 The brain fart became a full-scale project, done mostly on my phone. Claude Code and I built it together. I brought the idea, the decisions and the complaints; Claude brought the code. The first full version took about 100 minutes, from the first commit of the plan to the fourth merge, going by the git history. The thinking before that first commit isn't counted. Then I used it, wasn't happy, and had the whole interface redone later the same day.
 
@@ -32,6 +38,8 @@ Each milestone ended with type checks, unit tests, a production build and the si
 | 81–91 | a full visual redesign |
 | 91–99 | typed values, one-slide templates, a polaroid |
 
+![The same carousel in five versions of the app: at 21, 38, 81 and 91 minutes, and now](docs/story-timeline.webp "1440x702")
+
 ## Planning goes round and round
 
 It's tempting to think of planning as one big prompt. For me it's a loop:
@@ -42,6 +50,8 @@ It's tempting to think of planning as one big prompt. For me it's a loop:
 4. A second agent attacks how it would be implemented.
 
 Then we go round again, until there's enough of an idea for a speedy MVP.
+
+![A loop of four steps: I ask, Claude builds, I cut, a second agent attacks, then round again until it is an MVP](docs/story-loop.webp "1440x810")
 
 Here that took eleven minutes and three rewrites of the plan. The reviewer went after the scope, the font approach and the export sizes. I added Google Fonts, 2× exports and a “make your own” mode. I cut video and iOS (“ignore iOS since I don't use an iphone”). I also asked to “keep performance in mind”, so the plan got a performance budget, and its size limits are now checked on every push.
 
@@ -71,9 +81,13 @@ A number field beside every slider. Text boxes also widen just enough to keep th
 
 Seven single-slide layouts in 4:5, 1:1 and 9:16, polaroid included.
 
+![Three phone screens: the crop menu, text sliders with number fields, and the template picker](docs/story-notes.webp "1440x810")
+
 ## Then I threw out the look
 
 Using it on a phone showed what the screenshots hid. The menus were hard to reach and took too much effort. I asked for alternatives and got three. My reply: “aren't all of these just color swaps rather than alts?” They were.
+
+![Three sketches of the same editor in white and blue, plum and peach, and black and yellow](docs/story-swaps.webp "1440x810")
 
 The next round changed how you edit, not only the colours. That helped me say what I wanted: “I still prefer today's iteration because it allows the user to configure and see in realtime. I have more issues with the menu design and how it is to reach”.
 
@@ -123,6 +137,8 @@ The first idea was to borrow that reader. The better one was to stop building it
 > “Let's build the parser to be reusable across all our projects so it's a drop in for any kind of documentation”
 
 So the reader became [its own small package](https://github.com/pratham-webdev/carousel-collage/tree/main/packages/docs-reader). Give it Markdown files and it gives you a full screen with an outline, callouts, and light and dark themes. It takes on the colours of whatever app it sits in, and it knows nothing about carousels.
+
+![The in-app guide on a phone, in the light and dark themes](docs/story-guide.webp "1440x810")
 
 The next project can have its documentation built in from the start. The guide sits next to the code, so a new feature and the words that explain it can go out in the same update.
 
