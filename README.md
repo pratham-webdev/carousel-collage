@@ -37,7 +37,7 @@ src/
   app/        routes (Home is eager, the editor is lazy-loaded)
   canvas/     Konva stage, element rendering, slide guides, viewport math
   editor/     editor page (toolbar, shortcuts)
-  docs/       the reader for the guide and the article
+  docs/       the guide and article, shown with packages/docs-reader
   diagram/    "How this app works": the app's flows, drawn with React Flow
   model/      types (rpx units), geometry, schema migration
   store/      Zustand store with undo/redo (zundo)
@@ -49,7 +49,7 @@ src/
   export/     export sheet, per-slide export, zip
 templates/    bundled template JSON
 content/      the guide and the article, in Markdown 
-packages/     docs-kit: Markdown to documentation, reusable in other projects
+packages/     docs-reader: the documentation reader, made to drop into any app
 bench/        export benchmark and its 10-slide fixture
 scripts/      icon generation
 ```

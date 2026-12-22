@@ -2,7 +2,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
-import { docsKit } from "@pratham-webdev/docs-kit/vite";
+import { docsReader } from "@pratham-webdev/docs-reader/vite";
 
 // GitHub Pages serves the app from /<repo>/, so the deploy workflow sets BASE_PATH.
 const base = process.env.BASE_PATH ?? "/";
@@ -11,7 +11,7 @@ export default defineConfig({
   base,
   plugins: [
     react(),
-    docsKit(),
+    docsReader(),
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["icons/favicon.svg"],

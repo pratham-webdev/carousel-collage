@@ -1,0 +1,52 @@
+{
+  "name": "@pratham-webdev/docs-reader",
+  "version": "0.1.0",
+  "description": "A drop-in documentation reader for any web app: give it Markdown files, get a guide with an outline, callouts and light and dark themes.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./reader.d.ts",
+      "default": "./reader.js"
+    },
+    "./render": {
+      "types": "./render.d.ts",
+      "default": "./render.js"
+    },
+    "./load": {
+      "types": "./load.d.ts",
+      "default": "./load.js"
+    },
+    "./react": {
+      "types": "./react.d.ts",
+      "default": "./react.js"
+    },
+    "./vite": {
+      "types": "./vite.d.ts",
+      "default": "./vite.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
+    },
+    "./reader.css": "./reader.css"
+  },
+  "dependencies": {
+    "marked": "^18.0.14"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "vite": ">=6"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  }
+}

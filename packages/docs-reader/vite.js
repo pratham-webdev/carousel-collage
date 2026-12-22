@@ -4,11 +4,11 @@ import { renderDoc } from "./render.js";
 /**
  * Import `.md` files as finished documents. They are rendered while building,
  * so the page ships no parser. `?raw` and other queries are left to Vite.
- * @type {typeof import("./vite.js").docsKit}
+ * @type {typeof import("./vite.js").docsReader}
  */
-export function docsKit(options) {
+export function docsReader(options) {
   return {
-    name: "docs-kit",
+    name: "docs-reader",
     enforce: "pre",
     load(id) {
       if (!id.endsWith(".md")) return null;
