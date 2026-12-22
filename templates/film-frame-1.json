@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "film-frame-1",
+  "name": "Film frame",
+  "tags": [
+    "1-slide",
+    "film",
+    "analogue",
+    "dark",
+    "story",
+    "tall"
+  ],
+  "slideCount": 1,
+  "aspect": "9:16",
+  "background": {
+    "type": "solid",
+    "color": "#000000"
+  },
+  "elements": [
+    {"kind": "shape", "id": "scratch1", "box": {"x": 70, "y": 508, "w": 940, "h": 2, "rotation": 0}, "shape": "rect", "fill": "rgba(255,235,225,.10)"},
+    {"kind": "shape", "id": "scratch2", "box": {"x": 70, "y": 1514, "w": 940, "h": 2, "rotation": 0}, "shape": "rect", "fill": "rgba(255,235,225,.14)"},
+    {"kind": "photoFrame", "id": "photo1", "box": {"x": 90, "y": 522, "w": 900, "h": 980, "rotation": 0}, "shape": "rect", "look": "film"},
+    {"kind": "text", "id": "edge1", "box": {"x": 76, "y": 470, "w": 120, "h": 42, "rotation": 0}, "text": "400", "font": {"family": "Archivo", "weight": 700, "style": "normal"}, "size": 34, "color": "#fdeedd", "align": "left", "letterSpacing": 1, "lineHeight": 1.2},
+    {"kind": "text", "id": "edge2", "box": {"x": 440, "y": 470, "w": 200, "h": 42, "rotation": 0}, "text": "44", "font": {"family": "Archivo", "weight": 700, "style": "normal"}, "size": 34, "color": "#fdeedd", "align": "center", "letterSpacing": 1, "lineHeight": 1.2},
+    {"kind": "text", "id": "edge3", "box": {"x": 640, "y": 470, "w": 364, "h": 42, "rotation": 0}, "text": "CAROUSEL", "font": {"family": "Archivo", "weight": 700, "style": "normal"}, "size": 34, "color": "#fdeedd", "align": "right", "letterSpacing": 2, "lineHeight": 1.2},
+    {"kind": "text", "id": "play", "box": {"x": 134, "y": 556, "w": 190, "h": 80, "rotation": 0}, "text": "PLAY", "font": {"family": "VT323", "weight": 400, "style": "normal"}, "size": 76, "color": "#f5f3ee", "align": "left", "lineHeight": 1.2},
+    {"kind": "shape", "id": "play-mark", "box": {"x": 290, "y": 586, "w": 24, "h": 28, "rotation": 0}, "shape": "path", "svgPath": "M0 0 L24 14 L0 28 Z", "fill": "#f5f3ee"},
+    {"kind": "text", "id": "stamp", "box": {"x": 400, "y": 1508, "w": 470, "h": 44, "rotation": 0}, "text": "'26 12 22  A F22  1/3", "font": {"family": "VT323", "weight": 400, "style": "normal"}, "size": 42, "color": "#d765c8", "align": "left", "lineHeight": 1.2},
+    {"kind": "shape", "id": "mark1", "box": {"x": 84, "y": 1526, "w": 44, "h": 24, "rotation": 0}, "shape": "path", "svgPath": "M0 0 L44 12 L0 24 Z", "fill": "#fdeedd"},
+    {"kind": "text", "id": "number", "box": {"x": 146, "y": 1518, "w": 80, "h": 42, "rotation": 0}, "text": "3", "font": {"family": "Archivo", "weight": 700, "style": "normal"}, "size": 34, "color": "#fdeedd", "align": "left", "lineHeight": 1.2},
+    {"kind": "shape", "id": "mark2", "box": {"x": 900, "y": 1526, "w": 44, "h": 24, "rotation": 0}, "shape": "path", "svgPath": "M0 0 L44 12 L0 24 Z", "fill": "#fdeedd"}
+  ]
+}

@@ -1,10 +1,13 @@
+import { transfer } from "comlink";
 import { ensureFonts, fontsIn } from "../fonts/loadFonts";
 import { SLIDE_W } from "../model/geometry";
 import { coverScale } from "../model/photoFit";
 import type { PhotoFill, Template } from "../model/types";
+import { isFilmId, photoIdOf } from "../photos/film";
+import { imageWorker } from "../photos/imageWorker";
 import { db } from "../storage/db";
 import {
-  canvasToBlob, isOnSlide, photoIdsOnSlide, releaseCanvas, renderSlide, type SlideImages,
+  canvasToBlob, imageIdOf, isOnSlide, photoIdsOnSlide, releaseCanvas, renderSlide, type SlideImages,
 } from "../render/renderSlide";
 
 export type ExportOptions = {
@@ -119,7 +122,7 @@ async function decodeForSlide(
       images.set(id, reuse);
       continue;
     }
-    const photo = await db.photos.get(id);
+    const photo = await db.photos.get(photoIdOf(id));
     if (!photo) {
       missing = true;
       continue;
@@ -127,15 +130,10 @@ async function decodeForSlide(
     // Largest on-screen size this photo is drawn at, in export pixels.
     let neededScale = 0;
     for (const el of doc.elements) {
-      if (el.kind === "photoFrame" && fills[el.id]?.blobId === id) {
-        const f = fills[el.id];
-        const s = coverScale(el.box.w, el.box.h, photo.width, photo.height, f.rotation) * f.zoom * pxPerRpx;
-        neededScale = Math.max(neededScale, s);
-      } else if (el.kind === "photo" && el.blobId === id) {
-        const f = el.fit;
-        const s = coverScale(el.box.w, el.box.h, photo.width, photo.height, f.rotation) * f.zoom * pxPerRpx;
-        neededScale = Math.max(neededScale, s);
-      }
+      if (imageIdOf(el, fills) !== id) continue;
+      const f = el.kind === "photo" ? el.fit : fills[el.id];
+      const s = coverScale(el.box.w, el.box.h, photo.width, photo.height, f.rotation) * f.zoom * pxPerRpx;
+      neededScale = Math.max(neededScale, s);
     }
     const scale = Math.min(1, neededScale || 1);
     const needW = Math.max(1, Math.ceil(photo.width * scale));
@@ -150,7 +148,8 @@ async function decodeForSlide(
       options.resizeQuality = "high";
     }
     try {
-      images.set(id, await createImageBitmap(source, options));
+      const bitmap = await createImageBitmap(source, options);
+      images.set(id, isFilmId(id) ? await imageWorker().film(transfer(bitmap, [bitmap])) : bitmap);
     } catch (err) {
       console.error(`Photo ${id} couldn't be decoded`, err);
       missing = true;

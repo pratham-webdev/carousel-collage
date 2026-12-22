@@ -1,6 +1,10 @@
+import { transfer } from "comlink";
 import { canvasSize, slideHeight } from "../model/geometry";
 import type { Template } from "../model/types";
-import { canvasToBlob, releaseCanvas, renderRegion } from "./renderSlide";
+import { isFilmId, photoIdOf } from "../photos/film";
+import { imageWorker } from "../photos/imageWorker";
+import { canvasToBlob, imageIdOf, releaseCanvas, renderRegion, type SlideImages } from "./renderSlide";
+import { loadSample, sampleFills } from "./samplePhotos";
 
 /**
  * Whole-carousel previews for the template picker (PLAN.md §7.2). Rendered one
@@ -22,6 +26,22 @@ function cacheKey(t: Template) {
   return `${t.id}:${JSON.stringify(t).length}`;
 }
 
+/** Sample photos for a preview. One that can't be loaded (offline) is left out: its frame is drawn empty. */
+async function sampleImages(ids: Set<string>): Promise<SlideImages> {
+  const images: SlideImages = new Map();
+  await Promise.all(
+    [...ids].map(async (id) => {
+      try {
+        const photo = await loadSample(photoIdOf(id));
+        images.set(id, isFilmId(id) ? await imageWorker().film(transfer(photo, [photo])) : photo);
+      } catch (err) {
+        console.warn(`No sample photo ${id}`, err);
+      }
+    }),
+  );
+  return images;
+}
+
 /** Object URL of a preview strip `heightPx` tall (CSS pixels × devicePixelRatio, capped at 2). */
 export function templateThumbnail(t: Template, heightPx = 200): Promise<string> {
   const key = `${cacheKey(t)}:${heightPx}`;
@@ -31,10 +51,12 @@ export function templateThumbnail(t: Template, heightPx = 200): Promise<string> 
       await idle();
       const ratio = Math.min(2, window.devicePixelRatio || 1);
       const { width } = canvasSize(t);
+      const fills = sampleFills(t);
+      const images = await sampleImages(new Set(t.elements.flatMap((el) => imageIdOf(el, fills) ?? [])));
       const canvas = await renderRegion({
         doc: t,
-        fills: {},
-        images: new Map(),
+        fills,
+        images,
         x0: 0,
         widthRpx: width,
         pxPerRpx: (heightPx * ratio) / slideHeight(t.aspect),
@@ -43,6 +65,7 @@ export function templateThumbnail(t: Template, heightPx = 200): Promise<string> 
         return URL.createObjectURL(await canvasToBlob(canvas, "image/webp", 0.85));
       } finally {
         releaseCanvas(canvas);
+        for (const image of images.values()) (image as ImageBitmap).close();
       }
     });
     queue = run.catch(() => {});

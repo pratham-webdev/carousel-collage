@@ -3,7 +3,9 @@ import { Circle, Ellipse, Group, Image as KImage, Rect, Text } from "react-konva
 import type Konva from "konva";
 import { clampFill, fillPlacement, newFill } from "../model/photoFit";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
+import { filmId } from "../photos/film";
 import { useEditorHandlers } from "./editorContext";
+import { FilmOverlay } from "./FilmOverlay";
 import { usePhotoImage } from "./PhotoSource";
 
 const PLACEHOLDER_FILL = "#d8d2c6";
@@ -30,7 +32,10 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
     () => (el.kind === "photoFrame" ? fillProp : { blobId: el.blobId, ...el.fit }),
     [el, fillProp],
   );
-  const image = usePhotoImage(fill?.blobId);
+  const film = usePhotoImage(el.look === "film" && fill ? filmId(fill.blobId) : undefined);
+  // The plain photo stands in while its film version is being made, and is let go of after.
+  const plain = usePhotoImage(film ? undefined : fill?.blobId);
+  const image = film ?? plain;
   const imageRef = useRef<Konva.Image>(null);
   // The whole photo, dimmed, outside the crop window: shows what is being cut.
   const ghostRef = useRef<Konva.Image>(null);
@@ -290,6 +295,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
             />
           )
         )}
+        {el.look === "film" && image && <FilmOverlay id={el.id} w={w} h={h} />}
       </Group>
       {border && border.width > 0 && (
         shape === "circle" ? (

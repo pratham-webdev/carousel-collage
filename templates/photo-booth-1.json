@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "photo-booth-1",
+  "name": "Photo booth",
+  "tags": [
+    "1-slide",
+    "story",
+    "booth",
+    "tall",
+    "friends"
+  ],
+  "slideCount": 1,
+  "aspect": "9:16",
+  "background": {
+    "type": "solid",
+    "color": "#2b2b2b"
+  },
+  "elements": [
+    {"kind": "photoFrame", "id": "wall", "box": {"x": 0, "y": 0, "w": 1080, "h": 1920, "rotation": 0}, "shape": "rect"},
+    {"kind": "shape", "id": "strip-shade", "box": {"x": 346.22, "y": 225.42, "w": 420, "h": 1510, "rotation": -6}, "shape": "rect", "fill": "rgba(0,0,0,.28)"},
+    {"kind": "shape", "id": "strip", "box": {"x": 330, "y": 205, "w": 420, "h": 1510, "rotation": -6}, "shape": "rect", "fill": "#fbfaf7"},
+    {"kind": "photoFrame", "id": "photo1", "box": {"x": 297.46, "y": 234.07, "w": 368, "h": 338, "rotation": -6}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo2", "box": {"x": 334.26, "y": 584.14, "w": 368, "h": 338, "rotation": -6}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo3", "box": {"x": 371.05, "y": 934.21, "w": 368, "h": 338, "rotation": -6}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo4", "box": {"x": 407.85, "y": 1284.28, "w": 368, "h": 338, "rotation": -6}, "shape": "rect"},
+    {"kind": "text", "id": "date", "box": {"x": 429.8, "y": 1637.13, "w": 368, "h": 50, "rotation": -6}, "text": "22.12.26", "font": {"family": "Inter", "weight": 500, "style": "normal"}, "size": 36, "color": "#161616", "align": "center", "letterSpacing": -0.5, "lineHeight": 1.2}
+  ]
+}

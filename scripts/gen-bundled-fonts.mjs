@@ -3,12 +3,14 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const FAMILIES = [
-  ["Inter", "sans"], ["Montserrat", "sans"], ["Poppins", "sans"], ["DM Sans", "sans"], ["Space Grotesk", "sans"], ["Archivo", "sans"],
-  ["Playfair Display", "serif"], ["DM Serif Display", "serif"], ["Cormorant Garamond", "serif"], ["Fraunces", "serif"], ["Lora", "serif"],
+  ["Inter", "sans"], ["Inter Display", "sans"], ["Montserrat", "sans"], ["Poppins", "sans"], ["DM Sans", "sans"], ["Space Grotesk", "sans"], ["Archivo", "sans"],
+  ["Playfair Display", "serif"], ["DM Serif Display", "serif"], ["Instrument Serif", "serif"], ["Cormorant Garamond", "serif"], ["Fraunces", "serif"], ["Lora", "serif"],
   ["Bebas Neue", "display"], ["Anton", "display"], ["Abril Fatface", "display"], ["Syne", "display"], ["Unbounded", "display"],
   ["Caveat", "script"], ["Dancing Script", "script"], ["Pacifico", "script"], ["Homemade Apple", "script"], ["Satisfy", "script"],
-  ["Space Mono", "mono"], ["JetBrains Mono", "mono"],
+  ["Space Mono", "mono"], ["JetBrains Mono", "mono"], ["VT323", "mono"],
 ];
+// Cuts of a family that ship in its own package, listed under their own name.
+const CUTS = { "Inter Display": { id: "inter", axis: "opsz" } };
 const WEIGHT_CAP = [300, 900];
 const STEPS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 
@@ -16,7 +18,7 @@ const imports = [];
 const entries = [];
 let n = 0;
 for (const [family, category] of FAMILIES) {
-  const id = family.toLowerCase().replace(/ /g, "-");
+  const { id, axis } = CUTS[family] ?? { id: family.toLowerCase().replace(/ /g, "-"), axis: "wght" };
   let pkg = `@fontsource-variable/${id}`;
   let variable = true;
   try {
@@ -29,12 +31,12 @@ for (const [family, category] of FAMILIES) {
   const faces = [];
   let weights;
   if (variable) {
-    const css = readFileSync(`node_modules/${pkg}/wght.css`, "utf8");
+    const css = readFileSync(`node_modules/${pkg}/${axis}.css`, "utf8");
     const [, lo, hi] = css.match(/font-weight: (\d+) (\d+)/);
     const range = [Number(lo), Number(hi)];
     weights = STEPS.filter((w) => w >= range[0] && w <= range[1] && w >= WEIGHT_CAP[0] && w <= WEIGHT_CAP[1]);
     for (const style of ["normal", "italic"]) {
-      const f = `${id}-latin-wght-${style}.woff2`;
+      const f = `${id}-latin-${axis}-${style}.woff2`;
       if (!files.includes(f)) continue;
       const v = `f${n++}`;
       imports.push(`import ${v} from "${pkg}/files/${f}?url";`);

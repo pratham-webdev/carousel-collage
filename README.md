@@ -8,9 +8,10 @@ Make one wide picture, split it into slides, and post it as a seamless Instagram
 
 ## What it does
 
-- **Templates:** 13 layouts for one or several slides. Fill the frames with photos and change the words. You can save your own layouts too.
+- **Templates:** 12 layouts for one or several slides. Fill the frames with photos and change the words. You can save your own layouts too.
 - **Make your own:** 1 to 20 blank slides for photos, text and shapes, with snapping to edges and centres.
-- **Text:** 23 fonts that work offline, and colours picked from your photos.
+- **Film look:** teal shadows, warm highlights, grain and dust, on or off for each photo.
+- **Text:** 26 fonts that work offline, and colours picked from your photos.
 - **Export:** JPEG slides 2160 or 1080 px wide, as separate files, a .zip, or straight to the share sheet.
 - **On your device:** projects save by themselves and work without a connection. Back up everything as one .zip.
 
@@ -79,4 +80,5 @@ packages/     docs-reader, a documentation reader for any web app
 
 - Code: [MIT](LICENSE)
 - [Templates](templates/LICENSE.md), and the [guide and article](content/LICENSE.md): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Use and adapt them, with credit.
+- Sample photos in the template previews: [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), by [the people credited here](templates/samples/README.md)
 - Fonts: their own licences, the SIL Open Font License or Apache 2.0

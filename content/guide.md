@@ -12,7 +12,7 @@ You can also use it in the browser, on a phone or a computer.
 
 There are two ways in from the home screen.
 
-- **Templates** have the layout done. You fill the frames with photos and change the words. There are layouts for one slide and for several.
+- **Templates** have the layout done. You fill the frames with photos and change the words. There are layouts for one slide and for several, including three that look like a strip of film. The photos in the previews are other people's, credited [at the end](#/docs/guide?at=photo-credits), and don't come with the layout.
 - **Make your own** starts empty. Choose how many slides (up to 20), their shape and a background.
 
 ![The Make your own screen, with the number of slides, their shape and the background](docs/make-*.webp "560x1141")
@@ -38,6 +38,8 @@ In your own layout:
 
 In a template, tap a photo, then **Adjust** to move, zoom and straighten it inside its frame. **Replace** swaps the photo and keeps the frame.
 
+**Film**, in the same row, gives a photo teal shadows, warm highlights, grain and a little dust. Tap it again for the original. If you have more photos, **Film on all** does the rest in one go. Your photo itself is never changed.
+
 ![Adjusting a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
 
 Drag an empty part of the canvas to move along the slides.
@@ -55,7 +57,7 @@ On a computer, hold Ctrl and scroll. Photos can look a little soft up close. You
 Tap some text to select it, then use the tools at the bottom:
 
 - **Edit** opens the keyboard. A double tap on the text does the same.
-- **Font** has 23 Google Fonts, their weights and italics.
+- **Font** has 26 Google Fonts, their weights and italics.
 - **Style** has size, line height, spacing and alignment. Drag a slider, or tap the number and type one.
 - **Colour** has greys from black to white, six solid colours, and colours taken from your own photos. Tap **+** for any other colour, and watch the text change as you drag.
 
@@ -91,3 +93,35 @@ Your projects live only in this browser, on this device. Uninstalling the app or
 ## Look under the hood
 
 [See how the app works](#/how-it-works), drawn as a carousel, or read [how it was built](#/docs/story).
+
+## Photo credits
+
+The template previews show photos by the people below, found through [Open Images](https://storage.googleapis.com/openimages/web/index.html) and shared under [Creative Commons Attribution 2.0](https://creativecommons.org/licenses/by/2.0/). Thank you, all of you. Each one was made smaller, the previews crop them, and some have the film look on top.
+
+- [Algérie - Oranie](https://www.flickr.com/photos/mayanais/5800318405/) by Maya-Anaïs Yataghène
+- [San Francisco, under the Golden Gate Bridge](https://www.flickr.com/photos/15278896@N08/5612907125/) by Maia Duerr
+- [Dunes 1](https://www.flickr.com/photos/kevingessner/13593071304) by Kevin Gessner
+- [Shady Structure](https://www.flickr.com/photos/derek-john-lee/20841025128) by Derek Lee
+- [My Okinawa Trip / 沖縄旅行](https://www.flickr.com/photos/umezy12/8573802600) by Yusuke Umezawa
+- [Westfield has anti aliased paving.](https://www.flickr.com/photos/cmmorrison/4644732125/) by mac morrison
+- [Centerpoint Ferry Port Docking Station](https://www.flickr.com/photos/qubodup/14609500284) by Iwan Gabovitch
+- ['Big Daddy'](https://www.flickr.com/photos/asx999888/3667981139) by Alex Smith
+- [hdr](https://www.flickr.com/photos/sarub/13888903744) by Saru
+- [Outside view of the Colosseum](https://www.flickr.com/photos/avinashkunnath/3760247526) by Avinash Kunnath
+- [Beautiful beach](https://www.flickr.com/photos/christianhaugen/3314001866) by Christian Haugen
+- [IMG\_2499](https://www.flickr.com/photos/paoloattivissimo/6928984625) by Paolo Attivissimo
+- [2013-08-14 at 11-38-00](https://www.flickr.com/photos/balabanovic/15156932662) by balabanovic
+- [Making caramel apple cinnamon rolls](https://www.flickr.com/photos/joyosity/15519385738) by Joy
+- [Apple and pistachio frangipane tart](https://www.flickr.com/photos/studiomohawk/4786535651) by Yuya Saito
+- [Lush cherries](https://www.flickr.com/photos/moondance38/14344194724) by sailn1
+- [IMG\_7058](https://www.flickr.com/photos/dbgg1979/4034890388) by dbgg1979
+- [The most awesome blueberry pancakes ever!](https://www.flickr.com/photos/rasmusknutsson/4102218619) by Rasmus Zwickson
+- [IMG\_20120408\_181206](https://www.flickr.com/photos/moedusa/7056941345) by moedusa
+- [a cat roaming the streets at sunpoint (2)](https://www.flickr.com/photos/icanchangethisright/4730790029) by Bradley Gordon
+- [day one ruffy the local](https://www.flickr.com/photos/jackberry/3742528336) by Jack Berry
+- [Hills near Pisa](https://www.flickr.com/photos/inyucho/8745465414) by inyucho
+- [Untitled](https://www.flickr.com/photos/e-licious/15439986495/) by Elaine
+- [Red Tulips](https://www.flickr.com/photos/76316120@N02/16276869707) by Pamela Kelly
+- [DSC\_3472](https://www.flickr.com/photos/mkwilliams/2963238511/) by A Continuous Lean
+- [IMG\_1859.JPG](https://www.flickr.com/photos/vkurland/350460877) by Vadim Kurland
+- [My New Favorite Thing: Radio Shack Emergency Crank Radio](https://www.flickr.com/photos/juggernautco/319542302) by Daniel X. O'Neil

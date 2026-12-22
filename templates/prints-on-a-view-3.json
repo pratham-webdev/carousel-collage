@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "prints-on-a-view-3",
+  "name": "Prints on a view",
+  "tags": [
+    "3-slide",
+    "travel",
+    "panorama",
+    "prints"
+  ],
+  "slideCount": 3,
+  "aspect": "4:5",
+  "background": {
+    "type": "solid",
+    "color": "#161616"
+  },
+  "elements": [
+    {"kind": "photoFrame", "id": "view", "box": {"x": 0, "y": 0, "w": 3240, "h": 1350, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "print1", "box": {"x": 250, "y": 330, "w": 580, "h": 740, "rotation": 0}, "shape": "rect", "border": {"width": 16, "color": "#ffffff"}, "shadow": {"blur": 40, "offsetY": 16, "color": "rgba(0,0,0,.35)"}},
+    {"kind": "photoFrame", "id": "print2", "box": {"x": 1210, "y": 190, "w": 460, "h": 580, "rotation": 0}, "shape": "rect", "border": {"width": 16, "color": "#ffffff"}, "shadow": {"blur": 40, "offsetY": 16, "color": "rgba(0,0,0,.35)"}},
+    {"kind": "photoFrame", "id": "print3", "box": {"x": 1500, "y": 660, "w": 460, "h": 460, "rotation": 0}, "shape": "rect", "border": {"width": 16, "color": "#ffffff"}, "shadow": {"blur": 40, "offsetY": 16, "color": "rgba(0,0,0,.35)"}},
+    {"kind": "photoFrame", "id": "print4", "box": {"x": 2410, "y": 330, "w": 580, "h": 740, "rotation": 0}, "shape": "rect", "border": {"width": 16, "color": "#ffffff"}, "shadow": {"blur": 40, "offsetY": 16, "color": "rgba(0,0,0,.35)"}},
+    {"kind": "text", "id": "caption", "box": {"x": 250, "y": 1200, "w": 580, "h": 60, "rotation": 0}, "text": "four days by the sea", "font": {"family": "Inter", "weight": 500, "style": "normal"}, "size": 40, "color": "#ffffff", "align": "center", "letterSpacing": -0.5, "lineHeight": 1.2}
+  ]
+}

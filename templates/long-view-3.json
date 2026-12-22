@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "long-view-3",
+  "name": "Long view",
+  "tags": [
+    "3-slide",
+    "panorama",
+    "landscape",
+    "minimal"
+  ],
+  "slideCount": 3,
+  "aspect": "4:5",
+  "background": {
+    "type": "solid",
+    "color": "#ffffff"
+  },
+  "elements": [
+    {"kind": "photoFrame", "id": "photo", "box": {"x": 120, "y": 300, "w": 3000, "h": 750, "rotation": 0}, "shape": "rect"},
+    {"kind": "text", "id": "place", "box": {"x": 120, "y": 1085, "w": 800, "h": 60, "rotation": 0}, "text": "Halfway up, looking back", "font": {"family": "Inter", "weight": 500, "style": "normal"}, "size": 40, "color": "#161616", "align": "left", "letterSpacing": -0.6, "lineHeight": 1.2},
+    {"kind": "text", "id": "date", "box": {"x": 2320, "y": 1085, "w": 800, "h": 60, "rotation": 0}, "text": "14 September", "font": {"family": "Inter", "weight": 500, "style": "normal"}, "size": 40, "color": "#161616", "align": "right", "letterSpacing": -0.6, "lineHeight": 1.2}
+  ]
+}

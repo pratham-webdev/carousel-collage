@@ -21,7 +21,7 @@ const photo = (id: string): StoredPhoto => ({
   createdAt: 1,
 });
 
-const template = () => loadBundledTemplate("hero-spill-3")!;
+const template = () => loadBundledTemplate("good-things-3")!;
 
 beforeEach(async () => {
   await db.projects.clear();
@@ -151,7 +151,7 @@ describe("user templates", () => {
     expect(all.at(-1)).toMatchObject({ source: "mine", template: { id: "u-1", name: "Mine" } });
     expect(all[0].source).toBe("bundled");
     expect((await findTemplate("u-1"))?.name).toBe("Mine");
-    expect((await findTemplate("film-strip-3"))?.id).toBe("film-strip-3");
+    expect((await findTemplate("film-reel-3"))?.id).toBe("film-reel-3");
 
     const backup = await createBackup();
     await db.templates.clear();

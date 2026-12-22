@@ -42,6 +42,12 @@ export default defineConfig({
             handler: "StaleWhileRevalidate",
             options: { cacheName: "docs-pictures" },
           },
+          // So are the photos in the template previews. Their names change with their content.
+          {
+            urlPattern: ({ url }) => url.pathname.includes("/assets/") && url.pathname.endsWith(".webp"),
+            handler: "CacheFirst",
+            options: { cacheName: "sample-photos", expiration: { maxEntries: 60 } },
+          },
         ],
       },
     }),
