@@ -32,13 +32,20 @@ Each milestone ended with type checks, unit tests, a production build and the si
 | 81–91 | a full visual redesign |
 | 91–99 | typed values, one-slide templates, a polaroid |
 
-## The plan and my notes were the spec
+## Planning goes round and round
 
-The first eleven minutes produced no app, only a plan and an argument about it. I asked for a markdown plan, then asked for “an adversarial review with a subagent”: a second agent whose only job was to find holes. It questioned the scope, the font approach and the export sizes.
+It's tempting to think of planning as one big prompt. For me it's a loop:
 
-The decisions were mine: fonts from the Google Fonts library, exports at 2×, “ignore iOS since I don't use an iphone”, no video, and “keep performance in mind”. The plan's performance budget now runs as a size check on every push.
+1. I ask questions and say what I want.
+2. Claude builds on it.
+3. I cut what's not needed.
+4. A second agent attacks how it would be implemented.
 
-That was the first half of the spec. The other half came once it ran: using it and saying what bugged me. Here's what I typed, and what came back.
+Then we go round again, until there's enough of an idea for a speedy MVP.
+
+Here that took eleven minutes and three rewrites of the plan. The reviewer went after the scope, the font approach and the export sizes. I added Google Fonts, 2× exports and a “make your own” mode. I cut video and iOS (“ignore iOS since I don't use an iphone”). I also asked to “keep performance in mind”, so the plan got a performance budget, and its size limits are now checked on every push.
+
+Everything after that moved into the spec, and the spec was mostly my notes. Once the app ran, I used it and said what bugged me. Here's what I typed, and what came back.
 
 > “currently the keypad on the screen covers the canvas”
 
