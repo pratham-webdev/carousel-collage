@@ -26,6 +26,7 @@ export function templateFromDoc(doc: Template, name: string, id = USER_TEMPLATE_
       ...(el.cornerRadius ? { cornerRadius: el.cornerRadius } : {}),
       ...(el.border ? { border: { ...el.border } } : {}),
       ...(el.shadow ? { shadow: { ...el.shadow } } : {}),
+      ...(el.look ? { look: el.look } : {}),
     };
     return frame;
   });

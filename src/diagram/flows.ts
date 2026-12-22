@@ -66,7 +66,7 @@ export const PARTS: Record<PartId, Part> = {
   },
   templates: {
     name: "Templates", sub: "Built in, and yours", kind: "stored",
-    about: "13 layouts ship with the app as JSON files. Ones you save go in IndexedDB, with every photo turned back into an empty frame.",
+    about: "12 layouts ship with the app as JSON files. Ones you save go in IndexedDB, with every photo turned back into an empty frame.",
     files: ["src/templates.ts", "src/storage/templates.ts"],
   },
   editor: {

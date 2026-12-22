@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
-import { expose } from "comlink";
+import { expose, transfer } from "comlink";
+import { filmPixels } from "../photos/film";
 
 /**
  * Image work off the main thread (PLAN.md §7.3): decoding full-size photos and
@@ -55,6 +56,36 @@ async function encode(bitmap: ImageBitmap, quality: number): Promise<Blob> {
   return blob;
 }
 
-const api = { process };
+/** The film look, on a photo of any size, decoded or not. Returns an image of the same size. */
+async function film(source: ImageBitmap | Blob): Promise<ImageBitmap> {
+  const photo = source instanceof Blob ? await createImageBitmap(source) : source;
+  const { width, height } = photo;
+  try {
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("No 2D context in worker");
+    ctx.drawImage(photo, 0, 0);
+    const src = ctx.getImageData(0, 0, width, height).data;
+    // Shrinking and enlarging is a cheap blur. Its size follows the photo, so a
+    // preview and a full-size export get the same look.
+    const by = Math.max(2, (Math.max(width, height) / 1000) * 4);
+    const small = new OffscreenCanvas(Math.max(1, Math.round(width / by)), Math.max(1, Math.round(height / by)));
+    const smallCtx = small.getContext("2d");
+    if (!smallCtx) throw new Error("No 2D context in worker");
+    smallCtx.imageSmoothingQuality = "high";
+    smallCtx.drawImage(photo, 0, 0, small.width, small.height);
+    ctx.clearRect(0, 0, width, height);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(small, 0, 0, width, height);
+    const soft = ctx.getImageData(0, 0, width, height).data;
+    canvas.width = canvas.height = 0;
+    const result = await createImageBitmap(new ImageData(filmPixels(src, soft, width, height), width, height));
+    return transfer(result, [result]);
+  } finally {
+    photo.close();
+  }
+}
+
+const api = { process, film };
 export type ImageWorkerApi = typeof api;
 expose(api);

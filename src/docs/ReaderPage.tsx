@@ -1,7 +1,8 @@
 import { icons } from "@pratham-webdev/docs-reader";
 import { DocsReader } from "@pratham-webdev/docs-reader/react";
 import "@pratham-webdev/docs-reader/reader.css";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { DOCS } from "./docs";
 import "./reader.css";
 
@@ -12,6 +13,11 @@ const LINKS = [{ href: "#/how-it-works", label: "Diagram", title: "How it works"
 export default function ReaderPage() {
   const { slug = DOCS[0].slug } = useParams();
   const navigate = useNavigate();
+  // `?at=<heading id>` opens a document at one of its sections.
+  const at = useSearchParams()[0].get("at");
+  useEffect(() => {
+    if (at) document.getElementById(at)?.scrollIntoView();
+  }, [slug, at]);
   return (
     <DocsReader
       className="app-docs"

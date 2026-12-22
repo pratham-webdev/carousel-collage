@@ -25,6 +25,8 @@ export type FontRef = { family: string; weight: number; style: "normal" | "itali
 
 export type Border = { width: number; color: string };
 export type Shadow = { blur: number; offsetY: number; color: string };
+/** A look applied when a photo is drawn. The stored photo never changes. */
+export type PhotoLook = "film";
 
 export type PhotoFrameElement = {
   kind: "photoFrame";
@@ -35,6 +37,7 @@ export type PhotoFrameElement = {
   svgPath?: string;
   border?: Border;
   shadow?: Shadow;
+  look?: PhotoLook;
 };
 
 /**
@@ -51,6 +54,7 @@ export type PhotoElement = {
   cornerRadius?: number;
   border?: Border;
   shadow?: Shadow;
+  look?: PhotoLook;
 };
 
 export type TextElement = {
@@ -78,7 +82,9 @@ export type ShapeElement = {
   kind: "shape";
   id: string;
   box: Box;
-  shape: "rect" | "ellipse" | "line";
+  shape: "rect" | "ellipse" | "line" | "path";
+  /** The outline of a "path", in rpx from the box's top-left corner. */
+  svgPath?: string;
   fill?: string;
   stroke?: Border;
 };

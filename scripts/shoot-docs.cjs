@@ -49,7 +49,7 @@ async function shoot(browser, scheme) {
     writeFileSync(`public/docs/${name}-${scheme}.webp`, Buffer.from(webp, 'base64'));
   };
   await page.goto(at('?debug#/make')); await page.waitForSelector('.make-start'); await page.waitForTimeout(300); await save('make');
-  await page.goto(at('?debug#/new/hero-spill-3')); await page.waitForURL(/#\/p\//); await page.waitForSelector('canvas');
+  await page.goto(at('?debug#/new/good-things-3')); await page.waitForURL(/#\/p\//); await page.waitForSelector('canvas');
   await page.setInputFiles('[data-testid="photo-input"]', files);
   await page.waitForFunction(() => Object.keys(window.__collage.store.getState().fills).length === 4);
   const select = (kind) => page.evaluate((k) => { const s = window.__collage.store.getState(); s.select(s.doc.elements.find((e) => e.kind === k).id); }, kind);

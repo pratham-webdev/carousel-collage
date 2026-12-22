@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "good-things-3",
+  "name": "Good things lately",
+  "tags": [
+    "3-slide",
+    "list",
+    "favourites",
+    "bold",
+    "lifestyle"
+  ],
+  "slideCount": 3,
+  "aspect": "4:5",
+  "background": {
+    "type": "solid",
+    "color": "#3d0d1c"
+  },
+  "elements": [
+    {"kind": "photoFrame", "id": "photo1", "box": {"x": 0, "y": 0, "w": 1080, "h": 1350, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo2", "box": {"x": 1080, "y": 0, "w": 1080, "h": 545, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo3", "box": {"x": 1080, "y": 675, "w": 1080, "h": 545, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo4", "box": {"x": 2160, "y": 0, "w": 1080, "h": 1220, "rotation": 0}, "shape": "rect"},
+    {"kind": "text", "id": "title", "box": {"x": 60, "y": 690, "w": 980, "h": 620, "rotation": 0}, "text": "good\nthings\nlately", "font": {"family": "Inter Display", "weight": 600, "style": "normal"}, "size": 200, "color": "#ffc9de", "align": "left", "letterSpacing": -7, "lineHeight": 1.0},
+    {"kind": "text", "id": "line1", "box": {"x": 1120, "y": 574, "w": 1000, "h": 80, "rotation": 0}, "text": "cherries by the kilo", "font": {"family": "Inter Display", "weight": 500, "style": "normal"}, "size": 56, "color": "#ffc9de", "align": "left", "letterSpacing": -2, "lineHeight": 1.2},
+    {"kind": "text", "id": "line2", "box": {"x": 1120, "y": 1249, "w": 1000, "h": 80, "rotation": 0}, "text": "buns before anyone is up", "font": {"family": "Inter Display", "weight": 500, "style": "normal"}, "size": 56, "color": "#ffc9de", "align": "left", "letterSpacing": -2, "lineHeight": 1.2},
+    {"kind": "text", "id": "line3", "box": {"x": 2200, "y": 1249, "w": 1000, "h": 80, "rotation": 0}, "text": "one very long swim", "font": {"family": "Inter Display", "weight": 500, "style": "normal"}, "size": 56, "color": "#ffc9de", "align": "left", "letterSpacing": -2, "lineHeight": 1.2}
+  ]
+}

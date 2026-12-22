@@ -1,35 +1,33 @@
 import { migrateTemplate } from "./model/migrate";
 import type { Template } from "./model/types";
-import polaroid1 from "../templates/polaroid-1.json";
-import galleryPrint1 from "../templates/gallery-print-1.json";
-import coverStory1 from "../templates/cover-story-1.json";
-import contactSheet1 from "../templates/contact-sheet-1.json";
-import diptych1 from "../templates/diptych-1.json";
-import squareTrio1 from "../templates/square-trio-1.json";
-import storyStack1 from "../templates/story-stack-1.json";
-import circleSpotlight2 from "../templates/circle-spotlight-2.json";
-import filmStrip3 from "../templates/film-strip-3.json";
-import gridDiary3 from "../templates/grid-diary-3.json";
-import heroSpill3 from "../templates/hero-spill-3.json";
-import panoramaCaption3 from "../templates/panorama-caption-3.json";
-import staggeredPolaroids4 from "../templates/staggered-polaroids-4.json";
+import thatWas3 from "../templates/that-was-3.json";
+import printsOnAView3 from "../templates/prints-on-a-view-3.json";
+import goodThings3 from "../templates/good-things-3.json";
+import filmReel3 from "../templates/film-reel-3.json";
+import loosePrints3 from "../templates/loose-prints-3.json";
+import longView3 from "../templates/long-view-3.json";
+import filmStrips2 from "../templates/film-strips-2.json";
+import thisOrThat2 from "../templates/this-or-that-2.json";
+import filmFrame1 from "../templates/film-frame-1.json";
+import photoBooth1 from "../templates/photo-booth-1.json";
+import weekendCover1 from "../templates/weekend-cover-1.json";
+import eightAndAWord1 from "../templates/eight-and-a-word-1.json";
 
 /** Templates bundled with the app (JSON files in /templates), in picker order. */
 const BUNDLED: Record<string, unknown> = {
-  "hero-spill-3": heroSpill3,
-  "film-strip-3": filmStrip3,
-  "staggered-polaroids-4": staggeredPolaroids4,
-  "panorama-caption-3": panoramaCaption3,
-  "grid-diary-3": gridDiary3,
-  "circle-spotlight-2": circleSpotlight2,
+  "that-was-3": thatWas3,
+  "prints-on-a-view-3": printsOnAView3,
+  "good-things-3": goodThings3,
+  "film-reel-3": filmReel3,
+  "loose-prints-3": loosePrints3,
+  "long-view-3": longView3,
+  "film-strips-2": filmStrips2,
+  "this-or-that-2": thisOrThat2,
   // One-slide layouts
-  "polaroid-1": polaroid1,
-  "gallery-print-1": galleryPrint1,
-  "cover-story-1": coverStory1,
-  "contact-sheet-1": contactSheet1,
-  "diptych-1": diptych1,
-  "square-trio-1": squareTrio1,
-  "story-stack-1": storyStack1,
+  "film-frame-1": filmFrame1,
+  "photo-booth-1": photoBooth1,
+  "weekend-cover-1": weekendCover1,
+  "eight-and-a-word-1": eightAndAWord1,
 };
 
 export function bundledTemplateIds(): string[] {

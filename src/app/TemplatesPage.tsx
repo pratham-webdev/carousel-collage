@@ -117,6 +117,9 @@ export default function TemplatesPage() {
           ))}
         </ul>
       )}
+      {shown.some((e) => e.source === "bundled") && (
+        <p className="muted small sample-credits"><Link to="/docs/guide?at=photo-credits">Who took the photos in these previews</Link></p>
+      )}
     </main>
   );
 }

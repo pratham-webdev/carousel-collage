@@ -1,5 +1,5 @@
 import { memo, useCallback, useRef } from "react";
-import { Ellipse, Group, Line, Rect, Text } from "react-konva";
+import { Ellipse, Group, Line, Path, Rect, Text } from "react-konva";
 import type Konva from "konva";
 import type { Element, PhotoFill, ShapeElement, TextElement } from "../model/types";
 import { useEditorHandlers } from "./editorContext";
@@ -149,6 +149,8 @@ function ShapeInner({ el }: { el: ShapeElement }) {
       return <Rect width={w} height={h} {...common} />;
     case "ellipse":
       return <Ellipse x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} {...common} />;
+    case "path":
+      return <Path data={el.svgPath ?? ""} {...common} />;
     case "line":
       return (
         <>

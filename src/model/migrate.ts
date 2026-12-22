@@ -26,6 +26,8 @@ function isDrawable(el: Record<string, unknown>): boolean {
       return typeof el.blobId === "string" && isObject(el.fit) && allNumbers(el.fit, ["zoom", "offsetX", "offsetY", "rotation"]);
     case "sticker":
       return isObject(el.asset);
+    case "shape":
+      return el.shape !== "path" || typeof el.svgPath === "string";
     default:
       return typeof el.kind === "string";
   }

@@ -7,6 +7,7 @@ import Konva from "konva";
 import { SLIDE_W, boxBounds, slideHeight } from "../model/geometry";
 import type { Element, PhotoFill, Template } from "../model/types";
 import { PhotoSourceProvider, type PhotoSource } from "../canvas/PhotoSource";
+import { filmId } from "../photos/film";
 import { SceneBackground, SceneElements } from "../canvas/SceneContent";
 
 export type SlideImages = Extract<PhotoSource, { kind: "static" }>["images"];
@@ -119,13 +120,21 @@ export function isOnSlide(el: Element, slide: number): boolean {
   return b.maxX > slide * SLIDE_W && b.minX < (slide + 1) * SLIDE_W;
 }
 
-/** Photo ids drawn on a given slide (only those need decoding for it). */
+/** The image an element draws: its photo, or the film version of it. Null for an empty frame. */
+export function imageIdOf(el: Element, fills: Record<string, PhotoFill>): string | null {
+  if (el.kind !== "photo" && el.kind !== "photoFrame") return null;
+  const blobId = el.kind === "photo" ? el.blobId : fills[el.id]?.blobId;
+  if (!blobId) return null;
+  return el.look === "film" ? filmId(blobId) : blobId;
+}
+
+/** Image ids drawn on a given slide (only those need decoding for it). */
 export function photoIdsOnSlide(doc: Template, fills: Record<string, PhotoFill>, slide: number): string[] {
   const ids = new Set<string>();
   for (const el of doc.elements) {
     if (!isOnSlide(el, slide)) continue;
-    if (el.kind === "photoFrame" && fills[el.id]) ids.add(fills[el.id].blobId);
-    if (el.kind === "photo") ids.add(el.blobId);
+    const id = imageIdOf(el, fills);
+    if (id) ids.add(id);
   }
   return [...ids];
 }

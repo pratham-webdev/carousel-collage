@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "that-was-3",
+  "name": "That was 2026",
+  "tags": [
+    "3-slide",
+    "year",
+    "recap",
+    "many-photos",
+    "bold"
+  ],
+  "slideCount": 3,
+  "aspect": "4:5",
+  "background": {
+    "type": "solid",
+    "color": "#161616"
+  },
+  "elements": [
+    {"kind": "photoFrame", "id": "photo1", "box": {"x": 0, "y": 0, "w": 560, "h": 800, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo2", "box": {"x": 0, "y": 800, "w": 560, "h": 550, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo3", "box": {"x": 560, "y": 0, "w": 520, "h": 520, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo4", "box": {"x": 560, "y": 520, "w": 520, "h": 830, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo5", "box": {"x": 1080, "y": 0, "w": 480, "h": 560, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo6", "box": {"x": 1080, "y": 560, "w": 480, "h": 790, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo7", "box": {"x": 1560, "y": 0, "w": 600, "h": 860, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo8", "box": {"x": 1560, "y": 860, "w": 600, "h": 490, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo9", "box": {"x": 2160, "y": 0, "w": 560, "h": 900, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo10", "box": {"x": 2160, "y": 900, "w": 560, "h": 450, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo11", "box": {"x": 2720, "y": 0, "w": 520, "h": 600, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo12", "box": {"x": 2720, "y": 600, "w": 520, "h": 750, "rotation": 0}, "shape": "rect"},
+    {"kind": "text", "id": "word1", "box": {"x": 50, "y": 890, "w": 1000, "h": 400, "rotation": 0}, "text": "that", "font": {"family": "Inter Display", "weight": 700, "style": "normal"}, "size": 390, "color": "#dfe8ff", "align": "left", "letterSpacing": -14, "lineHeight": 1},
+    {"kind": "text", "id": "word2", "box": {"x": 1130, "y": 890, "w": 1000, "h": 400, "rotation": 0}, "text": "was", "font": {"family": "Inter Display", "weight": 700, "style": "normal"}, "size": 390, "color": "#dfe8ff", "align": "left", "letterSpacing": -14, "lineHeight": 1},
+    {"kind": "text", "id": "word3", "box": {"x": 2210, "y": 890, "w": 1000, "h": 400, "rotation": 0}, "text": "2026", "font": {"family": "Inter Display", "weight": 700, "style": "normal"}, "size": 390, "color": "#dfe8ff", "align": "left", "letterSpacing": -14, "lineHeight": 1}
+  ]
+}

@@ -117,19 +117,22 @@ type Element =
       shape: "rect" | "rounded" | "circle" | "path";
       cornerRadius?: number; svgPath?: string;            // rpx
       border?: { width: number; color: string };
-      shadow?: { blur: number; offsetY: number; color: string } }
+      shadow?: { blur: number; offsetY: number; color: string };
+      look?: "film" }                                     // §5.7
   | { kind: "photo"; id: string; box: Box;                // freeform photo, placed directly
       blobId: string;
       fit: { zoom: number; offsetX: number; offsetY: number; rotation: number }; // same as a frame fill: the box is the crop window
       cornerRadius?: number;
       border?: { width: number; color: string };
-      shadow?: { blur: number; offsetY: number; color: string } }
+      shadow?: { blur: number; offsetY: number; color: string };
+      look?: "film" }
   | { kind: "text"; id: string; box: Box; text: string;
       font: FontRef; size: number;                        // rpx
       color: string; align: "left" | "center" | "right";
       letterSpacing?: number; lineHeight?: number }       // rpx, multiplier
   | { kind: "sticker"; id: string; box: Box; asset: AssetRef; opacity?: number }
-  | { kind: "shape"; id: string; box: Box; shape: "rect" | "ellipse" | "line";
+  | { kind: "shape"; id: string; box: Box; shape: "rect" | "ellipse" | "line" | "path";
+      svgPath?: string;                                   // the outline of a "path", rpx
       fill?: string; stroke?: { width: number; color: string } };
 ```
 
@@ -213,7 +216,7 @@ All text fonts come from the [Google Fonts](https://fonts.google.com) library, t
 
 **Two tiers:**
 
-1. **Bundled set (23 families, works offline from the first launch).** `@fontsource-variable/<family>` where a variable version exists (one file covers every weight), otherwise `@fontsource/<family>`; Latin subset only. `scripts/gen-bundled-fonts.mjs` generates `src/fonts/bundled.ts` from the installed packages. The 49 files add about 1.2 MB to the service-worker precache (2.1 MB in all) but load into a page only when a text element uses them. Each family includes **every weight it offers, up to a cap** (for example 300–900 for variable fonts), so the weight picker matches what is really there. Starter picks:
+1. **Bundled set (26 families, works offline from the first launch).** `@fontsource-variable/<family>` where a variable version exists (one file covers every weight), otherwise `@fontsource/<family>`; Latin subset only. `scripts/gen-bundled-fonts.mjs` generates `src/fonts/bundled.ts` from the installed packages. The 49 files add about 1.2 MB to the service-worker precache (2.1 MB in all) but load into a page only when a text element uses them. Each family includes **every weight it offers, up to a cap** (for example 300–900 for variable fonts), so the weight picker matches what is really there. Starter picks:
    - *Sans:* Inter, Montserrat, Poppins, DM Sans, Space Grotesk, Archivo
    - *Serif:* Playfair Display, DM Serif Display, Cormorant Garamond, Fraunces, Lora
    - *Display:* Bebas Neue, Anton, Abril Fatface, Syne, Unbounded
@@ -262,13 +265,15 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 
 - The dock button whose menu is open turns into a tab joined to the menu above it (same surface colour), so you can see where the menu came from. Tap it again, or swipe the handle down, to close.
 - Text: Edit, Font, Style, Colour, More. Font has the list with a check on the chosen face, and the weights as a segmented control plus italic. Style has size, line height, spacing and alignment. Colour has two rows of colours ending in a picker for any other, then colours taken from the project's photos, then recent ones.
-- Photos: Crop, Ratio, Border, Shadow, More. Shapes: Colour, Ratio, More. More holds the rarer actions in one row: Rounded (photos), Forward, Back, Duplicate, Delete.
+- Photos: Crop, Film, Ratio, Border, More. Shapes: Colour, Ratio, More. More holds the rarer actions in one row: Shadow and Rounded (photos), Forward, Back, Duplicate, Delete.
 - Back, the project menu and Export stay at the top on purpose: they're used once a session, and Export out of thumb range can't be tapped by accident.
 - Reach is tested: `scripts/check-tray.cjs` asserts in a real browser that every control in every menu sits in the bottom 45 % of a Pixel 7 screen, in both themes, along with the tabs, undo, the slide indicator and the theme switch.
 
 **Motion and feel.** Menus rise on a short spring and follow the finger when dragged down. A light haptic tick on every dock tap and when an element snaps to a guide. Export still fans the slides out once. Everything respects `prefers-reduced-motion`.
 
-**Photo editing is out of scope.** Instagram's own editor and its Edits app already cover filters, adjustments and colour grading for carousels, for free. This app does the part they don't: layouts that run across the seams, templates, and text, with no ads and the photos never leaving the phone.
+**One look, not an editor.** Photos have a single on/off film look: teal shadows, cream highlights, crisp edges, a slight red and blue fringe, grain, dust and soft corners. It is a property of the frame (`look: "film"`), so resetting or replacing a photo keeps it and the stored photo never changes. The colour part runs in the image worker, once per photo, and is cached beside the preview. Grain, dust and corners are drawn in rpx, so preview and export match. `scripts/check-film.cjs` checks the switch, the exports and the template previews in a real browser.
+
+**Other photo editing is out of scope.** Instagram's own editor and its Edits app already cover filters, adjustments and colour grading for carousels, for free. This app does the part they don't: layouts that run across the seams, templates, and text, with no ads and the photos never leaving the phone.
 
 ---
 
@@ -449,6 +454,9 @@ Every milestone ends with a performance check against the budgets in §7.1, on t
 ---
 
 ## 11. Starter template ideas (originals to design)
+
+These were the first ideas. The library was redone in December 2026 around the photos themselves: 12 layouts, three of them film, with sample photos in the picker (`src/render/samplePhotos.ts`, credits in `templates/samples/README.md` and at the end of the guide).
+
 1. **Film strip:** 3 slides, a run of equal frames with a black border and sprocket-hole stickers.
 2. **Hero spill:** 2 slides, one large photo crossing the seam plus 2 small photos on slide 2.
 3. **Staggered polaroids:** 4 slides, rotated white-bordered frames placed across each seam.

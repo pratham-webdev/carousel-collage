@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "eight-and-a-word-1",
+  "name": "Eight and a word",
+  "tags": [
+    "1-slide",
+    "grid",
+    "square",
+    "many-photos"
+  ],
+  "slideCount": 1,
+  "aspect": "1:1",
+  "background": {
+    "type": "solid",
+    "color": "#ffffff"
+  },
+  "elements": [
+    {"kind": "photoFrame", "id": "photo1", "box": {"x": 0, "y": 0, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo2", "box": {"x": 364, "y": 0, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo3", "box": {"x": 728, "y": 0, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo4", "box": {"x": 0, "y": 364, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo5", "box": {"x": 728, "y": 364, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo6", "box": {"x": 0, "y": 728, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo7", "box": {"x": 364, "y": 728, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
+    {"kind": "photoFrame", "id": "photo8", "box": {"x": 728, "y": 728, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
+    {"kind": "text", "id": "word", "box": {"x": 372, "y": 482, "w": 336, "h": 130, "rotation": 0}, "text": "sunday", "font": {"family": "Inter Display", "weight": 600, "style": "normal"}, "size": 98, "color": "#161616", "align": "center", "letterSpacing": -5, "lineHeight": 1}
+  ]
+}

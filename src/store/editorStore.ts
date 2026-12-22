@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
 import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, elementsOutside } from "../model/geometry";
-import type { Background, Box, Element, PhotoFill, PhotoFit, Project, ProjectMode, Template } from "../model/types";
+import type { Background, Box, Element, PhotoElement, PhotoFrameElement, PhotoFill, PhotoFit, PhotoLook, Project, ProjectMode, Template } from "../model/types";
 
 export type RemoveSlideResult =
   | { ok: true }
@@ -62,6 +62,8 @@ export type EditorState = {
   addElements: (els: Element[]) => void;
   /** Change an element's properties (not its box). One undo step. */
   updateElement: (id: string, patch: Partial<Element>) => void;
+  /** Give photos a look, or take it off. One undo step however many there are. */
+  setLook: (ids: string[], look?: PhotoLook) => void;
   /** Set a freeform photo's pan/zoom. One undo step. */
   commitFit: (id: string, fit: PhotoFit) => void;
   removeElement: (id: string) => void;
@@ -197,6 +199,13 @@ export const useEditorStore = create<EditorState>()(
         set({ doc: { ...doc, elements } });
       },
 
+      setLook: (ids, look) => {
+        const { doc } = get();
+        const change = (el: Element) => (el.kind === "photo" || el.kind === "photoFrame") && ids.includes(el.id) && el.look !== look;
+        if (!doc.elements.some(change)) return;
+        set({ doc: { ...doc, elements: doc.elements.map((el) => (change(el) ? ({ ...el, look } as Element) : el)) } });
+      },
+
       commitFit: (id, fit) => {
         const { doc } = get();
         const el = doc.elements.find((e) => e.id === id);
@@ -281,6 +290,11 @@ function sameFill(a: PhotoFill, b: PhotoFill) {
     a.blobId === b.blobId && a.zoom === b.zoom && a.offsetX === b.offsetX &&
     a.offsetY === b.offsetY && a.rotation === b.rotation
   );
+}
+
+/** Every photo in the project, by the id of the element that shows it. Empty frames are left out. */
+export function photoElements(state: Pick<EditorState, "doc" | "fills">): (PhotoElement | PhotoFrameElement)[] {
+  return state.doc.elements.filter((el) => el.kind === "photo" || (el.kind === "photoFrame" && !!state.fills[el.id])) as (PhotoElement | PhotoFrameElement)[];
 }
 
 /** Empty photo frames in drawing order. */

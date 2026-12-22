@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useEditorStore } from "./editorStore";
 import type { Project, Template } from "../model/types";
-import { emptyFrameIds } from "./editorStore";
+import { emptyFrameIds, photoElements } from "./editorStore";
 
 const doc = (): Template => ({
   schemaVersion: 1, id: "t", name: "T", tags: [], slideCount: 2, aspect: "4:5",
@@ -182,5 +182,44 @@ describe("freeform editing", () => {
     store().setBackground({ type: "solid", color: "#000000" });
     history().undo();
     expect(store().doc.background).toEqual({ type: "solid", color: "#fff" });
+  });
+});
+
+describe("film look", () => {
+  const box = { x: 0, y: 0, w: 100, h: 100, rotation: 0 };
+  const fit = { zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
+  const load = () => {
+    const p = project();
+    p.doc.elements.push(
+      { kind: "photoFrame", id: "full", shape: "rect", box },
+      { kind: "photoFrame", id: "empty", shape: "rect", box },
+      { kind: "photo", id: "free", blobId: "b2", fit, box },
+    );
+    p.fills = { full: { blobId: "b1", ...fit } };
+    store().loadProject(p);
+  };
+  const looks = () => Object.fromEntries(store().doc.elements.map((e) => [e.id, "look" in e ? e.look : undefined]));
+
+  it("goes on every photo in one undo step, and only on photos", () => {
+    load();
+    expect(photoElements(store()).map((e) => e.id)).toEqual(["full", "free"]);
+    store().setLook(["a", ...photoElements(store()).map((e) => e.id)], "film");
+    expect(looks()).toEqual({ a: undefined, b: undefined, full: "film", empty: undefined, free: "film" });
+    expect(history().pastStates).toHaveLength(1);
+    history().undo();
+    expect(looks().full).toBeUndefined();
+  });
+
+  it("does nothing when nothing would change", () => {
+    load();
+    store().setLook(["full"], undefined);
+    expect(history().pastStates).toHaveLength(0);
+  });
+
+  it("stays when the photo is swapped or its crop is reset", () => {
+    load();
+    store().setLook(["full"], "film");
+    store().commitFill("full", { blobId: "b3", ...fit });
+    expect(looks().full).toBe("film");
   });
 });

@@ -1,14 +1,14 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import {
-  BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, ImageMinus, ImagePlus,
+  BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, ImageMinus, ImagePlus,
   Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Shapes, Square,
   Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
 import { newTextElement } from "../canvas/textLayout";
 import { newFill, newFit } from "../model/photoFit";
-import type { Background, Element, ShapeElement, TextElement } from "../model/types";
-import { emptyFrameIds, uid, useEditorStore } from "../store/editorStore";
+import type { Background, Element, PhotoElement, PhotoFrameElement, ShapeElement, TextElement } from "../model/types";
+import { emptyFrameIds, photoElements, uid, useEditorStore } from "../store/editorStore";
 import { ColourPanel } from "./ColourPanel";
 import { ColourPicker } from "./ColourPicker";
 import { CropPanel } from "./CropPanel";
@@ -76,6 +76,7 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
             {zoomed ? `Fit ${Math.round(zoom * 100)}%` : "Zoom"}
           </button>
         )}
+        {!held && <FilmOnAll />}
         {selected && !held ? (
           <button className="tray-done" onClick={() => select(null)}>Done</button>
         ) : (
@@ -89,6 +90,28 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
       </nav>
     </footer>
   );
+}
+
+/** One photo has the film look and others don't: offer it to the rest. */
+function FilmOnAll() {
+  const doc = useEditorStore((s) => s.doc);
+  const fills = useEditorStore((s) => s.fills);
+  const selectedId = useEditorStore((s) => s.selectedId);
+  const setLook = useEditorStore((s) => s.setLook);
+  const photos = photoElements({ doc, fills });
+  if (photos.find((p) => p.id === selectedId)?.look !== "film" || photos.every((p) => p.look === "film")) return null;
+  return (
+    <button className="tray-zoom" onClick={() => setLook(photos.map((p) => p.id), "film")}>
+      Film on all {photos.length}
+    </button>
+  );
+}
+
+/** The film look for one photo: tap for on, tap again for the original. */
+function FilmTool({ el }: { el: PhotoElement | PhotoFrameElement }) {
+  const setLook = useEditorStore((s) => s.setLook);
+  const on = el.look === "film";
+  return <Tool icon={Film} label={`Film: ${on ? "On" : "Off"}`} on={on} onClick={() => setLook([el.id], on ? undefined : "film")} ariaLabel="Film" />;
 }
 
 type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | null;
@@ -210,12 +233,14 @@ function TemplateBar({ openPicker, open, setMenu, closeMenu }: {
   const commitFill = useEditorStore((s) => s.commitFill);
   const select = useEditorStore((s) => s.select);
   const selectedFill = selectedId ? fills[selectedId] : undefined;
+  const frame = doc.elements.find((e) => e.id === selectedId);
   const emptyCount = emptyFrameIds({ doc, fills }).length;
 
   if (selectedId && selectedFill) {
     return (
       <Bar menu={open === "adjust" && <CropPanel id={selectedId} onDone={closeMenu} />}>
         <Tool icon={Crop} label="Adjust" open={open === "adjust"} onClick={() => setMenu("adjust")} ariaLabel="Adjust photo" />
+        {frame?.kind === "photoFrame" && <FilmTool el={frame} />}
         <Tool icon={Replace} label="Replace" onClick={() => openPicker(selectedId)} ariaLabel="Replace photo" />
         <Tool icon={RotateCcw} label="Reset" onClick={() => commitFill(selectedId, newFill(selectedFill.blobId))} ariaLabel="Reset crop" />
         <Tool
@@ -317,6 +342,7 @@ function PhotoTools({ el }: { el: Extract<Element, { kind: "photo" }> }) {
   return (
     <>
       <Tool icon={Crop} label="Crop" primary onClick={() => setCropId(el.id)} ariaLabel="Crop photo" />
+      <FilmTool el={el} />
       <RatioLock />
       <Tool
         icon={el.border ? Square : SquareDashed}
@@ -324,12 +350,6 @@ function PhotoTools({ el }: { el: Extract<Element, { kind: "photo" }> }) {
         on={!!el.border}
         onClick={() => update(el.id, { border: nextBorder.border })}
         ariaLabel={`Border ${BORDERS[borderIndex].label.toLowerCase()}. Tap for ${nextBorder.label.toLowerCase()}`}
-      />
-      <Tool
-        icon={Sun}
-        label="Shadow"
-        on={!!el.shadow}
-        onClick={() => update(el.id, { shadow: el.shadow ? undefined : { blur: 28, offsetY: 12, color: "rgba(0,0,0,0.35)" } })}
       />
     </>
   );
@@ -348,12 +368,20 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
     <DropUp title={`More for this ${what}`} onClose={onClose}>
       <div className="menu-tools">
         {el.kind === "photo" && (
-          <Tool
-            icon={SquareRoundCorner}
-            label="Rounded"
-            on={!!el.cornerRadius}
-            onClick={() => update(el.id, { cornerRadius: el.cornerRadius ? undefined : 32 })}
-          />
+          <>
+            <Tool
+              icon={Sun}
+              label="Shadow"
+              on={!!el.shadow}
+              onClick={() => update(el.id, { shadow: el.shadow ? undefined : { blur: 28, offsetY: 12, color: "rgba(0,0,0,0.35)" } })}
+            />
+            <Tool
+              icon={SquareRoundCorner}
+              label="Rounded"
+              on={!!el.cornerRadius}
+              onClick={() => update(el.id, { cornerRadius: el.cornerRadius ? undefined : 32 })}
+            />
+          </>
         )}
         <Tool icon={BringToFront} label="Forward" onClick={() => moveLayer(el.id, "up")} ariaLabel="Bring forward" />
         <Tool icon={SendToBack} label="Back" onClick={() => moveLayer(el.id, "down")} ariaLabel="Send backward" />

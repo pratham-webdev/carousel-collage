@@ -101,7 +101,7 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     const pf = await page.evaluate(() => { const d = document.querySelector('.dock'); return [d.scrollWidth <= d.clientWidth + 1, d.querySelectorAll('.tool').length]; });
     ok(pf[0], `photo dock fits (${pf[1]} tools)`);
     await page.getByRole('button', { name: 'More for this item' }).click(); await page.waitForTimeout(300);
-    ok(await page.getByRole('button', { name: 'Rounded' }).count() === 1, 'photo More has Rounded');
+    ok(await page.getByRole('button', { name: 'Rounded' }).count() === 1 && await page.getByRole('button', { name: 'Shadow' }).count() === 1, 'photo More has Shadow and Rounded');
     await shot(page, `t-${scheme}-photo-more`);
     await page.keyboard.press('Escape');
     // Slide indicator follows panning
