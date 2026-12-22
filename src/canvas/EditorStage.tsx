@@ -26,6 +26,8 @@ export type StageApi = {
   toggleZoom: () => void;
   /** Bring an element to the middle of the screen, unless all of it shows already. */
   reveal: (id: string) => void;
+  /** Bring a slide to the middle of the screen, at the zoom you have. */
+  showSlide: (slide: number) => void;
   /** While typing: move the canvas just enough to show this part of the screen (stage px), such as the caret. */
   follow: (r: { left: number; right: number; top: number; bottom: number }) => void;
 };
@@ -37,6 +39,8 @@ type Props = {
   insetTop?: number;
   /** Screen px covered by the floating dock below the canvas. */
   insetBottom?: number;
+  /** How much of that is the bar that steps aside for the phone keyboard. */
+  projectBar?: number;
   stageRef: React.RefObject<Konva.Stage | null>;
   apiRef: React.RefObject<StageApi | null>;
   /** Tap on a photo frame (open the picker if it's empty). */
@@ -64,7 +68,7 @@ const usesKeyboard = () =>
  *  - content: photos, text, shapes (culled to the visible range), plus the transformer
  *  - ui: slide guides, snap guides and selection, never exported
  */
-export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stageRef, apiRef, onFrameTap }: Props) {
+export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, projectBar = 0, stageRef, apiRef, onFrameTap }: Props) {
   const doc = useEditorStore((s) => s.doc);
   const fills = useEditorStore((s) => s.fills);
   const mode = useEditorStore((s) => s.meta.mode);
@@ -117,12 +121,13 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
   /** The element being typed in or styled, and the part of the screen that the keyboard or the panel leaves free. */
   const held = useMemo(() => {
     if (!heldBox) return null;
-    const free = Math.max(160, height - insetTop - insetBottom - (editingTextId ? 0 : PANEL_PX));
+    const covered = insetBottom + (editingTextId ? 0 : PANEL_PX) - (editingTextId && steady.keyboard ? projectBar : 0);
+    const free = Math.max(160, height - insetTop - covered);
     return {
       box: boxBounds(heldBox),
       area: { left: VIEW_MARGIN.side, right: width - VIEW_MARGIN.side, top: insetTop + 12, bottom: insetTop + free - 12 },
     };
-  }, [heldBox, editingTextId, width, height, insetTop, insetBottom]);
+  }, [heldBox, editingTextId, width, height, insetTop, insetBottom, projectBar, steady.keyboard]);
   /** The scale on screen: your own zoom, or the view held on one element. A gesture runs ahead of it. */
   const scale = focus?.scale ?? fit * zoom;
   // The first positioning of a document starts at the left margin.
@@ -251,6 +256,11 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
       stage.position({ x: stage.x() + dx, y: stage.y() + dy });
       scheduleCull();
       stage.batchDraw();
+    },
+    showSlide: (slide) => {
+      const v = viewNow();
+      if (!v || focus || held || moving.current) return;
+      glideTo(clampView(viewAt({ x: (slide + 0.5) * SLIDE_W, y: viewCentre(v, frame).y }, v.scale, frame), frame, canvas));
     },
     reveal: (id) => {
       const v = viewNow();

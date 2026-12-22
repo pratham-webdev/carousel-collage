@@ -113,7 +113,7 @@ export default function TemplatesPage() {
         <p className="muted">Loading…</p>
       ) : shown.length === 0 ? (
         <p className="muted">
-          {filter.label === "Yours" && !query ? "None yet. In a project, open the ⋯ menu and choose Save as template." : "No templates match. Try All, or another word."}
+          {filter.label === "Yours" && !query ? "None yet. In a project, open Settings and choose Save as template." : "No templates match. Try All, or another word."}
         </p>
       ) : (
         <ul className="template-list">

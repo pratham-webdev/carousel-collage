@@ -13,7 +13,8 @@ import { holdPhotos } from "../storage/photoLock";
 import { emptyFrameIds, useEditorStore } from "../store/editorStore";
 import { ActionBar } from "./ActionBar";
 import { redo, undo } from "./liveEdit";
-import { ProjectMenu } from "./ProjectMenu";
+import { SettingsMenu } from "./SettingsMenu";
+import { SlidesMenu } from "./SlidesMenu";
 import { openProject, placePhoto, type PhotoBatch, type Place } from "./openProject";
 import { loadTemplateText } from "./templateText";
 import { useAutosave, type SaveStatus } from "./useAutosave";
@@ -229,6 +230,7 @@ export default function EditorPage() {
     };
   }, [size, insets]);
   const onZoom = useCallback(() => stageApi.current?.toggleZoom(), []);
+  const showSlide = useCallback((slide: number) => stageApi.current?.showSlide(slide), []);
 
   const onSaveTemplate = async () => {
     const st = useEditorStore.getState();
@@ -276,6 +278,7 @@ export default function EditorPage() {
             height={size.height}
             insetTop={insets.top}
             insetBottom={insets.bottom}
+            projectBar={insets.projectBar}
             stageRef={stageRef}
             apiRef={stageApi}
             onFrameTap={onFrameTap}
@@ -300,8 +303,9 @@ export default function EditorPage() {
         visibleCentre={visibleCentre}
         onZoom={onZoom}
         onExport={loaded ? () => setShowExport(true) : null}
-        projectMenu={(close) => (
-          <ProjectMenu onClose={close} onSaveTemplate={onSaveTemplate} showPerf={showPerf} togglePerf={togglePerf} />
+        slidesMenu={(close) => <SlidesMenu onClose={close} showSlide={showSlide} />}
+        settingsMenu={(close) => (
+          <SettingsMenu onClose={close} onSaveTemplate={onSaveTemplate} showPerf={showPerf} togglePerf={togglePerf} />
         )}
       />
 
@@ -335,20 +339,24 @@ function SaveBadge({ status }: { status: SaveStatus }) {
  * Screen space covered by the top bar and the tray (bottom), so the canvas fits
  * between them. Open menus aren't counted: the view keeps the selection above
  * them instead of refitting. The tray is re-created when the selection changes,
- * so it is found again on every resize of the editor.
+ * so it is found again on every resize of the editor. While typing, the bottom
+ * bar makes room for the phone keyboard; the canvas keeps the place it had.
  */
 function useChromeInsets(toolbarRef: React.RefObject<HTMLElement | null>, size: { width: number; height: number } | null) {
-  const [insets, setInsets] = useState({ top: 68, bottom: 132 });
+  const [insets, setInsets] = useState({ top: 68, bottom: 166, projectBar: 58 });
   useLayoutEffect(() => {
     const bar = toolbarRef.current;
     const editor = bar?.parentElement;
     if (!bar || !editor) return;
     const box = editor.getBoundingClientRect();
-    const dock = editor.querySelector<HTMLElement>(".actionbar");
     const top = Math.round(bar.getBoundingClientRect().bottom - box.top + 4);
-    const tray = dock?.querySelector<HTMLElement>(".tray-row") ?? dock;
-    const bottom = tray ? Math.round(box.bottom - tray.getBoundingClientRect().top + 8) : 132;
-    setInsets((prev) => (prev.top === top && prev.bottom === Math.min(bottom, 180) ? prev : { top, bottom: Math.min(bottom, 180) }));
+    const row = editor.querySelector<HTMLElement>(".actionbar .tray-row");
+    const projectBar = editor.querySelector<HTMLElement>(".project-bar")?.offsetHeight ?? 0;
+    setInsets((prev) => {
+      const bottom = row && projectBar ? Math.min(240, Math.round(box.bottom - row.getBoundingClientRect().top + 8)) : prev.bottom;
+      const next = { top, bottom, projectBar: projectBar || prev.projectBar };
+      return prev.top === top && prev.bottom === bottom && prev.projectBar === next.projectBar ? prev : next;
+    });
   }, [toolbarRef, size]);
   return insets;
 }

@@ -6,16 +6,16 @@ export type Icon = ComponentType<LucideProps>;
 
 /**
  * One thumb-sized tool: icon over a short label (PLAN.md §5.3, phone first).
- * `open` marks the tool whose menu is showing: it becomes a tab joined to it.
+ * `open` marks the tool whose menu is showing: it keeps a grey background.
  * `on` marks a setting that is switched on.
  */
 export function Tool({
-  icon: I, label, onClick, on, open, primary, danger, disabled, ariaLabel, style,
+  icon: I, label, onClick, on, open, danger, disabled, ariaLabel, style,
 }: {
-  icon: Icon; label: string; onClick: () => void; on?: boolean; open?: boolean; primary?: boolean; danger?: boolean;
+  icon: Icon; label: string; onClick: () => void; on?: boolean; open?: boolean; danger?: boolean;
   disabled?: boolean; ariaLabel?: string; style?: React.CSSProperties;
 }) {
-  const cls = ["tool", on && "tool-on", open && "tool-open", primary && "tool-primary", danger && "tool-danger"].filter(Boolean).join(" ");
+  const cls = ["tool", on && "tool-on", open && "tool-open", danger && "tool-danger"].filter(Boolean).join(" ");
   return (
     <button
       className={cls}

@@ -191,7 +191,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
   - Add text, stickers and shapes (lines, rectangles, ellipses).
   - Snap to slide edges and centres, and to other elements' edges.
 - Both modes: forward and back (past the next item it overlaps), add or remove slides, change background.
-- **Phone first:** a bottom bar of icon-over-label tools (Lucide icons, 56 px tall, thumb-reachable), with Export and a ⋯ menu (slides, light or dark, Save as template, performance overlay) in the row above it. Resizing **keeps the aspect ratio by default** (corner handles only); a Ratio lock toggle frees it. Two-finger pinch on the selected element resizes and rotates it. Handles have 44 px touch targets. While typing, the page shrinks above the keyboard (`interactive-widget=resizes-content`) and the canvas moves just enough to keep the text in view.
+- **Phone first:** a bottom bar of icon-over-label tools (Lucide icons, 56 px tall, thumb-reachable), with undo, zoom and Done above it and Slides, Settings and Export below. Resizing **keeps the aspect ratio by default** (corner handles only); a Ratio lock toggle frees it. Two-finger pinch on the selected element resizes and rotates it. Handles have 44 px touch targets. While typing, the page shrinks above the keyboard (`interactive-widget=resizes-content`) and the canvas moves just enough to keep the text in view.
 - **Drop-up panels** rise from the bottom bar and keep the edited element in view above them. Your zoom and place stay as they are while you style or type text; the canvas moves only when the text would be covered, and goes back afterwards: **Colour** (seven greys, six solid colours, colours from the photos; **+** opens a picker inside the menu, with recent colours and a hex field, so the canvas stays in view), **Text style** (font, weight, italic, size, line height, letter spacing, alignment) and **Crop** (shape presets Original/1:1/4:5/3:4/16:9/9:16, zoom and straighten sliders). While cropping, the whole photo shows dimmed outside the crop window and the view zooms to the photo. Each slider drag is one undo step.
 - **Canvas zoom:** 100% (the fitted slide) to 300%, about the detail of a 2× export. **The selection decides what a pinch does:** with something selected it edits that, wherever the fingers are; otherwise it zooms and moves the canvas. A **Zoom / Fit** button in the tray goes to the selection and back, and **Done** lets go of it. Ctrl + scroll on desktop. The zoom is kept through selecting, editing, undo, panels and typing, and resets when a project opens.
 - **Staying level** (`src/canvas/turning.ts`): a pinch does not rotate anything until the fingers have turned 6°. After that a grid and the angle show, and it catches with a buzz within 3° of level or a quarter turn. The same for photos in frames, crop mode and whole items. The Straighten slider catches within 1°; arrow keys and typed numbers do not catch. `scripts/check-level.cjs` checks it with real touches.
@@ -241,18 +241,17 @@ All text fonts come from the [Google Fonts](https://fonts.google.com) library, t
 
 M7's "Studio" look (graphite wall, frosted floating bars, champagne accent) was replaced in M8. On the phone its menus were hard to reach: tall drop-ups with a title and close button at the top, undo, redo and Export at the top of the screen, and a dock that scrolled sideways with up to nine tools. M8 keeps the live editor (every change shows on the canvas as you make it) and moves everything you edit with into thumb reach. The sketches are in the "Carousel Collage: menus within thumb reach" design canvas.
 
-**Colour roles.** One set of roles, two values each, picked with CSS `light-dark()`. The app follows the phone's setting; the project menu (⋯) has Auto, Light and Dark.
+**Colour roles.** One set of roles, two values each, picked with CSS `light-dark()`. The app follows the phone's setting; Settings has Auto, Light and Dark.
 
 | Role | Light | Dark | Used for |
 |---|---|---|---|
 | `table` | `#E9ECF0` | `#121418` | Around the slides: a cool lightbox grey |
 | `surface` | `#FFFFFF` | `#22252B` | Top bar, tray, menus, sheets |
 | `well` | `#F1F3F6` | `#1A1D22` | Segmented controls, recessed areas |
-| `dock` | `#ECEFF3` | `#14171B` | The dock, so the open tab stands out |
 | `raised` | `#FFFFFF` | `#434954` | The chosen option in a pair |
 | `ink` | `#15181D` | `#EEF0F3` | Text and icons |
 | `muted` | `#5D6470` | `#9AA1AC` | Secondary text (4.5:1 on its surface) |
-| `accent` | `#2747FF` | `#8EA2FF` | Selection, what is switched on, primary actions. An open tab and a plain tool stay in ink |
+| `accent` | `#2747FF` | `#8EA2FF` | Selection, what is switched on, primary actions. An open tool and a plain one stay in ink |
 | `danger` | `#C9302A` | `#FF6B61` | Delete and errors only |
 
 The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both modes, since they sit on the slides, not on the UI.
@@ -264,18 +263,21 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 ```
 [‹ Film reel                       ]   top: Back and the title only
 [          live canvas             ]   lifts so the selection stays above an open menu
-[ menu (only when open)            ]   no title, no X; ≤ 34 % of the screen
-[ ↶ ↷  Zoom         1 of 3   ⋯   ⇪ ]   undo, redo, zoom, the project menu and Export; Done replaces the count while something is selected
+[ menu (only when open)            ]   no title, no X; ≤ 30 % of the screen
+[ ↶ ↷ ⌕                     ✓ Done ]   history, zoom (Layers next), and Done while something is selected
 [ Edit  Font [Style] Colour  More  ]   the dock: never more than 5 tools, never scrolls
+[ Slides 1/3  |  Settings  | Export]   the project: always the same, always here
 ```
 
-- The dock button whose menu is open turns into a tab joined to the menu above it (same surface colour), so you can see where the menu came from. Tap it again, or swipe the handle down, to close.
+- Three bars with one job each, on one surface with thin inset lines between them, about 160 px in all. The dock button whose menu is open keeps a grey background. Tap it again, or swipe the handle down, to close.
 - Template photos: Adjust (with Reset), Film, Replace, Swap, Remove. After taking film off one photo, the row above offers it for the rest.
 - Text: Edit, Font, Style, Colour, More. Font has the list with a check on the chosen face, and the weights as a segmented control plus italic. Style has size, line height, spacing and alignment. Colour has two rows of colours ending in a picker for any other, then colours taken from the project's photos, then recent ones.
 - Photos: Crop, Film, Ratio, Border, More. Shapes: Colour, Ratio, More. More holds the rarer actions in one row: Shadow and Rounded (photos), Forward, Back, Duplicate, Delete.
-- The project menu (⋯) and Export are icon buttons at the right end of the tray's top row, always in the same corner, with Export's icon in the accent. They stay while something is selected, and step aside only while you type, crop or swap. ⋯ opens upwards like every other menu. Only Back and the title are at the top. (Both used to be up there too, out of thumb reach.)
-- **Back and Escape** close the open menu, crop, typing or project menu before anything else (`src/ui/useCloseRequest.ts`, CloseWatcher).
-- Reach is tested: `scripts/check-tray.cjs` asserts in a real browser that Export, ⋯ and every control in every menu sit in the bottom 45 % of a Pixel 7 screen, in both themes, along with the tabs, undo, the slide indicator and the theme switch.
+- **Slides** has small pictures of every slide: tap one to go to it, add one at the end, or remove the last. **Settings** has light or dark, Save as template and the performance overlay. Both, and Export, wait while you type, crop or swap; while typing on a phone the bar makes room for the keyboard, and the canvas keeps its place.
+- **Done** is one button in one corner. It ends typing, then the crop, then the selection. It is a quiet tint, at least 8 px clear of the tools below it (Remove is one of them). Only Back and the title are at the top.
+- Next: **Layers**, an icon beside Zoom. It lists what is on the slide in view, front first; tap to select, drag to reorder in your own layouts.
+- **Back and Escape** close the open menu, crop or typing before anything else (`src/ui/useCloseRequest.ts`, CloseWatcher).
+- Reach is tested: `scripts/check-tray.cjs` asserts in a real browser that every control in every menu, and the bottom bar, sit in the bottom 45 % of a Pixel 7 screen, in both themes, along with undo, the Slides menu, the slide indicator, Done and the theme switch.
 
 **Motion and feel.** Menus rise on a short spring and follow the finger when dragged down. A light haptic tick on every dock tap and when an element snaps to a guide. Export still fans the slides out once. Everything respects `prefers-reduced-motion`.
 

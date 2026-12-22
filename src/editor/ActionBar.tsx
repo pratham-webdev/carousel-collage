@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import {
-  ArrowRightLeft, BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, ImageMinus, ImagePlus,
-  Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Shapes, Share, Square,
+  ArrowRightLeft, BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, GalleryHorizontal, ImageMinus, ImagePlus,
+  Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Settings, Shapes, Share, Square,
   Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
 import { newTextElement } from "../canvas/textLayout";
@@ -43,37 +43,43 @@ type Props = {
   onZoom: () => void;
   /** Open the export sheet; null until the project has loaded. */
   onExport: (() => void) | null;
-  /** The project menu (⋯), given what closes it. */
-  projectMenu: (close: () => void) => React.ReactNode;
+  /** The bottom bar's menus, given what closes them. */
+  slidesMenu: (close: () => void) => React.ReactNode;
+  settingsMenu: (close: () => void) => React.ReactNode;
 };
 
-/** What the tray's top row needs, whichever tools are below it. `project` is the open project menu. */
-const RowContext = createContext<Pick<Props, "onZoom" | "onExport"> & { project: React.ReactNode; toggleProject: () => void }>({
-  onZoom: () => {}, onExport: null, project: null, toggleProject: () => {},
+/** What the bars around the tools need, whichever tools are showing. `menu` is the bottom bar's open menu. */
+type BarsContext = Pick<Props, "onZoom" | "onExport"> & MenuState & { projectMenu: React.ReactNode };
+const Bars = createContext<BarsContext>({
+  onZoom: () => {}, onExport: null, projectMenu: null, open: null, setMenu: () => {}, closeMenu: () => {},
 });
 
 /**
- * The tray at the bottom of the editor: any open menu, then undo and redo with
- * where you are, the project menu and Export, then the dock. Everything sits here, in thumb reach.
+ * The tray at the bottom of the editor, in thumb reach. Any open menu, then three
+ * bars with one job each: undo, zoom and Done; the tools for what is selected; and
+ * the project's own Slides, Settings and Export, which never change.
  */
-function Bar({ children, menu, className = "" }: { children: React.ReactNode; menu?: React.ReactNode; className?: string }) {
-  const { onZoom, onExport, project, toggleProject } = useContext(RowContext);
+function Bar({ children, menu }: { children: React.ReactNode; menu?: React.ReactNode }) {
+  const { onZoom, projectMenu } = useContext(Bars);
   const zoom = useEditorStore((s) => s.viewZoom);
   const selected = useEditorStore((s) => s.selectedId !== null);
   const select = useEditorStore((s) => s.select);
-  // Typing and cropping set the view themselves, and have their own Done.
-  const held = useEditorStore((s) => s.editingTextId !== null || s.cropId !== null);
+  const typing = useEditorStore((s) => s.editingTextId !== null);
+  const cropping = useEditorStore((s) => s.cropId !== null);
+  const setCropId = useEditorStore((s) => s.setCropId);
   const swapping = useEditorStore((s) => s.swapId !== null);
-  /** One job at a time: the project menu and Export wait until it is done. */
-  const focused = held || swapping;
   const zoomed = zoom > 1;
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
-  const viewSlide = useEditorStore((s) => s.viewSlide);
-  const slideCount = useEditorStore((s) => s.doc.slideCount);
+  /** Done ends whatever you are in the middle of. Swapping has Cancel instead. */
+  const finish = () => {
+    if (typing) (document.activeElement as HTMLElement | null)?.blur(); // the textarea commits on blur
+    else if (cropping) setCropId(null);
+    else select(null);
+  };
   return (
-    <footer className={`tray actionbar ${className}`}>
-      {focused ? menu : project || menu}
+    <footer className={`tray actionbar${typing ? " typing" : ""}`}>
+      {typing || cropping || swapping ? menu : projectMenu || menu}
       <div className="tray-row">
         <button className="tb-btn" onClick={() => undo()} disabled={!canUndo} aria-label="Undo" title="Undo">
           <Undo2 size={20} aria-hidden />
@@ -81,36 +87,61 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
         <button className="tb-btn" onClick={() => redo()} disabled={!canRedo} aria-label="Redo" title="Redo">
           <Redo2 size={20} aria-hidden />
         </button>
-        {!held && (
-          <button className="tray-zoom" onClick={onZoom} aria-label={zoomed ? `Fit the slide (${Math.round(zoom * 100)}%)` : "Zoom in"} title={zoomed ? "Fit the slide" : "Zoom in"}>
-            {zoomed ? <Shrink size={17} aria-hidden /> : <ZoomIn size={17} aria-hidden />}
-            <span>{zoomed ? `Fit ${Math.round(zoom * 100)}%` : "Zoom"}</span>
+        {/* Typing and cropping set the view themselves. */}
+        {!typing && !cropping &&
+          (zoomed ? (
+            <button className="tray-zoom zoom-btn" onClick={onZoom} aria-label={`Fit the slide (${Math.round(zoom * 100)}%)`} title="Fit the slide">
+              <Shrink size={17} aria-hidden />
+              <span>Fit {Math.round(zoom * 100)}%</span>
+            </button>
+          ) : (
+            <button className="tb-btn zoom-btn" onClick={onZoom} aria-label="Zoom in" title="Zoom in">
+              <ZoomIn size={20} aria-hidden />
+            </button>
+          ))}
+        {!typing && !cropping && !swapping && <FilmOnAll />}
+        {selected && !swapping && (
+          <button className="tray-done" onPointerDown={(e) => typing && e.preventDefault()} onClick={finish}>
+            <Check size={17} strokeWidth={2.4} aria-hidden />
+            Done
           </button>
-        )}
-        {!held && !swapping && <FilmOnAll />}
-        {swapping ? null : selected && !held ? (
-          <button className="tray-done" onClick={() => select(null)}>Done</button>
-        ) : (
-          <span className="tray-where" aria-live="polite">
-            <span className="sr-only">Slide </span>
-            {Math.min(viewSlide, slideCount - 1) + 1} of {slideCount}
-          </span>
-        )}
-        {!focused && (
-          <>
-            <button className={`tb-btn${project ? " tb-on" : ""}`} onClick={toggleProject} aria-label="Project menu" aria-expanded={!!project} title="Project menu">
-              <Ellipsis size={22} aria-hidden />
-            </button>
-            <button className="tb-btn tb-export" onClick={onExport ?? undefined} disabled={!onExport} aria-label="Export" title="Export">
-              <Share size={20} aria-hidden />
-            </button>
-          </>
         )}
       </div>
       <nav className="dock" aria-label="Tools">
         {children}
       </nav>
+      <ProjectBar busy={typing || cropping || swapping} />
     </footer>
+  );
+}
+
+/** Slides, Settings and Export: the whole project, whatever is selected. They wait while you type, crop or swap. */
+function ProjectBar({ busy }: { busy: boolean }) {
+  const { open, setMenu, onExport } = useContext(Bars);
+  const viewSlide = useEditorStore((s) => s.viewSlide);
+  const slideCount = useEditorStore((s) => s.doc.slideCount);
+  const slide = Math.min(viewSlide, slideCount - 1) + 1;
+  const item = (menu: "slides" | "settings") => ({
+    className: open === menu && !busy ? "on" : undefined,
+    "aria-expanded": open === menu && !busy,
+    disabled: busy,
+    onClick: () => setMenu(menu),
+  });
+  return (
+    <nav className="project-bar" aria-label="Project">
+      <button {...item("slides")} aria-label={`Slides, ${slide} of ${slideCount}`}>
+        <GalleryHorizontal size={19} aria-hidden />
+        <span>Slides {slide}/{slideCount}</span>
+      </button>
+      <button {...item("settings")}>
+        <Settings size={19} aria-hidden />
+        <span>Settings</span>
+      </button>
+      <button className="project-export" onClick={onExport ?? undefined} disabled={busy || !onExport}>
+        <Share size={19} aria-hidden />
+        <span>Export</span>
+      </button>
+    </nav>
   );
 }
 
@@ -147,23 +178,23 @@ function FilmTool({ el }: { el: PhotoElement | PhotoFrameElement }) {
   return <Tool icon={Film} label={`Film: ${on ? "On" : "Off"}`} on={on} onClick={() => setLook([el.id], on ? undefined : "film")} ariaLabel="Film" />;
 }
 
-type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | "project" | null;
+type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | "slides" | "settings" | null;
 
 type MenuState = { open: Menu; setMenu: (m: Menu) => void; closeMenu: () => void };
 
 /** The bottom bar: tools for whatever is selected. */
-export function ActionBar({ onZoom, onExport, projectMenu, ...props }: Props) {
+export function ActionBar({ onZoom, onExport, slidesMenu, settingsMenu, ...props }: Props) {
   const selectedId = useEditorStore((s) => s.selectedId);
   const [menu, setMenuState] = useState<{ menu: Menu; for: string | null }>({ menu: null, for: null });
   // A menu belongs to the selection it was opened for.
   const open = menu.for === (selectedId ?? null) ? menu.menu : null;
   const setMenu = (m: Menu) => setMenuState({ menu: open === m ? null : m, for: selectedId ?? null });
   const closeMenu = () => setMenuState({ menu: null, for: null });
-  const project = open === "project" ? projectMenu(closeMenu) : null;
+  const projectMenu = open === "slides" ? slidesMenu(closeMenu) : open === "settings" ? settingsMenu(closeMenu) : null;
   return (
-    <RowContext value={{ onZoom, onExport, project, toggleProject: () => setMenu("project") }}>
+    <Bars value={{ onZoom, onExport, projectMenu, open, setMenu, closeMenu }}>
       <Tools {...props} open={open} setMenu={setMenu} closeMenu={closeMenu} />
-    </RowContext>
+    </Bars>
   );
 }
 
@@ -178,7 +209,7 @@ function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Pro
   const selected = selectedId ? doc.elements.find((e) => e.id === selectedId) : undefined;
   // Colour and style panels cover the lower canvas: keep the element in view above them.
   const setPanelFocus = useEditorStore((s) => s.setPanelFocus);
-  const focusOnPanel = !!open && open !== "shape" && open !== "background" && open !== "project" && !!selectedId ? selectedId : null;
+  const focusOnPanel = !!open && !["shape", "background", "slides", "settings"].includes(open) && !!selectedId ? selectedId : null;
   useEffect(() => {
     setPanelFocus(focusOnPanel);
     return () => setPanelFocus(null);
@@ -327,15 +358,6 @@ function TypingBar() {
   return (
     <Bar>
       <span className="ab-hint">Enter starts a new line</span>
-      {/* The textarea commits on blur, which this tap causes. */}
-      <button
-        className="tool tool-primary"
-        onPointerDown={(e) => e.preventDefault()}
-        onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
-      >
-        <Check size={22} aria-hidden />
-        <span>Done</span>
-      </button>
     </Bar>
   );
 }
@@ -379,10 +401,9 @@ function CropBar({ id }: { id: string }) {
   const commitFit = useEditorStore((s) => s.commitFit);
   const setCropId = useEditorStore((s) => s.setCropId);
   return (
-    <Bar className="ab-crop" menu={<CropPanel id={id} onDone={() => setCropId(null)} />}>
+    <Bar menu={<CropPanel id={id} onDone={() => setCropId(null)} />}>
       <Tool icon={RotateCcw} label="Reset" onClick={() => commitFit(id, newFit())} ariaLabel="Reset crop" />
       <span className="ab-hint">Drag the photo, pinch to zoom</span>
-      <Tool icon={Check} label="Done" primary onClick={() => setCropId(null)} ariaLabel="Done cropping" />
     </Bar>
   );
 }
