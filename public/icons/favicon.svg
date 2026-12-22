@@ -1,15 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- One picture across two slides, in the app's own blues. -->
+  <!-- A C for Carousel Collage, cut into three slides, each a step higher. -->
   <defs>
-    <clipPath id="slides">
-      <rect x="64" y="136" width="183" height="240" rx="26"/>
-      <rect x="265" y="136" width="183" height="240" rx="26"/>
-    </clipPath>
+    <clipPath id="left"><rect x="0" y="0" width="181" height="512"/></clipPath>
+    <clipPath id="middle"><rect x="195" y="0" width="123" height="512"/></clipPath>
+    <clipPath id="right"><rect x="332" y="0" width="180" height="512"/></clipPath>
+    <path id="c" d="M364.2 180.3A132 132 0 1 0 364.2 331.7" fill="none" stroke-width="80"/>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#2747ff"/>
-  <g clip-path="url(#slides)">
-    <rect x="64" y="136" width="384" height="240" fill="#ffffff"/>
-    <circle cx="256" cy="244" r="72" fill="#8ea2ff"/>
-    <path d="M64 318C134 254 200 262 262 298S388 330 448 274V376H64Z" fill="#0d1640"/>
-  </g>
+  <rect width="512" height="512" rx="112" fill="#ffffff"/>
+  <g clip-path="url(#left)"><use href="#c" y="34" stroke="#0d1640"/></g>
+  <g clip-path="url(#middle)"><use href="#c" stroke="#2747ff"/></g>
+  <g clip-path="url(#right)"><use href="#c" y="-34" stroke="#8ea2ff"/></g>
 </svg>
