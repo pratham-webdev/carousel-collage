@@ -71,6 +71,7 @@ export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () =
         min={-0.1}
         max={0.6}
         step={0.01}
+        fromZero
         typedRange={[-0.3, 3]}
         format={(v) => v.toFixed(2)}
         onChange={(v) => setLive({ letterSpacing: Math.round(v * el.size * 10) / 10 })}
@@ -101,11 +102,13 @@ export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () =
  * number to type an exact value, which may go past the slider's range up to
  * `typedRange`. A typed value is one undo step.
  */
-export function Slider({ label, value, min, max, step, format, onChange, typedRange, catchZero = 0, onSlide }: {
+export function Slider({ label, value, min, max, step, format, onChange, typedRange, fromZero = false, catchZero = 0, onSlide }: {
   label: string; value: number; min: number; max: number; step: number;
   format: (v: number) => string; onChange: (v: number) => void;
   /** Limits for typed values; defaults to the slider's own range. */
   typedRange?: [number, number];
+  /** Zero is the resting value: the track fills from there, with a tick to mark it. */
+  fromZero?: boolean;
   /** Dragging within this distance of zero stops at zero. Arrow keys and typing don't. */
   catchZero?: number;
   /** The value while a finger drags the slider, then null. */
@@ -130,9 +133,14 @@ export function Slider({ label, value, min, max, step, format, onChange, typedRa
     if (Math.abs(v - value) > 1e-9) onChange(v);
   };
 
-  const pct = ((Math.min(max, Math.max(min, value)) - min) / (max - min)) * 100;
+  // The thumb's centre travels between half a thumb (14px) from each end.
+  const at = (v: number) => {
+    const f = (Math.min(max, Math.max(min, v)) - min) / (max - min);
+    return `calc(14px + ${f} * (100% - 28px))`;
+  };
+  const [from, to] = fromZero ? [at(Math.min(0, value)), at(Math.max(0, value))] : ["0px", at(value)];
   return (
-    <div className="slider" style={{ "--fill-pct": `${pct}%` } as React.CSSProperties}>
+    <div className={`slider${fromZero ? " slider-zero" : ""}`} style={{ "--from": from, "--to": to, "--zero": at(0) } as React.CSSProperties}>
       <label className="slider-label" htmlFor={`slider-${label}`}>
         {label}
       </label>
@@ -189,6 +197,7 @@ export function Slider({ label, value, min, max, step, format, onChange, typedRa
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
           if (e.key === "Escape") {
+            e.preventDefault(); // leaves the field, not the menu
             setDraft(null);
             requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
           }

@@ -2,19 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { saveProject, saveThumbnail } from "../storage/projects";
 import { renderThumbnail } from "../render/thumbnail";
 import { useEditorStore } from "../store/editorStore";
+import { isLiveEditing } from "./liveEdit";
 import { setAutosavedProject } from "./openProject";
 
 export type SaveStatus = "saved" | "unsaved" | "saving" | "error";
 
-const SAVE_DELAY_MS = 1000;
-/** Even during constant changes (e.g. importing many photos), save at least this often. */
+/** While a slider or colour is being dragged. Anything else is saved straight away. */
+const LIVE_DELAY_MS = 1000;
+/** Even during constant changes, save at least this often. */
 const MAX_WAIT_MS = 2000;
 const THUMB_MIN_INTERVAL_MS = 5000;
 
 /**
- * Debounced autosave (PLAN.md §7.6): writes only the project JSON, about a
- * second after the last change but at least every 2 s while changes keep
- * coming, and immediately when the page is hidden or the editor closes.
+ * Autosave (PLAN.md §7.6): writes only the project JSON, straight after each
+ * change, because a write started while the page unloads may not finish. During
+ * a drag it waits for a pause of a second, but saves at least every 2 s.
  * Photos were already stored at import.
  */
 export function useAutosave(enabled: boolean): SaveStatus {
@@ -60,7 +62,7 @@ export function useAutosave(enabled: boolean): SaveStatus {
       thumbDirty.current = true;
       setStatus("unsaved");
       window.clearTimeout(timer.current);
-      const delay = Math.max(0, Math.min(SAVE_DELAY_MS, dirtySince.current + MAX_WAIT_MS - now));
+      const delay = isLiveEditing() ? Math.max(0, Math.min(LIVE_DELAY_MS, dirtySince.current + MAX_WAIT_MS - now)) : 0;
       timer.current = window.setTimeout(save, delay);
     });
 

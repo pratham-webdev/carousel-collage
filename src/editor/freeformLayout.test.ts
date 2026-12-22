@@ -29,6 +29,11 @@ describe("layoutNewPhotos", () => {
     expect(Math.floor((next.box.x + next.box.w / 2) / 1080)).toBe(1);
   });
 
+  it("starts at the slide on screen when told which it is", () => {
+    const [el] = layoutNewPhotos(doc(), [{ blobId: "y", width: 100, height: 100 }], 2);
+    expect(Math.floor((el.box.x + el.box.w / 2) / 1080)).toBe(2);
+  });
+
   it("wraps around and offsets when there are more photos than slides", () => {
     const els = layoutNewPhotos(doc(), Array.from({ length: 4 }, (_, i) => ({ blobId: `p${i}`, width: 100, height: 100 })));
     expect(els[3].box.x).toBe(els[0].box.x + 48);

@@ -144,12 +144,12 @@ describe("user templates", () => {
     expect(await restoreBackup(await createBackup())).toMatchObject({ templates: 2, damaged: 1 });
   });
 
-  it("saves, lists after the bundled ones, finds, and survives a backup", async () => {
+  it("saves, lists before the bundled ones, finds, and survives a backup", async () => {
     const t = templateFromDoc(template(), "Mine", "u-1");
     await saveUserTemplate(t);
     const { entries: all } = await listAllTemplates();
-    expect(all.at(-1)).toMatchObject({ source: "mine", template: { id: "u-1", name: "Mine" } });
-    expect(all[0].source).toBe("bundled");
+    expect(all[0]).toMatchObject({ source: "mine", template: { id: "u-1", name: "Mine" } });
+    expect(all.at(-1)!.source).toBe("bundled");
     expect((await findTemplate("u-1"))?.name).toBe("Mine");
     expect((await findTemplate("film-reel-3"))?.id).toBe("film-reel-3");
 

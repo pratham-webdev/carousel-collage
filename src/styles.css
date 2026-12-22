@@ -5,8 +5,10 @@
 :root {
   color-scheme: light dark;
   --table: light-dark(#e9ecf0, #121418);     /* around the slides */
-  --well: light-dark(#f1f3f6, #1a1d22);      /* recessed: the dock, strips, wells */
+  --well: light-dark(#f1f3f6, #1a1d22);      /* recessed: strips, wells */
   --surface: light-dark(#ffffff, #22252b);   /* the tray, menus, sheets, top bar */
+  --raised: light-dark(#ffffff, #434954);    /* the chosen option in a pair */
+  --dock: light-dark(#eceff3, #14171b);      /* under the tray, so the open tab stands out */
   --line: light-dark(rgba(21, 24, 29, 0.12), rgba(238, 240, 243, 0.12));
   --fill: light-dark(#f1f3f6, rgba(238, 240, 243, 0.07));   /* resting control fill */
   --fill-2: light-dark(#e4e7ec, rgba(238, 240, 243, 0.14)); /* pressed */
@@ -77,10 +79,10 @@ button, input { font: inherit; color: inherit; }
 }
 .chip.on { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 600; }
 .chips-label { align-self: center; font-size: 0.8125rem; color: var(--muted); min-width: 48px; flex: none; }
-/* Small facts shown as tags instead of "a · b · c" strings. */
-.tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.tag { padding: 2px 8px; border-radius: 999px; background: var(--fill); color: var(--muted); font-size: 0.75rem; }
-.tag-mine { background: var(--accent-soft); color: var(--accent); }
+/* Small facts, spaced apart instead of "a · b · c" strings. */
+.tags { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.tag { color: var(--muted); font-size: 0.8125rem; }
+.tag-mine { color: var(--ink); font-weight: 600; }
 
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--r-control); background: var(--well); }
 .seg-3 { grid-template-columns: repeat(3, 1fr); }
@@ -90,7 +92,7 @@ button, input { font: inherit; color: inherit; }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 0.875rem;
   transition: background 0.18s var(--ease-out), color 0.18s;
 }
-.seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px var(--shadow-c), 0 0 0 1px var(--line); }
+.seg button.on { background: var(--raised); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px var(--shadow-c), 0 0 0 1px var(--line); }
 .seg small { font-size: 0.6875rem; opacity: 0.75; font-weight: 400; }
 
 progress { height: 6px; accent-color: var(--accent); }
@@ -231,12 +233,12 @@ progress { height: 6px; accent-color: var(--accent); }
   background: var(--surface); border-radius: var(--r-tray) var(--r-tray) 0 0;
   box-shadow: 0 -8px 24px var(--shadow-c);
 }
-.tray:has(.dropup, .ab-menu) { border-radius: 0; box-shadow: none; }
+.tray:has(.dropup) { border-radius: 0; box-shadow: none; }
 .tray-row { display: flex; align-items: center; gap: 2px; min-height: 48px; padding: 4px max(8px, env(safe-area-inset-right)) 2px max(6px, env(safe-area-inset-left)); }
 .tray-row .tb-btn { height: 40px; }
 .tray-where { margin-left: auto; padding-right: 8px; font-size: 0.8125rem; color: var(--muted); }
 .tray-zoom, .tray-done { min-height: 40px; border: 0; cursor: pointer; color: var(--accent); font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
-.tray-zoom { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding: 0 14px; border-radius: 999px; background: var(--accent-soft); }
+.tray-zoom { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding: 0 14px; border-radius: 999px; background: var(--fill); color: var(--ink); }
 .tray-done { margin-left: auto; min-width: 44px; padding: 0 12px; border-radius: var(--r-control); background: transparent; }
 /* Room for undo, redo, Fit, Film on all and Done on a narrow phone. */
 @media (max-width: 389px) {
@@ -248,12 +250,15 @@ progress { height: 6px; accent-color: var(--accent); }
 .dock {
   display: flex; align-items: stretch; gap: 2px;
   padding: 0 max(6px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
-  background: var(--well); border-top: 1px solid var(--line);
+  background: var(--dock); border-top: 1px solid var(--line);
 }
 .tray:has(.tool-open) .dock { border-top-color: transparent; }
 .ab-hint { flex: 1; min-width: 0; align-self: center; padding: 0 8px; font-size: 0.8125rem; color: var(--muted); text-wrap: balance; }
 
-/* A dock tool. When it opens a menu it turns into a tab joined to that menu. */
+.ab-hint-only { display: grid; place-items: center; min-height: 62px; text-align: center; }
+
+/* A dock tool. When it opens a menu it turns into a tab joined to that menu.
+   In the tray, accent means switched on, or Done. */
 .tool {
   flex: 1 1 0; min-width: 0; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-height: 62px; padding: 4px; border: 0; border-radius: 0 0 14px 14px;
@@ -265,13 +270,13 @@ progress { height: 6px; accent-color: var(--accent); }
 .tool:disabled { opacity: 0.35; cursor: default; }
 .tool-on { color: var(--accent); }
 .tool-on span { font-weight: 600; }
-.tool-open { background: var(--surface); color: var(--accent); }
+.tool-open { background: var(--surface); }
 .tool-open span { font-weight: 600; }
 .tool-primary { color: var(--accent); }
 .tool-danger { color: var(--danger); }
 /* Tools inside a menu are plain buttons, the same shape as the dock's. */
-.ab-menu .tool, .menu-tools .tool { border-radius: var(--r-control); min-height: 64px; }
-.ab-menu .tool:active, .menu-tools .tool:active { background: var(--fill-2); }
+.menu-tools .tool { border-radius: var(--r-control); min-height: 64px; }
+.menu-tools .tool:active { background: var(--fill-2); }
 .menu-tools { display: flex; gap: 2px; }
 
 .toast {
@@ -290,9 +295,13 @@ progress { height: 6px; accent-color: var(--accent); }
 /* Typing into a text element */
 .text-edit {
   position: absolute; z-index: 4; margin: 0; padding: 0; border: 0; resize: none; overflow: hidden;
-  background: transparent; outline: 1.5px dashed var(--accent); outline-offset: 3px;
+  /* Drawn like the canvas selection (SelectionOutline.tsx). */
+  background: transparent; outline: 2px solid #3d5afe; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.7);
   white-space: pre-wrap; overflow-wrap: break-word; caret-color: var(--accent);
 }
+
+/* The words keep their own colour, so the highlight has to suit any of them. */
+.text-edit::selection { background: #2747ff; color: #fff; }
 
 /* ----- Swatches and background chips ----- */
 .swatches { display: flex; align-items: center; gap: 6px; flex: none; }
@@ -314,17 +323,17 @@ progress { height: 6px; accent-color: var(--accent); }
   background: rgba(20, 20, 22, 0.6); color: #fff;
 }
 .bg-chip.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.bg-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
 .bg-custom { background: conic-gradient(#ff6b5e, #ffd23f, #3ddc97, #3d7eff, #8a5cff, #ff6b5e); overflow: hidden; }
 
 /* ----- Menus: grow up out of the tray, no title bar, swipe down to close ----- */
-.dropup, .ab-menu {
+.dropup {
   position: absolute; left: 0; right: 0; bottom: 100%; z-index: 1;
   max-height: min(34dvh, 300px); display: flex; flex-direction: column;
   background: var(--surface); border-radius: var(--r-tray) var(--r-tray) 0 0;
   box-shadow: 0 -8px 24px var(--shadow-c);
   animation: rise 0.24s var(--ease-spring);
 }
-.ab-menu { flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 18px 12px 4px; }
 .dropup-grab { flex: none; display: grid; place-items: center; height: 20px; cursor: grab; touch-action: none; }
 .dropup-grab::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: var(--handle); }
 .dropup-body { overflow-y: auto; padding: 2px 16px 6px; display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
@@ -364,18 +373,21 @@ progress { height: 6px; accent-color: var(--accent); }
 
 /* Sliders: thin track filled with the accent, white thumb ringed in it */
 .slider { display: grid; grid-template-columns: 96px 1fr 64px; align-items: center; gap: 12px; min-height: 44px; }
+.slider { --slider-fill: linear-gradient(90deg, var(--track) var(--from), var(--accent) var(--from) var(--to), var(--track) var(--to)); }
+.slider-zero input[type="range"] { background: linear-gradient(var(--handle), var(--handle)) calc(var(--zero) - 1px) 50% / 2px 14px no-repeat; }
 .slider-label { font-size: 0.875rem; font-weight: 500; }
 .slider-value {
   width: 100%; min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px;
   background: var(--surface); color: var(--ink); font: inherit; font-size: 0.875rem; text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* --from and --to are where the fill starts and ends; --zero is the resting value. */
 .slider input { appearance: none; width: 100%; height: 32px; background: transparent; margin: 0; }
 .slider input::-webkit-slider-runnable-track {
   height: 4px; border-radius: 2px;
-  background: linear-gradient(var(--accent), var(--accent)) 0 / var(--fill-pct, 0%) 100% no-repeat, var(--track);
+  background: var(--slider-fill);
 }
-.slider input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
+.slider input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--slider-fill); }
 .slider input::-webkit-slider-thumb {
   appearance: none; width: 28px; height: 28px; margin-top: -12px; border-radius: 50%; box-sizing: border-box;
   background: var(--surface); border: 2px solid var(--accent); transition: transform 0.12s var(--ease-out);

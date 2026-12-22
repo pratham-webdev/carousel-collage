@@ -4,6 +4,8 @@ import { cssFont } from "../canvas/fonts";
 import { DEFAULT_LINE_HEIGHT, withMeasuredHeight } from "../canvas/textLayout";
 import type { TextElement } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
+import { useCloseRequest } from "../ui/useCloseRequest";
+import { isSampleText } from "./templateText";
 
 type Props = { stageRef: React.RefObject<Konva.Stage | null> };
 
@@ -25,6 +27,8 @@ function Editor({ el, stageRef }: { el: TextElement; stageRef: Props["stageRef"]
   const done = useRef(false);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
 
+  useCloseRequest(true, () => ref.current?.blur());
+
   // Follow the stage when it pans or rescales (e.g. the keyboard opening resizes the view).
   useEffect(() => {
     const stage = stageRef.current;
@@ -40,7 +44,7 @@ function Editor({ el, stageRef }: { el: TextElement; stageRef: Props["stageRef"]
     const ta = ref.current;
     if (!ta) return;
     ta.focus({ preventScroll: true });
-    if (el.text === "Your text") ta.select();
+    if (isSampleText(el.id, el.text)) ta.select();
     else ta.setSelectionRange(ta.value.length, ta.value.length);
     // Commit only on unmount if blur never fired (e.g. undo while typing).
     return () => {

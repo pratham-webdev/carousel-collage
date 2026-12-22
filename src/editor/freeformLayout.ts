@@ -10,10 +10,10 @@ const STEP = 48; // offset when a slide already has photos
 
 /**
  * Place new photos "side by side across the slides at a sensible size"
- * (PLAN.md §5.3): one per slide, starting at the first slide with no photo,
+ * (PLAN.md §5.3): one per slide, from `from` or the first slide with no photo,
  * centred and sized to fit, with a small offset when a slide is reused.
  */
-export function layoutNewPhotos(doc: Template, photos: NewPhoto[]): PhotoElement[] {
+export function layoutNewPhotos(doc: Template, photos: NewPhoto[], from?: number): PhotoElement[] {
   const slideH = slideHeight(doc.aspect);
   const perSlide = new Array<number>(doc.slideCount).fill(0);
   for (const el of doc.elements) {
@@ -22,7 +22,7 @@ export function layoutNewPhotos(doc: Template, photos: NewPhoto[]): PhotoElement
     const s = Math.min(doc.slideCount - 1, Math.max(0, Math.floor((b.minX + b.maxX) / 2 / SLIDE_W)));
     perSlide[s]++;
   }
-  let start = perSlide.findIndex((n) => n === 0);
+  let start = from ?? perSlide.findIndex((n) => n === 0);
   if (start < 0) start = 0;
 
   return photos.map((p, i) => {

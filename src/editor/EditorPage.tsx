@@ -16,9 +16,11 @@ import { holdPhotos } from "../storage/photoLock";
 import { emptyFrameIds, useEditorStore } from "../store/editorStore";
 import { ActionBar } from "./ActionBar";
 import { redo, undo } from "./liveEdit";
-import { openProject, placePhoto } from "./openProject";
+import { openProject, placePhoto, type PhotoBatch, type Place } from "./openProject";
+import { loadTemplateText } from "./templateText";
 import { useAutosave, type SaveStatus } from "./useAutosave";
 import { setTheme, useTheme } from "../ui/theme";
+import { hasCloseRequest, useCloseRequest } from "../ui/useCloseRequest";
 import { usePageTitle } from "../ui/usePageTitle";
 import { useElementSize } from "../ui/useElementSize";
 
@@ -50,6 +52,7 @@ export default function EditorPage() {
   const theme = useTheme();
   const saveStatus = useAutosave(loaded);
   usePageTitle(loaded ? meta.name : undefined);
+  useCloseRequest(showMore, () => setShowMore(false));
 
   useEffect(() => {
     const leaving = new AbortController();
@@ -60,8 +63,10 @@ export default function EditorPage() {
       .then(() => openProject(projectId, leaving.signal))
       .then((found) => {
         if (leaving.signal.aborted) return;
-        if (found) setLoaded(true);
-        else setError("This project doesn't exist on this device.");
+        if (found) {
+          setLoaded(true);
+          void loadTemplateText();
+        } else setError("This project doesn't exist on this device.");
       })
       .catch((e) => !leaving.signal.aborted && setError(e instanceof Error ? e.message : String(e)));
     return () => {
@@ -97,9 +102,7 @@ export default function EditorPage() {
         e.preventDefault();
         redo();
       } else if (e.key === "Escape") {
-        const st = useEditorStore.getState();
-        if (st.cropId) st.setCropId(null);
-        else select(null);
+        if (!hasCloseRequest()) select(null); // otherwise it closes the open menu
       } else if ((e.key === "Delete" || e.key === "Backspace")) {
         const st = useEditorStore.getState();
         if (st.meta.mode === "freeform" && st.selectedId) {
@@ -140,7 +143,15 @@ export default function EditorPage() {
 
     const state = useEditorStore.getState();
     if (state.meta.mode === "freeform") {
-      await importPhotos(files, () => null);
+      // One per slide from the one on screen. A single photo is selected; several aren't, as they spread out.
+      const first = state.viewSlide;
+      const placed = await importPhotos(files, (i) => ({ slide: (first + i) % state.doc.slideCount }));
+      const { meta: open, doc: now } = useEditorStore.getState();
+      const id = placed[0];
+      if (files.length === 1 && open.id === state.meta.id && now.elements.some((el) => el.id === id)) {
+        select(id);
+        requestAnimationFrame(() => stageApi.current?.reveal(id));
+      }
       return;
     }
 
@@ -149,48 +160,60 @@ export default function EditorPage() {
     const order = [
       ...(target ? [target] : []),
       ...emptyFrameIds(state).filter((id) => id !== target),
-    ].slice(0, files.length);
+    ];
     if (order.length === 0) {
       setNotice("Every frame already has a photo. Tap a photo, then Replace.");
       return;
     }
-    if (files.length > order.length) {
-      setNotice(`Only ${order.length} empty frame${order.length === 1 ? "" : "s"}: the extra photos were skipped.`);
-    }
-    await importPhotos(files.slice(0, order.length), (i) => order[i]);
+    await importPhotos(files, (i) => (i < order.length ? { frameId: order[i] } : null));
+    // After several photos nothing is selected, so a swipe moves along the slides.
     const now = useEditorStore.getState();
-    if (target && now.meta.id === state.meta.id && now.fills[target]) select(target);
+    if (now.meta.id !== state.meta.id) return;
+    if (files.length > 1) select(null);
+    else if (target && now.fills[target]) select(target);
   };
 
   /**
    * Import photos into the project that is open now, even if it is closed
-   * before they are done. `frameFor` names each photo's frame, or null for the canvas.
+   * before they are done. `placeFor` says where the i-th readable photo goes, or
+   * null when there is no room left. Returns the elements that show them.
    */
-  const importPhotos = async (files: File[], frameFor: (i: number) => string | null) => {
+  const importPhotos = async (files: File[], placeFor: (i: number) => Place | null): Promise<string[]> => {
     const id = useEditorStore.getState().meta.id;
     const hold = holdPhotos();
-    setImporting({ done: 0, total: files.length });
+    const batch: PhotoBatch = {};
+    const placed: string[] = [];
+    let room = 0;
+    while (room < files.length && placeFor(room)) room++;
+    setImporting({ done: 0, total: room });
+    let done = 0;
     let failed = 0;
     try {
       await hold.ready;
       // One at a time keeps peak memory low; each photo appears as soon as it's ready.
-      for (const [i, file] of files.entries()) {
+      for (const file of files) {
+        if (done === room) break;
         try {
-          await placePhoto(id, await importPhoto(file), frameFor(i));
+          const shown = await placePhoto(id, await importPhoto(file), placeFor(done)!, batch);
+          done++;
+          if (shown) placed.push(shown);
         } catch (err) {
           console.error(err);
-          failed++;
+          failed++; // the next photo takes its place
         }
-        setImporting({ done: i + 1, total: files.length });
+        setImporting({ done, total: Math.min(room, files.length - failed) });
       }
     } finally {
       hold.release();
       setImporting(null);
     }
-    if (failed) {
-      const message = `${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`;
-      setNotice((earlier) => (earlier ? `${earlier} ${message}` : message));
-    }
+    const skipped = files.length - done - failed;
+    const messages = [
+      skipped > 0 && `Every frame is full, so ${skipped} photo${skipped === 1 ? " was" : "s were"} skipped.`,
+      failed > 0 && `${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`,
+    ].filter(Boolean);
+    if (messages.length) setNotice(messages.join(" "));
+    return placed;
   };
 
   const visibleCentre = useCallback(() => {
@@ -232,7 +255,7 @@ export default function EditorPage() {
     if (result.ok || result.reason === "min") return;
     const n = result.cutOff.length;
     const ok = window.confirm(
-      `${n} element${n === 1 ? "" : "s"} reach into the last slide and will be cut off. Remove the slide anyway?`,
+      `${n} element${n === 1 ? " reaches" : "s reach"} into the last slide and will be cut off. Remove the slide anyway?`,
     );
     if (ok) removeLastSlide(true);
   };

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { useCloseRequest } from "../ui/useCloseRequest";
 import { endLiveEdit } from "./liveEdit";
 
 const CLOSE_PX = 70;
@@ -6,7 +7,7 @@ const CLOSE_PX = 70;
 /**
  * A menu that grows up out of the tray (PLAN.md §5.3), joined to the dock tab
  * that opened it. It has no title bar or close button: the lit tab names it,
- * tapping the tab again closes it, and so does swiping the handle down.
+ * tapping the tab again closes it, and so do swiping the handle down, Back and Escape.
  */
 export function DropUp({ title, onClose, children, fixed = false }: {
   /** Accessible name; not shown. */
@@ -18,6 +19,8 @@ export function DropUp({ title, onClose, children, fixed = false }: {
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; y0: number; dy: number } | null>(null);
+
+  useCloseRequest(true, onClose);
 
   // A control removed while in use gets no blur event, which would leave undo paused.
   useLayoutEffect(() => () => endLiveEdit(), []);

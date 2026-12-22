@@ -1,5 +1,6 @@
 import { SCHEMA_VERSION, type Project, type Template } from "../model/types";
 import { db, type StoredProject } from "./db";
+import { forgetDraft } from "./drafts";
 
 export function newId(): string {
   return crypto.randomUUID();
@@ -28,8 +29,9 @@ export async function getProject(id: string): Promise<StoredProject | undefined>
 }
 
 /** Save project content: one write, so it completes even when started during page unload. */
-export function saveProject(project: Project): Promise<unknown> {
-  return db.projects.put(project);
+export async function saveProject(project: Project): Promise<void> {
+  await db.projects.put(project);
+  forgetDraft(project.id);
 }
 
 /** Change part of a stored project. Does nothing if it was deleted. */

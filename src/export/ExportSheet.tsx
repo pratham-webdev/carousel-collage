@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { downloadBlob, timeStamp } from "../lib/download";
 import { useEditorStore } from "../store/editorStore";
 import { allSlides, emptyFrameCount, exportSlides, exportWarnings, slideFileName, slug, type ExportedSlide } from "./exportSlides";
@@ -126,7 +127,7 @@ export function ExportSheet({ onClose }: Props) {
       <div className="sheet-head">
         <h2 id="export-title">Export</h2>
         <button className="tb-btn" onClick={() => dialog.current?.close()} aria-label="Close" disabled={rendering}>
-          ×
+          <X size={22} aria-hidden />
         </button>
       </div>
 

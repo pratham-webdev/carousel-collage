@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { requestPersistentStorage } from "../storage/db";
-import { createProject, projectFromTemplate } from "../storage/projects";
+import { startDraft } from "../storage/drafts";
+import { projectFromTemplate } from "../storage/projects";
 import { findTemplate } from "../storage/templates";
 
-/** Creates a project from a bundled or saved template, then opens it. */
+/** Opens a new project from a bundled or saved template. It is saved on its first change. */
 export default function NewProjectPage() {
   const { templateId = "" } = useParams();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
-  // Guard against React StrictMode running the effect twice (would create two projects).
+  // Guard against React StrictMode running the effect twice.
   const started = useRef(false);
 
   useEffect(() => {
@@ -19,7 +20,7 @@ export default function NewProjectPage() {
       const template = await findTemplate(templateId);
       if (!template) throw new Error(`Template “${templateId}” not found.`);
       const project = projectFromTemplate(template);
-      await createProject(project);
+      startDraft(project);
       void requestPersistentStorage();
       navigate(`/p/${project.id}`, { replace: true });
     })().catch((e) => setError(e instanceof Error ? e.message : String(e)));
@@ -33,5 +34,5 @@ export default function NewProjectPage() {
       </main>
     );
   }
-  return <div className="loading">Creating project…</div>;
+  return <div className="loading">Opening template…</div>;
 }

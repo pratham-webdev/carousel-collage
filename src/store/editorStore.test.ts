@@ -163,11 +163,18 @@ describe("freeform editing", () => {
     expect(store().selectedId).toBe(id);
   });
 
-  it("reorders layers", () => {
+  it("moves layers past the next element they overlap, skipping the rest", () => {
+    const at = (id: string, x: number) => ({ kind: "shape" as const, id, shape: "rect" as const, box: { x, y: 0, w: 100, h: 100, rotation: 0 } });
+    store().loadProject({ ...project(), doc: { ...doc(), elements: [at("a", 0), at("far", 900), at("c", 50)] } });
+    const order = () => store().doc.elements.map((e) => e.id);
     store().moveLayer("a", "up");
-    expect(store().doc.elements.map((e) => e.id)).toEqual(["b", "a"]);
-    store().moveLayer("a", "bottom");
-    expect(store().doc.elements.map((e) => e.id)).toEqual(["a", "b"]);
+    expect(order()).toEqual(["far", "c", "a"]);
+    store().moveLayer("a", "up"); // nothing in front
+    store().moveLayer("far", "up"); // nothing overlaps it
+    expect(order()).toEqual(["far", "c", "a"]);
+    expect(history().pastStates).toHaveLength(1);
+    store().moveLayer("a", "down");
+    expect(order()).toEqual(["far", "a", "c"]);
   });
 
   it("removing an element also removes its photo fill and selection", () => {

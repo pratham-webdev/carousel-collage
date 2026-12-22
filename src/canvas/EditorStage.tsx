@@ -1,6 +1,6 @@
 import "./konvaSetup";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Group, Layer, Line, Stage, Transformer } from "react-konva";
+import { Group, Layer, Stage, Transformer } from "react-konva";
 import Konva from "konva";
 import { SLIDE_W, boxBounds, canvasSize, clamp, normalizeAngle } from "../model/geometry";
 import type { Element, PhotoFill, PhotoFit } from "../model/types";
@@ -24,6 +24,8 @@ import {
 export type StageApi = {
   /** Zoom to the selected element, or into the middle of the screen; when zoomed in, fit the slide again. */
   toggleZoom: () => void;
+  /** Bring an element to the middle of the screen, unless all of it shows already. */
+  reveal: (id: string) => void;
 };
 
 type Props = {
@@ -229,6 +231,15 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
         centre.current = mid;
         setViewZoom(next);
       } else glideTo(clampView(viewAt(zoom > 1 ? viewCentre(v, frame) : mid, fit * next, frame), frame, canvas));
+    },
+    reveal: (id) => {
+      const v = viewNow();
+      const box = doc.elements.find((e) => e.id === id)?.box;
+      if (!v || !box || focus || moving.current) return;
+      const b = boxBounds(box);
+      const { x0, x1 } = visibleRange(v.x, width, v.scale, 0);
+      if (b.minX >= x0 && b.maxX <= x1) return;
+      glideTo(clampView(viewAt({ x: (b.minX + b.maxX) / 2, y: viewCentre(v, frame).y }, v.scale, frame), frame, canvas));
     },
   }));
 
@@ -659,10 +670,10 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
       <Layer listening={false}>
         <SlideGuides slideCount={doc.slideCount} height={canvasH} scale={scale} />
         <Group ref={guidesRef} />
-        {selected && !transformable && draggingId !== selected.id && (
+        {/* The text field being typed in draws its own, as it grows. */}
+        {selected && !transformable && draggingId !== selected.id && editingTextId !== selected.id && (
           <SelectionOutline box={selected.box} scale={scale} />
         )}
-        {cropId && selected?.id === cropId && <CropHint box={selected.box} scale={scale} />}
         <TurnGrid stageRef={stageRef} frame={frame} />
       </Layer>
     </Stage>
@@ -675,25 +686,6 @@ function turnOf(node: Konva.Node, caught: boolean) {
   const h = node.offsetY() * 2 * node.scaleY();
   const box = { x: node.x() - w / 2, y: node.y() - h / 2, w, h, rotation: 0 };
   return { box, angle: Math.round(normalizeAngle(node.rotation())), caught };
-}
-
-function CropHint({ box, scale }: { box: Element["box"]; scale: number }) {
-  const px = 1 / scale;
-  return (
-    <Line
-      points={[box.x, box.y, box.x + box.w, box.y, box.x + box.w, box.y + box.h, box.x, box.y + box.h]}
-      closed
-      stroke={SELECT}
-      strokeWidth={2 * px}
-      dash={[8 * px, 5 * px]}
-      x={box.x + box.w / 2}
-      y={box.y + box.h / 2}
-      offsetX={box.x + box.w / 2}
-      offsetY={box.y + box.h / 2}
-      rotation={box.rotation}
-      listening={false}
-    />
-  );
 }
 
 /** Bigger, invisible touch targets around the transformer handles. */

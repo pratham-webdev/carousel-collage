@@ -69,7 +69,7 @@ Changes show on the canvas as you make them. Tap the tool again, or swipe the me
 
 Undo and redo sit at the bottom left. A whole drag counts as one step, and you can go back 100 steps while the project is open.
 
-There is no save button. The app saves about a second after each change, and again when you leave.
+There is no save button. The app saves each change straight away. A new project joins your list once you change something in it.
 
 ## Add slides, change the look
 
