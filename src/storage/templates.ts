@@ -55,7 +55,7 @@ export async function listUserTemplates(): Promise<StoredTemplate[]> {
 }
 
 export type TemplateList = {
-  /** Bundled templates first, then the user's newest first. */
+  /** The user's own first, newest first, then the bundled ones. */
   entries: TemplateEntry[];
   /** Ids of saved templates that can't be used. */
   damaged: string[];
@@ -63,7 +63,7 @@ export type TemplateList = {
 
 /** Every template. A damaged one is reported on its own and never hides the others. */
 export async function listAllTemplates(): Promise<TemplateList> {
-  const entries: TemplateEntry[] = loadBundledTemplates().map((template) => ({ template, source: "bundled" }));
+  const entries: TemplateEntry[] = [];
   const damaged: string[] = [];
   for (const { createdAt, ...stored } of await listUserTemplates()) {
     try {
@@ -73,6 +73,7 @@ export async function listAllTemplates(): Promise<TemplateList> {
       damaged.push(stored.id);
     }
   }
+  entries.push(...loadBundledTemplates().map((template): TemplateEntry => ({ template, source: "bundled" })));
   return { entries, damaged };
 }
 

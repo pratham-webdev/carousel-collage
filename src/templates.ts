@@ -16,18 +16,18 @@ import eightAndAWord1 from "../templates/eight-and-a-word-1.json";
 /** Templates bundled with the app (JSON files in /templates), in picker order. */
 const BUNDLED: Record<string, unknown> = {
   "that-was-3": thatWas3,
+  "film-reel-3": filmReel3,
   "prints-on-a-view-3": printsOnAView3,
   "good-things-3": goodThings3,
-  "film-reel-3": filmReel3,
-  "loose-prints-3": loosePrints3,
-  "long-view-3": longView3,
-  "film-strips-2": filmStrips2,
-  "this-or-that-2": thisOrThat2,
-  // One-slide layouts
+  // One-slide layouts, two across in the picker
   "film-frame-1": filmFrame1,
   "photo-booth-1": photoBooth1,
   "weekend-cover-1": weekendCover1,
   "eight-and-a-word-1": eightAndAWord1,
+  "film-strips-2": filmStrips2,
+  "this-or-that-2": thisOrThat2,
+  "loose-prints-3": loosePrints3,
+  "long-view-3": longView3,
 };
 
 export function bundledTemplateIds(): string[] {

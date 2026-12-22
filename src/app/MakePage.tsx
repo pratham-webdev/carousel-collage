@@ -1,12 +1,13 @@
 import { usePageTitle } from "../ui/usePageTitle";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BACKGROUNDS, cssBackground } from "../editor/ActionBar";
 import { MAX_SLIDES, MIN_SLIDES } from "../model/geometry";
 import type { Aspect, Background } from "../model/types";
 import { requestPersistentStorage } from "../storage/db";
-import { blankProject, createProject } from "../storage/projects";
+import { startDraft } from "../storage/drafts";
+import { blankProject } from "../storage/projects";
 
 const ASPECTS: { aspect: Aspect; label: string; note: string }[] = [
   { aspect: "4:5", label: "4:5", note: "Feed" },
@@ -27,7 +28,7 @@ export default function MakePage() {
   const start = async () => {
     setBusy(true);
     const project = blankProject({ slideCount: slides, aspect, background });
-    await createProject(project);
+    startDraft(project); // saved on its first change
     void requestPersistentStorage();
     navigate(`/p/${project.id}`, { replace: true });
   };
@@ -47,11 +48,11 @@ export default function MakePage() {
         <h2>Slides</h2>
         <div className="stepper">
           <button className="btn" onClick={() => setSlides((n) => Math.max(MIN_SLIDES, n - 1))} aria-label="Fewer slides">
-            −
+            <Minus size={20} aria-hidden />
           </button>
           <output aria-live="polite">{slides}</output>
           <button className="btn" onClick={() => setSlides((n) => Math.min(MAX_SLIDES, n + 1))} aria-label="More slides">
-            +
+            <Plus size={20} aria-hidden />
           </button>
         </div>
       </section>

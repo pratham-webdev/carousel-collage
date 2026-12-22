@@ -1,7 +1,8 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "../storage/db";
-import { blankProject, createProject, deleteProject, getProject, photoIdsIn } from "../storage/projects";
+import { blankProject, createProject, deleteProject, getProject, photoIdsIn, saveProject } from "../storage/projects";
+import { getDraft, startDraft } from "../storage/drafts";
 import { useEditorStore } from "../store/editorStore";
 import { openProject, placePhoto, setAutosavedProject } from "./openProject";
 
@@ -23,8 +24,8 @@ describe("placing imported photos", () => {
     await open(a.id);
     await open(b.id);
     setAutosavedProject(b.id);
-    await placePhoto(a.id, photo("p1"), null);
-    await placePhoto(a.id, photo("p2"), "frame");
+    await placePhoto(a.id, photo("p1"));
+    await placePhoto(a.id, photo("p2"), { frameId: "frame" });
     expect(await saved(a.id)).toEqual(["p2", "p1"]);
     expect([...photoIdsIn(useEditorStore.getState().toProject())]).toEqual([]);
   });
@@ -33,7 +34,7 @@ describe("placing imported photos", () => {
     const a = blank();
     await createProject(a);
     await open(a.id);
-    await placePhoto(a.id, photo("p1"), null);
+    await placePhoto(a.id, photo("p1"));
     expect(await saved(a.id)).toEqual(["p1"]);
   });
 
@@ -42,7 +43,7 @@ describe("placing imported photos", () => {
     await createProject(a);
     await createProject(b);
     await open(b.id);
-    await Promise.all([open(a.id), placePhoto(a.id, photo("p1"), null), open(a.id), placePhoto(a.id, photo("p2"), null)]);
+    await Promise.all([open(a.id), placePhoto(a.id, photo("p1")), open(a.id), placePhoto(a.id, photo("p2"))]);
     expect([...photoIdsIn(useEditorStore.getState().toProject())]).toEqual(["p1", "p2"]);
     expect(await saved(a.id)).toEqual(["p1", "p2"]);
   });
@@ -52,7 +53,61 @@ describe("placing imported photos", () => {
     await createProject(a);
     await open(a.id);
     await deleteProject(a.id);
-    await placePhoto(a.id, photo("p1"), null);
+    await placePhoto(a.id, photo("p1"));
     expect(await getProject(a.id)).toBeUndefined();
+  });
+});
+
+describe("photos picked together", () => {
+  const history = () => useEditorStore.temporal.getState();
+  const shown = () => useEditorStore.getState().doc.elements.length;
+
+  it("are one undo step", async () => {
+    const a = blank();
+    await createProject(a);
+    await open(a.id);
+    const batch = {};
+    for (const id of ["p1", "p2", "p3"]) await placePhoto(a.id, photo(id), {}, batch);
+    expect(shown()).toBe(3);
+    history().undo();
+    expect(shown()).toBe(0);
+    history().redo();
+    expect(shown()).toBe(3);
+  });
+
+  it("don't swallow an edit made in between", async () => {
+    const a = blank();
+    await createProject(a);
+    await open(a.id);
+    const batch = {};
+    await placePhoto(a.id, photo("p1"), {}, batch);
+    useEditorStore.getState().setBackground({ type: "solid", color: "#123456" });
+    await placePhoto(a.id, photo("p2"), {}, batch);
+    history().undo();
+    expect(shown()).toBe(1);
+    expect(useEditorStore.getState().doc.background).toEqual({ type: "solid", color: "#123456" });
+  });
+});
+
+describe("new projects", () => {
+  it("open without being saved until they change", async () => {
+    const a = blank();
+    startDraft(a);
+    expect(await open(a.id)).toBe(true);
+    expect(await getProject(a.id)).toBeUndefined();
+    await saveProject(useEditorStore.getState().toProject());
+    expect(getDraft(a.id)).toBeNull();
+    await deleteProject(a.id);
+    expect(await open(a.id)).toBe(false); // a deleted project doesn't come back as a draft
+  });
+
+  it("are kept when their first photo arrives after they are closed", async () => {
+    const [a, b] = [blank(), blank()];
+    startDraft(a);
+    await open(a.id);
+    await createProject(b);
+    await open(b.id);
+    await placePhoto(a.id, photo("p1"));
+    expect(await saved(a.id)).toEqual(["p1"]);
   });
 });

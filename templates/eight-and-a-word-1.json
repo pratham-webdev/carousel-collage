@@ -23,6 +23,6 @@
     {"kind": "photoFrame", "id": "photo6", "box": {"x": 0, "y": 728, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
     {"kind": "photoFrame", "id": "photo7", "box": {"x": 364, "y": 728, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
     {"kind": "photoFrame", "id": "photo8", "box": {"x": 728, "y": 728, "w": 352, "h": 352, "rotation": 0}, "shape": "rect"},
-    {"kind": "text", "id": "word", "box": {"x": 372, "y": 482, "w": 336, "h": 130, "rotation": 0}, "text": "sunday", "font": {"family": "Inter Display", "weight": 600, "style": "normal"}, "size": 98, "color": "#161616", "align": "center", "letterSpacing": -5, "lineHeight": 1}
+    {"kind": "text", "id": "word", "box": {"x": 372, "y": 460, "w": 336, "h": 170, "rotation": 0}, "text": "sunday", "font": {"family": "Caveat", "weight": 700, "style": "normal"}, "size": 132, "color": "#161616", "align": "center", "letterSpacing": -2, "lineHeight": 1}
   ]
 }

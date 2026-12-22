@@ -163,11 +163,18 @@ describe("freeform editing", () => {
     expect(store().selectedId).toBe(id);
   });
 
-  it("reorders layers", () => {
+  it("moves layers past the next element they overlap, skipping the rest", () => {
+    const at = (id: string, x: number) => ({ kind: "shape" as const, id, shape: "rect" as const, box: { x, y: 0, w: 100, h: 100, rotation: 0 } });
+    store().loadProject({ ...project(), doc: { ...doc(), elements: [at("a", 0), at("far", 900), at("c", 50)] } });
+    const order = () => store().doc.elements.map((e) => e.id);
     store().moveLayer("a", "up");
-    expect(store().doc.elements.map((e) => e.id)).toEqual(["b", "a"]);
-    store().moveLayer("a", "bottom");
-    expect(store().doc.elements.map((e) => e.id)).toEqual(["a", "b"]);
+    expect(order()).toEqual(["far", "c", "a"]);
+    store().moveLayer("a", "up"); // nothing in front
+    store().moveLayer("far", "up"); // nothing overlaps it
+    expect(order()).toEqual(["far", "c", "a"]);
+    expect(history().pastStates).toHaveLength(1);
+    store().moveLayer("a", "down");
+    expect(order()).toEqual(["far", "a", "c"]);
   });
 
   it("removing an element also removes its photo fill and selection", () => {
@@ -221,5 +228,35 @@ describe("film look", () => {
     store().setLook(["full"], "film");
     store().commitFill("full", { blobId: "b3", ...fit });
     expect(looks().full).toBe("film");
+  });
+});
+
+describe("swapping photos", () => {
+  const frame = (id: string, w: number, look?: "film") => ({ kind: "photoFrame" as const, id, shape: "rect" as const, look, box: { x: 0, y: 0, w, h: 100, rotation: 0 } });
+  const fill = (blobId: string) => ({ blobId, zoom: 2, offsetX: 0.1, offsetY: 0, rotation: 0 });
+  beforeEach(() =>
+    store().loadProject({ ...project(), doc: { ...doc(), elements: [frame("a", 100, "film"), frame("b", 100), frame("wide", 300)] }, fills: { a: fill("p1"), b: fill("p2") } }),
+  );
+  const look = (id: string) => (store().doc.elements.find((e) => e.id === id) as { look?: string }).look;
+
+  it("exchanges photos, crops and looks in one undo step", () => {
+    store().swapPhotos("a", "b");
+    expect(store().fills).toEqual({ a: fill("p2"), b: fill("p1") });
+    expect([look("a"), look("b")]).toEqual([undefined, "film"]);
+    expect(history().pastStates).toHaveLength(1);
+  });
+
+  it("moves a photo to an empty frame, with a new crop when the shape differs", () => {
+    store().swapPhotos("a", "wide");
+    expect(store().fills.a).toBeUndefined();
+    expect(store().fills.wide).toMatchObject({ blobId: "p1", zoom: 1, offsetX: 0 });
+  });
+
+  it("remembers which photo film was just taken off, until another is selected", () => {
+    store().select("a");
+    store().setLook(["a"]);
+    expect(store().filmOffId).toBe("a");
+    store().select("b");
+    expect(store().filmOffId).toBeNull();
   });
 });

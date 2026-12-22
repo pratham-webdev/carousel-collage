@@ -41,6 +41,13 @@ export function elementsOutside(elements: Element[], width: number): Element[] {
   return elements.filter((el) => boxBounds(el.box).maxX > width + 0.5);
 }
 
+/** Do two boxes share some area, going by their bounds? */
+export function boxesOverlap(a: Box, b: Box): boolean {
+  const p = boxBounds(a);
+  const q = boxBounds(b);
+  return p.maxX > q.minX && q.maxX > p.minX && p.maxY > q.minY && q.maxY > p.minY;
+}
+
 /** Does [minX, maxX] overlap the visible range [x0, x1]? */
 export function overlapsRange(minX: number, maxX: number, x0: number, x1: number): boolean {
   return maxX >= x0 && minX <= x1;

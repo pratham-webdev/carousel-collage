@@ -7,8 +7,8 @@ import { blankProject } from "./projects";
 import { cleanUpPhotos, holdPhotos } from "./photoLock";
 import { findTemplate, listAllTemplates, saveUserTemplate, templateFromDoc } from "./templates";
 import {
-  collectUnusedPhotos, createProject, deleteProject, getProject, getThumbnail, listProjects,
-  projectFromTemplate, saveProject, saveThumbnail,
+  collectUnusedPhotos, createProject, deleteProject, duplicateProject, getProject, getThumbnail, listProjects,
+  projectFromTemplate, renameProject, saveProject, saveThumbnail,
 } from "./projects";
 
 const photo = (id: string): StoredPhoto => ({
@@ -42,6 +42,28 @@ describe("projects", () => {
     const list = await listProjects();
     expect(list[0].id).toBe(a.id);
     expect(list[0].name).toBe("Renamed");
+  });
+
+  it("renames without moving the project up the list", async () => {
+    const [a, b] = [projectFromTemplate(template(), 100), projectFromTemplate(template(), 200)];
+    await createProject(a);
+    await createProject(b);
+    await renameProject(a.id, "Lisbon");
+    expect((await listProjects()).map((p) => p.name)).toEqual([b.name, "Lisbon"]);
+  });
+
+  it("duplicates with its picture, and deleting one keeps the other's photos", async () => {
+    const a = { ...projectFromTemplate(template(), 100), name: "Lisbon", fills: { f1: { blobId: "p1", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 } } };
+    await db.photos.put(photo("p1"));
+    await createProject(a);
+    await saveThumbnail(a.id, new Blob(["t"]));
+    const id = (await duplicateProject(a.id))!;
+    await duplicateProject(id);
+    expect((await listProjects()).map((p) => p.name).sort()).toEqual(["Lisbon", "Lisbon copy", "Lisbon copy 2"]);
+    expect(await getThumbnail(id)).toBeDefined();
+    await deleteProject(a.id);
+    expect(await collectUnusedPhotos()).toBe(0);
+    expect((await getProject(id))?.fills).toEqual(a.fills);
   });
 
   it("keeps the thumbnail when the project is saved again", async () => {
@@ -144,12 +166,12 @@ describe("user templates", () => {
     expect(await restoreBackup(await createBackup())).toMatchObject({ templates: 2, damaged: 1 });
   });
 
-  it("saves, lists after the bundled ones, finds, and survives a backup", async () => {
+  it("saves, lists before the bundled ones, finds, and survives a backup", async () => {
     const t = templateFromDoc(template(), "Mine", "u-1");
     await saveUserTemplate(t);
     const { entries: all } = await listAllTemplates();
-    expect(all.at(-1)).toMatchObject({ source: "mine", template: { id: "u-1", name: "Mine" } });
-    expect(all[0].source).toBe("bundled");
+    expect(all[0]).toMatchObject({ source: "mine", template: { id: "u-1", name: "Mine" } });
+    expect(all.at(-1)!.source).toBe("bundled");
     expect((await findTemplate("u-1"))?.name).toBe("Mine");
     expect((await findTemplate("film-reel-3"))?.id).toBe("film-reel-3");
 

@@ -103,7 +103,8 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     await page.getByRole('button', { name: 'More for this item' }).click(); await page.waitForTimeout(300);
     ok(await page.getByRole('button', { name: 'Rounded' }).count() === 1 && await page.getByRole('button', { name: 'Shadow' }).count() === 1, 'photo More has Shadow and Rounded');
     await shot(page, `t-${scheme}-photo-more`);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(100); // closes the menu
+    await page.keyboard.press('Escape'); // then clears the selection
     // Slide indicator follows panning
     const before = await page.locator('.tray-where').textContent();
     await page.mouse.move(200, 300); await page.mouse.wheel(900, 0); await page.waitForTimeout(250);

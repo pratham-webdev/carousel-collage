@@ -1,20 +1,21 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import {
-  BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, ImageMinus, ImagePlus,
+  ArrowRightLeft, BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, ImageMinus, ImagePlus,
   Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Shapes, Square,
   Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
 import { newTextElement } from "../canvas/textLayout";
-import { newFill, newFit } from "../model/photoFit";
+import { newFit } from "../model/photoFit";
 import type { Background, Element, PhotoElement, PhotoFrameElement, ShapeElement, TextElement } from "../model/types";
-import { emptyFrameIds, photoElements, uid, useEditorStore } from "../store/editorStore";
+import { emptyFrameIds, nextLayer, photoElements, uid, useEditorStore } from "../store/editorStore";
 import { ColourPanel } from "./ColourPanel";
 import { ColourPicker } from "./ColourPicker";
 import { CropPanel } from "./CropPanel";
 import { DropUp } from "./DropUp";
 import { FontPicker } from "./FontPicker";
 import { redo, undo } from "./liveEdit";
+import { useCloseRequest } from "../ui/useCloseRequest";
 import { TextStylePanel } from "./TextStylePanel";
 import { Tool } from "./Tool";
 
@@ -55,6 +56,7 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
   const select = useEditorStore((s) => s.select);
   // Typing and cropping set the view themselves, and have their own Done.
   const held = useEditorStore((s) => s.editingTextId !== null || s.cropId !== null);
+  const swapping = useEditorStore((s) => s.swapId !== null);
   const zoomed = zoom > 1;
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
@@ -76,8 +78,8 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
             {zoomed ? `Fit ${Math.round(zoom * 100)}%` : "Zoom"}
           </button>
         )}
-        {!held && <FilmOnAll />}
-        {selected && !held ? (
+        {!held && !swapping && <FilmOnAll />}
+        {swapping ? null : selected && !held ? (
           <button className="tray-done" onClick={() => select(null)}>Done</button>
         ) : (
           <span className="tray-where" aria-live="polite">
@@ -92,16 +94,25 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
   );
 }
 
-/** One photo has the film look and others don't: offer it to the rest. */
+/** One photo has the film look and others don't: offer it to the rest. The same after taking it off one. */
 function FilmOnAll() {
   const doc = useEditorStore((s) => s.doc);
   const fills = useEditorStore((s) => s.fills);
   const selectedId = useEditorStore((s) => s.selectedId);
   const setLook = useEditorStore((s) => s.setLook);
+  const filmOffId = useEditorStore((s) => s.filmOffId);
   const photos = photoElements({ doc, fills });
+  const all = photos.map((p) => p.id);
+  if (selectedId && filmOffId === selectedId && photos.some((p) => p.look === "film")) {
+    return (
+      <button className="tray-zoom" onClick={() => setLook(all)}>
+        Film off all {photos.length}
+      </button>
+    );
+  }
   if (photos.find((p) => p.id === selectedId)?.look !== "film" || photos.every((p) => p.look === "film")) return null;
   return (
-    <button className="tray-zoom" onClick={() => setLook(photos.map((p) => p.id), "film")}>
+    <button className="tray-zoom" onClick={() => setLook(all, "film")}>
       Film on all {photos.length}
     </button>
   );
@@ -169,7 +180,7 @@ function Tools({ openPicker, visibleCentre }: Omit<Props, "onZoom">) {
           (open === "background" && <BackgroundMenu onDone={closeMenu} />)
         }
       >
-        <Tool icon={ImagePlus} label="Photos" primary onClick={() => openPicker(null)} ariaLabel="Add photos" />
+        <Tool icon={ImagePlus} label="Photos" onClick={() => openPicker(null)} ariaLabel="Add photos" />
         <Tool
           icon={Type}
           label="Text"
@@ -232,17 +243,32 @@ function TemplateBar({ openPicker, open, setMenu, closeMenu }: {
   const selectedId = useEditorStore((s) => s.selectedId);
   const commitFill = useEditorStore((s) => s.commitFill);
   const select = useEditorStore((s) => s.select);
+  const swapId = useEditorStore((s) => s.swapId);
+  const setSwapId = useEditorStore((s) => s.setSwapId);
+  const swapping = !!swapId && !!fills[swapId];
+  useCloseRequest(swapping, () => setSwapId(null));
+  const canSwap = doc.elements.filter((e) => e.kind === "photoFrame").length > 1;
   const selectedFill = selectedId ? fills[selectedId] : undefined;
   const frame = doc.elements.find((e) => e.id === selectedId);
   const emptyCount = emptyFrameIds({ doc, fills }).length;
 
+  if (swapping) {
+    return (
+      <Bar>
+        <span className="ab-hint ab-ask">Tap the photo to swap with</span>
+        <button className="btn ab-cancel" onClick={() => setSwapId(null)}>Cancel</button>
+      </Bar>
+    );
+  }
   if (selectedId && selectedFill) {
     return (
       <Bar menu={open === "adjust" && <CropPanel id={selectedId} onDone={closeMenu} />}>
         <Tool icon={Crop} label="Adjust" open={open === "adjust"} onClick={() => setMenu("adjust")} ariaLabel="Adjust photo" />
         {frame?.kind === "photoFrame" && <FilmTool el={frame} />}
         <Tool icon={Replace} label="Replace" onClick={() => openPicker(selectedId)} ariaLabel="Replace photo" />
-        <Tool icon={RotateCcw} label="Reset" onClick={() => commitFill(selectedId, newFill(selectedFill.blobId))} ariaLabel="Reset crop" />
+        {canSwap && (
+          <Tool icon={ArrowRightLeft} label="Swap" onClick={() => { closeMenu(); setSwapId(selectedId); }} ariaLabel="Swap with another photo" />
+        )}
         <Tool
           icon={ImageMinus}
           label="Remove"
@@ -256,10 +282,17 @@ function TemplateBar({ openPicker, open, setMenu, closeMenu }: {
       </Bar>
     );
   }
+  if (emptyCount === 0) {
+    return (
+      <Bar>
+        <span className="ab-hint ab-hint-only">Tap a photo to adjust it. Double-tap text to edit it.</span>
+      </Bar>
+    );
+  }
   return (
     <Bar>
-      <Tool icon={ImagePlus} label="Photos" primary onClick={() => openPicker(null)} disabled={emptyCount === 0} ariaLabel="Add photos" />
-      <span className="ab-hint">{emptyCount > 0 ? `Tap an empty frame to fill it (${emptyCount} left)` : "Tap a photo to adjust it. Double-tap text to edit it."}</span>
+      <Tool icon={ImagePlus} label="Photos" onClick={() => openPicker(null)} ariaLabel="Add photos" />
+      <span className="ab-hint">{`Tap an empty frame to fill it (${emptyCount} left)`}</span>
     </Bar>
   );
 }
@@ -285,8 +318,8 @@ function TextTools({ el, open, setMenu }: { el: TextElement; open: Menu; setMenu
   const setEditingText = useEditorStore((s) => s.setEditingText);
   return (
     <>
-      <Tool icon={PenLine} label="Edit" primary onClick={() => setEditingText(el.id)} ariaLabel="Edit text" />
-      <Tool icon={CaseSensitive} label={el.font.family} open={open === "font"} onClick={() => setMenu("font")} ariaLabel={`Font: ${el.font.family}`} style={{ fontFamily: `"${el.font.family}", system-ui` }} />
+      <Tool icon={PenLine} label="Edit" onClick={() => setEditingText(el.id)} ariaLabel="Edit text" />
+      <Tool icon={CaseSensitive} label="Font" open={open === "font"} onClick={() => setMenu("font")} ariaLabel={`Font: ${el.font.family}`} />
       <Tool icon={SlidersHorizontal} label="Style" open={open === "style"} onClick={() => setMenu("style")} ariaLabel="Text style" />
       <Tool icon={Palette} label="Colour" open={open === "colour"} onClick={() => setMenu("colour")} ariaLabel="Text colour" />
       <Tool icon={Ellipsis} label="More" open={open === "more"} onClick={() => setMenu("more")} ariaLabel="More for this text" />
@@ -341,12 +374,12 @@ function PhotoTools({ el }: { el: Extract<Element, { kind: "photo" }> }) {
   const nextBorder = BORDERS[(borderIndex + 1) % BORDERS.length];
   return (
     <>
-      <Tool icon={Crop} label="Crop" primary onClick={() => setCropId(el.id)} ariaLabel="Crop photo" />
+      <Tool icon={Crop} label="Crop" onClick={() => setCropId(el.id)} ariaLabel="Crop photo" />
       <FilmTool el={el} />
       <RatioLock />
       <Tool
         icon={el.border ? Square : SquareDashed}
-        label={`Border: ${BORDERS[borderIndex].label}`}
+        label={el.border ? BORDERS[borderIndex].label : "Border"}
         on={!!el.border}
         onClick={() => update(el.id, { border: nextBorder.border })}
         ariaLabel={`Border ${BORDERS[borderIndex].label.toLowerCase()}. Tap for ${nextBorder.label.toLowerCase()}`}
@@ -362,6 +395,7 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
   const remove = useEditorStore((s) => s.removeElement);
   const update = useEditorStore((s) => s.updateElement);
   // Nothing can be moved in a template, so a copy would be stuck next to the original.
+  const elements = useEditorStore((s) => s.doc.elements);
   const canDuplicate = useEditorStore((s) => s.meta.mode === "freeform");
   const what = el.kind === "text" ? "text" : el.kind === "photo" ? "photo" : "shape";
   return (
@@ -383,8 +417,8 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
             />
           </>
         )}
-        <Tool icon={BringToFront} label="Forward" onClick={() => moveLayer(el.id, "up")} ariaLabel="Bring forward" />
-        <Tool icon={SendToBack} label="Back" onClick={() => moveLayer(el.id, "down")} ariaLabel="Send backward" />
+        <Tool icon={BringToFront} label="Forward" disabled={nextLayer(elements, el.id, "up") < 0} onClick={() => moveLayer(el.id, "up")} ariaLabel="Bring forward" />
+        <Tool icon={SendToBack} label="Back" disabled={nextLayer(elements, el.id, "down") < 0} onClick={() => moveLayer(el.id, "down")} ariaLabel="Send backward" />
         {canDuplicate && (
           <Tool icon={Copy} label="Duplicate" onClick={() => { duplicate(el.id); onClose(); }} ariaLabel="Duplicate" />
         )}
@@ -411,11 +445,13 @@ function ShapeMenu({ onDone, visibleCentre }: { onDone: () => void; visibleCentr
     onDone();
   };
   return (
-    <div className="ab-menu" role="menu">
-      <Tool icon={Square} label="Rectangle" onClick={() => make("rect")} />
-      <Tool icon={Circle} label="Ellipse" onClick={() => make("ellipse")} />
-      <Tool icon={Minus} label="Line" onClick={() => make("line")} />
-    </div>
+    <DropUp title="Add shape" onClose={onDone}>
+      <div className="menu-tools">
+        <Tool icon={Square} label="Rectangle" onClick={() => make("rect")} />
+        <Tool icon={Circle} label="Ellipse" onClick={() => make("ellipse")} />
+        <Tool icon={Minus} label="Line" onClick={() => make("line")} />
+      </div>
+    </DropUp>
   );
 }
 
@@ -423,6 +459,7 @@ function BackgroundMenu({ onDone }: { onDone: () => void }) {
   const bg = useEditorStore((s) => s.doc.background);
   const setBackground = useEditorStore((s) => s.setBackground);
   const [custom, setCustom] = useState(false);
+  const current = BACKGROUNDS.find((b) => cssBackground(b.bg) === cssBackground(bg));
   if (custom) {
     return (
       <DropUp title="Background colour" onClose={onDone}>
@@ -435,25 +472,28 @@ function BackgroundMenu({ onDone }: { onDone: () => void }) {
     );
   }
   return (
-    <div className="ab-menu" role="menu">
-      {BACKGROUNDS.map((b) => (
-        <button
-          key={b.label}
-          className="bg-chip"
-          role="menuitem"
-          style={{ background: cssBackground(b.bg) }}
-          onClick={() => {
-            setBackground(b.bg);
-            onDone();
-          }}
-        >
-          <span>{b.label}</span>
+    <DropUp title="Background" onClose={onDone}>
+      <div className="bg-row" role="radiogroup" aria-label="Background">
+        {BACKGROUNDS.map((b) => (
+          <button
+            key={b.label}
+            className={`bg-chip${b === current ? " on" : ""}`}
+            role="radio"
+            aria-checked={b === current}
+            style={{ background: cssBackground(b.bg) }}
+            onClick={() => {
+              setBackground(b.bg);
+              onDone();
+            }}
+          >
+            <span>{b.label}</span>
+          </button>
+        ))}
+        <button className={`bg-chip bg-custom${current ? "" : " on"}`} role="radio" aria-checked={!current} onClick={() => setCustom(true)}>
+          <span>Custom</span>
         </button>
-      ))}
-      <button className="bg-chip bg-custom" role="menuitem" onClick={() => setCustom(true)}>
-        <span>Custom</span>
-      </button>
-    </div>
+      </div>
+    </DropUp>
   );
 }
 

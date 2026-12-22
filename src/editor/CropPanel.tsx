@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { showTurn } from "../canvas/turning";
-import { clampFill, MAX_ZOOM } from "../model/photoFit";
+import { clampFill, MAX_ZOOM, newFill } from "../model/photoFit";
 import type { PhotoFit } from "../model/types";
 import { getPreview } from "../photos/photoCache";
 import { useEditorStore } from "../store/editorStore";
@@ -69,8 +69,15 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
       )}
       <Slider label="Zoom" value={fit.zoom} min={1} max={MAX_ZOOM} step={0.01} format={(v) => `${v.toFixed(1)}×`} onChange={(v) => set({ zoom: v })} />
       <Slider label="Straighten" value={fit.rotation} min={-45} max={45} step={0.5} format={(v) => `${Math.round(v * 10) / 10}°`} onChange={(v) => set({ rotation: v })}
-        catchZero={1} onSlide={(v) => showTurn(v === null ? null : { box: el.box, angle: v, caught: v === 0 })} />
-      <p className="dropup-hint">Drag the photo to move it, pinch to zoom, double-tap to reset</p>
+        fromZero catchZero={1} onSlide={(v) => showTurn(v === null ? null : { box: el.box, angle: v, caught: v === 0 })} />
+      {isPhoto ? (
+        <p className="dropup-hint">Drag the photo to move it, pinch to zoom, double-tap to reset</p>
+      ) : (
+        <div className="hint-row">
+          <p className="dropup-hint">Drag to move, pinch to zoom</p>
+          <button className="btn" onClick={() => commitFill(id, newFill(blobId))} aria-label="Reset crop">Reset</button>
+        </div>
+      )}
     </DropUp>
   );
 }

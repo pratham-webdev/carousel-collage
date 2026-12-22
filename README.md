@@ -42,7 +42,9 @@ These need the preview server running and Playwright with Chromium:
 | Command | What it does |
 | --- | --- |
 | `node scripts/check-tray.cjs` | Checks the editor's controls in a browser |
+| `node scripts/check-editing.cjs` | Checks saving, undo, swapping, projects and the picker in a browser |
 | `node scripts/shoot-docs.cjs` | Retakes the guide's pictures |
+| `node scripts/shoot-featured.cjs` | Redraws the template previews on the home screen |
 | `node bench/export-bench.cjs` | Times opening and exporting with 20 large photos |
 
 Run `node scripts/gen-bundled-fonts.mjs` after changing the font list. To see frame rate and memory while editing, turn on **⋯ → Performance overlay**.

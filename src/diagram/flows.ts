@@ -61,8 +61,8 @@ export const PARTS: Record<PartId, Part> = {
   },
   newProject: {
     name: "New project", sub: "Copies the layout", kind: "code",
-    about: "Makes a full copy of the template, or an empty canvas for Make your own. Changing a template later never touches projects made from it.",
-    files: ["src/app/NewProjectPage.tsx", "src/app/MakePage.tsx", "src/storage/projects.ts"],
+    about: "Makes a full copy of the template, or an empty canvas for Make your own. It is saved at your first change, so just looking leaves nothing behind. Changing a template later never touches projects made from it.",
+    files: ["src/app/NewProjectPage.tsx", "src/app/MakePage.tsx", "src/storage/drafts.ts", "src/storage/projects.ts"],
   },
   templates: {
     name: "Templates", sub: "Built in, and yours", kind: "stored",
@@ -136,7 +136,7 @@ export const PARTS: Record<PartId, Part> = {
   },
   autosave: {
     name: "Autosave", sub: "Watches the store", kind: "code",
-    about: "Saves a second after you stop, at least every two seconds while you keep going, and straight away when you leave the page.",
+    about: "Saves straight after each change. While you drag a slider or a colour it waits for a pause, but never longer than two seconds.",
     files: ["src/editor/useAutosave.ts"],
   },
   thumbnail: {
@@ -190,7 +190,7 @@ export const FLOWS: Flow[] = [
       { from: "import", to: "store", label: "photo id" },
       { from: "import", to: "db", label: "original and two copies" },
       { from: "store", to: "autosave", label: "changes" },
-      { from: "autosave", to: "db", label: "1 s later" },
+      { from: "autosave", to: "db", label: "each change" },
       { from: "db", to: "sheet", label: "full-size photos" },
       { from: "sheet", to: "phone", label: "JPEGs" },
     ],
@@ -202,7 +202,7 @@ export const FLOWS: Flow[] = [
     arrows: [
       { from: "home", to: "newProject", label: "a template or a blank canvas" },
       { from: "templates", to: "newProject", label: "layout" },
-      { from: "newProject", to: "projects", label: "saves the copy" },
+      { from: "newProject", to: "projects", label: "saved at first change" },
       { from: "projects", to: "editor", label: "opened by id" },
       { from: "editor", to: "store", label: "loads it, undo empty" },
       { from: "store", to: "canvas", label: "what to draw" },
@@ -237,7 +237,7 @@ export const FLOWS: Flow[] = [
     cells: { store: [0, 0], autosave: [1, 0], projects: [1, 1], thumbnail: [0, 1], thumbs: [0, 2], home: [1, 2] },
     arrows: [
       { from: "store", to: "autosave", label: "something changed" },
-      { from: "autosave", to: "projects", label: "1 s later" },
+      { from: "autosave", to: "projects", label: "each change" },
       { from: "autosave", to: "thumbnail", label: "at most every 5 s" },
       { from: "thumbnail", to: "thumbs", label: "small JPEG strip" },
       { from: "projects", to: "home", label: "recent list" },

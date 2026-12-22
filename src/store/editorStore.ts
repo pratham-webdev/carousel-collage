@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
-import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, elementsOutside } from "../model/geometry";
+import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside } from "../model/geometry";
+import { newFill } from "../model/photoFit";
 import type { Background, Box, Element, PhotoElement, PhotoFrameElement, PhotoFill, PhotoFit, PhotoLook, Project, ProjectMode, Template } from "../model/types";
 
 export type RemoveSlideResult =
@@ -40,6 +41,13 @@ export type EditorState = {
   /** Set several fills at once (auto-fill). One undo step. */
   commitFills: (fills: Record<string, PhotoFill>) => void;
   select: (id: string | null) => void;
+  /** Template photo waiting for another to swap with. UI state. */
+  swapId: string | null;
+  setSwapId: (id: string | null) => void;
+  /** Exchange the photos of two frames, or move one to an empty frame, looks included. One undo step. */
+  swapPhotos: (a: string, b: string) => void;
+  /** The photo the film look was just taken off, to offer the same for the rest. UI state. */
+  filmOffId: string | null;
   /** Freeform: the photo whose crop (pan/zoom) is being adjusted. UI state. */
   cropId: string | null;
   setCropId: (id: string | null) => void;
@@ -58,8 +66,8 @@ export type EditorState = {
   /** The text element being typed into (HTML overlay). UI state. */
   editingTextId: string | null;
   setEditingText: (id: string | null) => void;
-  /** Add elements on top (one undo step) and select the last one. */
-  addElements: (els: Element[]) => void;
+  /** Add elements on top (one undo step) and select the last one, unless told not to. */
+  addElements: (els: Element[], select?: boolean) => void;
   /** Change an element's properties (not its box). One undo step. */
   updateElement: (id: string, patch: Partial<Element>) => void;
   /** Give photos a look, or take it off. One undo step however many there are. */
@@ -68,8 +76,8 @@ export type EditorState = {
   commitFit: (id: string, fit: PhotoFit) => void;
   removeElement: (id: string) => void;
   duplicateElement: (id: string) => string | null;
-  /** Move an element up or down the stacking order. */
-  moveLayer: (id: string, dir: "up" | "down" | "top" | "bottom") => void;
+  /** Move an element in front of, or behind, the next one it overlaps. */
+  moveLayer: (id: string, dir: "up" | "down") => void;
   setBackground: (bg: Background) => void;
   addSlide: () => boolean;
   /** Pass force=true to remove the last slide even if elements would be cut off. */
@@ -94,6 +102,8 @@ export const useEditorStore = create<EditorState>()(
       fills: {},
       selectedId: null,
       cropId: null,
+      swapId: null,
+      filmOffId: null,
       editingTextId: null,
       panelFocusId: null,
       viewSlide: 0,
@@ -125,6 +135,8 @@ export const useEditorStore = create<EditorState>()(
           fills: p.fills,
           selectedId: null,
           cropId: null,
+          swapId: null,
+          filmOffId: null,
           editingTextId: null,
           viewZoom: 1,
         });
@@ -180,17 +192,41 @@ export const useEditorStore = create<EditorState>()(
         set((s) => ({
           selectedId: id,
           cropId: id === s.cropId ? s.cropId : null,
+          swapId: null,
+          filmOffId: id === s.filmOffId ? id : null,
           editingTextId: id === s.editingTextId ? s.editingTextId : null,
         })),
+
+      setSwapId: (id) => set({ swapId: id }),
+
+      swapPhotos: (a, b) => {
+        const { doc, fills } = get();
+        const frame = (id: string) => doc.elements.find((e) => e.id === id && e.kind === "photoFrame") as PhotoFrameElement | undefined;
+        const [fa, fb] = [frame(a), frame(b)];
+        if (!fa || !fb || fa === fb || !fills[a]) return;
+        // A crop only suits another frame of the same shape.
+        const same = Math.abs(fa.box.w / fa.box.h - fb.box.w / fb.box.h) < 0.01;
+        const next = { ...fills };
+        const put = (id: string, fill?: PhotoFill) => {
+          if (fill) next[id] = same ? fill : newFill(fill.blobId);
+          else delete next[id];
+        };
+        put(a, fills[b]);
+        put(b, fills[a]);
+        const looks = new Map([[a, fb.look], [b, fa.look]]);
+        const elements =
+          fa.look === fb.look ? doc.elements : doc.elements.map((e) => (looks.has(e.id) ? ({ ...e, look: looks.get(e.id) } as Element) : e));
+        set({ fills: next, doc: elements === doc.elements ? doc : { ...doc, elements } });
+      },
 
       setEditingText: (id) => set({ editingTextId: id, selectedId: id ?? get().selectedId, cropId: null }),
 
       setCropId: (id) => set({ cropId: id, selectedId: id ?? get().selectedId }),
 
-      addElements: (els) => {
+      addElements: (els, select = true) => {
         if (els.length === 0) return;
         const { doc } = get();
-        set({ doc: { ...doc, elements: [...doc.elements, ...els] }, selectedId: els[els.length - 1].id });
+        set({ doc: { ...doc, elements: [...doc.elements, ...els] }, ...(select && { selectedId: els[els.length - 1].id }) });
       },
 
       updateElement: (id, patch) => {
@@ -203,7 +239,7 @@ export const useEditorStore = create<EditorState>()(
         const { doc } = get();
         const change = (el: Element) => (el.kind === "photo" || el.kind === "photoFrame") && ids.includes(el.id) && el.look !== look;
         if (!doc.elements.some(change)) return;
-        set({ doc: { ...doc, elements: doc.elements.map((el) => (change(el) ? ({ ...el, look } as Element) : el)) } });
+        set({ doc: { ...doc, elements: doc.elements.map((el) => (change(el) ? ({ ...el, look } as Element) : el)) }, filmOffId: !look && ids.length === 1 ? ids[0] : null });
       },
 
       commitFit: (id, fit) => {
@@ -240,12 +276,10 @@ export const useEditorStore = create<EditorState>()(
 
       moveLayer: (id, dir) => {
         const { doc } = get();
-        const i = doc.elements.findIndex((e) => e.id === id);
-        if (i < 0) return;
+        const to = nextLayer(doc.elements, id, dir);
+        if (to < 0) return;
         const els = [...doc.elements];
-        const [el] = els.splice(i, 1);
-        const to = dir === "up" ? Math.min(els.length, i + 1) : dir === "down" ? Math.max(0, i - 1) : dir === "top" ? els.length : 0;
-        if (to === i) return;
+        const [el] = els.splice(els.findIndex((e) => e.id === id), 1);
         els.splice(to, 0, el);
         set({ doc: { ...doc, elements: els } });
       },
@@ -280,6 +314,17 @@ export const useEditorStore = create<EditorState>()(
     },
   ),
 );
+
+/** Where an element goes to pass the next one it overlaps, or -1 when nothing is in the way. */
+export function nextLayer(elements: Element[], id: string, dir: "up" | "down"): number {
+  const i = elements.findIndex((e) => e.id === id);
+  if (i < 0) return -1;
+  const step = dir === "up" ? 1 : -1;
+  for (let j = i + step; j >= 0 && j < elements.length; j += step) {
+    if (boxesOverlap(elements[i].box, elements[j].box)) return j;
+  }
+  return -1;
+}
 
 export function uid(): string {
   return globalThis.crypto?.randomUUID?.().slice(0, 8) ?? Math.random().toString(36).slice(2, 10);

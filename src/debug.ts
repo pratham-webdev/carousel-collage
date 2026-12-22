@@ -6,6 +6,7 @@ import { exportSlides } from "./export/exportSlides";
 import { migrateTemplate } from "./model/migrate";
 import { loadPreview } from "./photos/photoCache";
 import { renderRegion, renderSlide, type SlideImages } from "./render/renderSlide";
+import { templateThumbnail } from "./render/templateThumb";
 import { db } from "./storage/db";
 import { createProject, projectFromTemplate } from "./storage/projects";
 import { useEditorStore } from "./store/editorStore";
@@ -42,6 +43,7 @@ const api = {
   previewImages,
   originalImages,
   createFromTemplate,
+  templateThumbnail,
 };
 
 (window as unknown as { __collage: typeof api }).__collage = api;

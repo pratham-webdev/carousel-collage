@@ -9,6 +9,9 @@ import { useEditorStore } from "../store/editorStore";
 type State = ReturnType<typeof useEditorStore.getState>;
 let session: { meta: State["meta"]; doc: State["doc"]; fills: State["fills"]; owner: unknown } | null = null;
 
+/** A slider or picker is being dragged. */
+export const isLiveEditing = () => session !== null;
+
 /** Start a live edit. `owner` (e.g. the slider element) lets only that control end it. */
 export function beginLiveEdit(owner?: unknown) {
   if (session) {

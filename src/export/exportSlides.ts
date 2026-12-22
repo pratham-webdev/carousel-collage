@@ -1,3 +1,4 @@
+import { slug } from "../lib/slug";
 import { transfer } from "comlink";
 import { ensureFonts, fontsIn } from "../fonts/loadFonts";
 import { SLIDE_W } from "../model/geometry";
@@ -168,17 +169,6 @@ function yieldToBrowser(): Promise<void> {
 export function slideFileName(projectName: string, stamp: string, index: number, total: number) {
   const digits = Math.max(2, String(total).length);
   return `${slug(projectName)}-${stamp}-${String(index + 1).padStart(digits, "0")}.jpg`;
-}
-
-export function slug(name: string) {
-  return (
-    name
-      .normalize("NFKD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "carousel"
-  );
 }
 
 /** Photo frames with no photo on these slides: worth a warning before export. */

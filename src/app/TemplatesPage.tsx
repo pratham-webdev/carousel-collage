@@ -1,25 +1,35 @@
-import { usePageTitle } from "../ui/usePageTitle";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { plural } from "../lib/plural";
 import { slideHeight, SLIDE_W } from "../model/geometry";
-import type { Aspect } from "../model/types";
 import { forgetTemplateThumbnail, templateThumbnail } from "../render/templateThumb";
 import { deleteUserTemplate, listAllTemplates, type TemplateEntry } from "../storage/templates";
+import { usePageTitle } from "../ui/usePageTitle";
+import { SlideTicks } from "./SlideTicks";
 
-const COUNTS = ["Any", "1", "2", "3", "4", "5+"] as const;
-const ASPECTS: ("Any" | Aspect)[] = ["Any", "4:5", "3:4", "1:1", "9:16"];
-const PREVIEW_H = 200;
+/** Previews are at least this tall, in CSS pixels. */
+const MIN_H = 110;
 
-/** Template picker (PLAN.md §5.2): filter by slide count, aspect and tag. */
+const FILTERS: { label: string; only: (e: TemplateEntry) => boolean }[] = [
+  { label: "All", only: () => true },
+  { label: "1 slide", only: (e) => e.template.slideCount === 1 },
+  { label: "2 slides", only: (e) => e.template.slideCount === 2 },
+  { label: "3 slides", only: (e) => e.template.slideCount === 3 },
+  { label: "4 or more", only: (e) => e.template.slideCount > 3 },
+  { label: "Film", only: (e) => e.template.tags.includes("film") || e.template.elements.some((el) => "look" in el && el.look === "film") },
+  { label: "Yours", only: (e) => e.source === "mine" },
+];
+
+/** Template picker (PLAN.md §5.2): whole carousels, one row of filters, and search by name, tag or shape. */
 export default function TemplatesPage() {
   usePageTitle("Templates");
   const [entries, setEntries] = useState<TemplateEntry[] | null>(null);
   const [damaged, setDamaged] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
-  const [count, setCount] = useState<(typeof COUNTS)[number]>("Any");
-  const [aspect, setAspect] = useState<"Any" | Aspect>("Any");
-  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState(FILTERS[0]);
+  /** Null while the search field is closed. */
+  const [query, setQuery] = useState<string | null>(null);
 
   const refresh = () => {
     listAllTemplates().then(
@@ -37,14 +47,12 @@ export default function TemplatesPage() {
   useEffect(refresh, []);
 
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (entries ?? []).filter(({ template: t }) => {
-      if (count !== "Any" && (count === "5+" ? t.slideCount < 5 : t.slideCount !== Number(count))) return false;
-      if (aspect !== "Any" && t.aspect !== aspect) return false;
-      if (q && !t.name.toLowerCase().includes(q) && !t.tags.some((tag) => tag.toLowerCase().includes(q))) return false;
-      return true;
-    });
-  }, [entries, count, aspect, query]);
+    const q = (query ?? "").trim().toLowerCase();
+    const matches = ({ template: t }: TemplateEntry) => [t.name, t.aspect, ...t.tags].some((word) => word.toLowerCase().includes(q));
+    return (entries ?? []).filter((e) => filter.only(e) && (!q || matches(e)));
+  }, [entries, filter, query]);
+  // Only your own templates can be this long.
+  const filters = FILTERS.filter((f) => f.label !== "4 or more" || entries?.some(f.only));
 
   const onDelete = async (e: TemplateEntry) => {
     if (!window.confirm(`Delete the template “${e.template.name}”? Projects made from it stay.`)) return;
@@ -66,33 +74,28 @@ export default function TemplatesPage() {
           <ChevronLeft size={24} aria-hidden />
         </Link>
         <h1>Templates</h1>
+        <button className="tb-btn" onClick={() => setQuery(query === null ? "" : null)} aria-expanded={query !== null} aria-label={query === null ? "Search" : "Close search"}>
+          {query === null ? <Search size={22} aria-hidden /> : <X size={22} aria-hidden />}
+        </button>
       </header>
 
-      <div className="filters">
+      {query !== null && (
         <input
           type="search"
           className="search"
-          placeholder="Search name or tag (travel, film, grid…)"
+          placeholder="Name, tag or shape, such as travel or 9:16"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Search templates"
+          autoFocus
         />
-        <div className="chips" role="radiogroup" aria-label="Slides">
-          <span className="chips-label">Slides</span>
-          {COUNTS.map((c) => (
-            <button key={c} role="radio" aria-checked={count === c} className={`chip${count === c ? " on" : ""}`} onClick={() => setCount(c)}>
-              {c}
-            </button>
-          ))}
-        </div>
-        <div className="chips" role="radiogroup" aria-label="Shape">
-          <span className="chips-label">Shape</span>
-          {ASPECTS.map((a) => (
-            <button key={a} role="radio" aria-checked={aspect === a} className={`chip${aspect === a ? " on" : ""}`} onClick={() => setAspect(a)}>
-              {a}
-            </button>
-          ))}
-        </div>
+      )}
+      <div className="chips filters" role="radiogroup" aria-label="Show">
+        {filters.map((f) => (
+          <button key={f.label} role="radio" aria-checked={filter === f} className={`chip${filter === f ? " on" : ""}`} onClick={() => setFilter(f)}>
+            {f.label}
+          </button>
+        ))}
       </div>
 
       {damaged.length > 0 && (
@@ -109,7 +112,9 @@ export default function TemplatesPage() {
       ) : entries === null ? (
         <p className="muted">Loading…</p>
       ) : shown.length === 0 ? (
-        <p className="muted">No templates match. Try clearing a filter.</p>
+        <p className="muted">
+          {filter.label === "Yours" && !query ? "None yet. In a project, open the ⋯ menu and choose Save as template." : "No templates match. Try All, or another word."}
+        </p>
       ) : (
         <ul className="template-list">
           {shown.map((e) => (
@@ -126,10 +131,10 @@ export default function TemplatesPage() {
 
 function TemplateCard({ entry, onDelete }: { entry: TemplateEntry; onDelete?: () => void }) {
   const { template: t } = entry;
-  const navigate = useNavigate();
   const ref = useRef<HTMLLIElement>(null);
   const [url, setUrl] = useState<string | null>(null);
-  const slideW = (PREVIEW_H * SLIDE_W) / slideHeight(t.aspect);
+  const single = t.slideCount === 1;
+  const ratio = (t.slideCount * SLIDE_W) / slideHeight(t.aspect);
 
   // Render the preview only once the card is near the screen.
   useEffect(() => {
@@ -140,7 +145,8 @@ function TemplateCard({ entry, onDelete }: { entry: TemplateEntry; onDelete?: ()
       (items) => {
         if (!items.some((i) => i.isIntersecting)) return;
         io.disconnect();
-        templateThumbnail(t, PREVIEW_H).then((u) => alive && setUrl(u), () => {});
+        const height = Math.max(MIN_H, (single ? 240 : 480) / ratio);
+        templateThumbnail(t, Math.round(height)).then((u) => alive && setUrl(u), () => {});
       },
       { rootMargin: "300px" },
     );
@@ -149,44 +155,27 @@ function TemplateCard({ entry, onDelete }: { entry: TemplateEntry; onDelete?: ()
       alive = false;
       io.disconnect();
     };
-  }, [t]);
+  }, [t, single, ratio]);
 
-  const frames = t.elements.filter((e) => e.kind === "photoFrame").length;
+  const photos = plural(t.elements.filter((e) => e.kind === "photoFrame").length, "photo");
   return (
-    <li className="template-card" ref={ref}>
-      <div className="template-strip" aria-label={`${t.name} preview`}>
-        <div className="template-canvas" style={{ width: slideW * t.slideCount, height: PREVIEW_H }}>
-          {url ? <img src={url} alt="" width={slideW * t.slideCount} height={PREVIEW_H} /> : <div className="template-skeleton" />}
-          {Array.from({ length: t.slideCount }, (_, i) => (
-            <span key={i} className="template-slide" style={{ left: i * slideW, width: slideW }} />
-          ))}
-        </div>
-      </div>
-      <div className="template-info">
-        <div>
-          <strong>{t.name}</strong>
-          <span className="tags">
-            <span className="tag">
-              {t.slideCount} slide{t.slideCount === 1 ? "" : "s"}
-            </span>
-            <span className="tag">{t.aspect}</span>
-            <span className="tag">
-              {frames} photo{frames === 1 ? "" : "s"}
-            </span>
-            {entry.source === "mine" && <span className="tag tag-mine">Saved by you</span>}
+    <li className={`template-card${single ? " template-single" : ""}`} ref={ref}>
+      <Link to={`/new/${encodeURIComponent(t.id)}`}>
+        <span className="template-art">
+          {/* A long carousel keeps a readable height and scrolls. */}
+          <span style={{ minWidth: MIN_H * ratio }}>
+            <span className="template-pic" style={{ aspectRatio: ratio }}>{url && <img src={url} alt="" />}</span>
+            <SlideTicks slides={t.slideCount} />
           </span>
-        </div>
-        <div className="row">
-          {onDelete && (
-            <button className="btn" onClick={onDelete} aria-label={`Delete template ${t.name}`}>
-              Delete
-            </button>
-          )}
-          <button className="btn btn-primary" onClick={() => navigate(`/new/${encodeURIComponent(t.id)}`)}>
-            Use
-          </button>
-        </div>
-      </div>
+        </span>
+        <strong>{t.name}</strong>
+        <small>{single ? photos : `${plural(t.slideCount, "slide")}, ${photos}`}</small>
+      </Link>
+      {onDelete && (
+        <button className="tb-btn" onClick={onDelete} aria-label={`Delete template ${t.name}`} title="Delete">
+          <Trash2 size={18} aria-hidden />
+        </button>
+      )}
     </li>
   );
 }

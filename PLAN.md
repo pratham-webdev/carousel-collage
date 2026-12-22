@@ -173,7 +173,9 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - **Guide and article** (`/docs/guide`, `/docs/story`): written in Markdown in `content/`, turned into HTML at build time by `packages/docs-reader` (made to be reused in other projects), and shown in its reader, with callouts and an outline that follows the scroll. `scripts/shoot-docs.cjs` retakes the pictures.
 
 ### 5.2 Template picker
-- Filter by slide count and aspect ratio. Search by tag.
+- Each card shows the whole carousel, with slide breaks as ticks below it, and opens on a tap. One-slide templates sit two across; your own come first.
+- One row of filters: slide count, Film, Yours. Search (behind its icon) finds names, tags and shapes.
+- The home screen shows three of them as ready-made pictures (`src/app/featured/`, redrawn by `scripts/shoot-featured.cjs`), so it never loads the canvas code.
 - Thumbnail preview, swipeable like an Instagram carousel.
 
 ### 5.3 Editor (shared by both modes)
@@ -183,16 +185,16 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - **Template mode:** tap an empty frame to pick a photo. Auto-fill: pick N photos and they fill the frames in order. Inside a frame: drag to pan, pinch to zoom, two-finger rotate, double-tap to reset. Long-press and drag to swap photos between frames.
 - **Freeform mode ("make your own"):**
   - Start: choose slide count, aspect, and background (**Black**, **White**, any colour, gradient or image).
-  - "Add photos": pick several, and they land side by side across the slides at a sensible size.
+  - "Add photos": pick several, and they land one per slide from the slide on screen, at a sensible size. A single photo is selected; several are not.
   - Each photo: move, resize, rotate (Konva `Transformer`), crop, border, shadow, duplicate, delete. Crop mode reuses the frame gesture code: the box is the crop window, and you pan, pinch or scroll the photo inside it (double-click or the Crop button to enter, Done or Esc to leave).
   - Add text, stickers and shapes (lines, rectangles, ellipses).
   - Snap to slide edges and centres, and to other elements' edges.
-- Both modes: layer list (forward, back, lock), add or remove slides, change background.
+- Both modes: forward and back (past the next item it overlaps), add or remove slides, change background.
 - **Phone first:** a bottom bar of icon-over-label tools (Lucide icons, 56 px tall, thumb-reachable), a compact top bar with a ⋮ menu (slides, Save as template, performance overlay). Resizing **keeps the aspect ratio by default** (corner handles only); a Ratio lock toggle frees it. Two-finger pinch on the selected element resizes and rotates it. Handles have 44 px touch targets. While typing, the page shrinks above the keyboard (`interactive-widget=resizes-content`) and the canvas zooms to the text.
 - **Drop-up panels** rise from the bottom bar and keep the edited element in view above them: **Colour** (seven greys, six solid colours, colours from the photos; **+** opens a picker inside the menu, with recent colours and a hex field, so the canvas stays in view), **Text style** (font, weight, italic, size, line height, letter spacing, alignment) and **Crop** (shape presets Original/1:1/4:5/3:4/16:9/9:16, zoom and straighten sliders). While cropping, the whole photo shows dimmed outside the crop window and the view zooms to the photo. Each slider drag is one undo step.
 - **Canvas zoom:** 100% (the fitted slide) to 300%, about the detail of a 2× export. **The selection decides what a pinch does:** with something selected it edits that, wherever the fingers are; otherwise it zooms and moves the canvas. A **Zoom / Fit** button in the tray goes to the selection and back, and **Done** lets go of it. Ctrl + scroll on desktop. The zoom is kept through selecting, editing, undo, panels and typing, and resets when a project opens.
 - **Staying level** (`src/canvas/turning.ts`): a pinch does not rotate anything until the fingers have turned 6°. After that a grid and the angle show, and it catches with a buzz within 3° of level or a quarter turn. The same for photos in frames, crop mode and whole items. The Straighten slider catches within 1°; arrow keys and typed numbers do not catch. `scripts/check-level.cjs` checks it with real touches.
-- **Undo/redo:** one step per gesture (a whole pinch or drag is one step, not one per frame). Undo history stores blob IDs only, never photo data.
+- **Undo/redo:** one step per gesture (a whole pinch or drag is one step, not one per frame), and one for photos picked together. Undo history stores blob IDs only, never photo data.
 - **Preview mode:** a mock Instagram post with swipe and dot indicators.
 
 ### 5.4 Template editor
@@ -247,7 +249,7 @@ M7's "Studio" look (graphite wall, frosted floating bars, champagne accent) was 
 | `well` | `#F1F3F6` | `#1A1D22` | The dock, segmented controls, recessed areas |
 | `ink` | `#15181D` | `#EEF0F3` | Text and icons |
 | `muted` | `#5D6470` | `#9AA1AC` | Secondary text (4.5:1 on its surface) |
-| `accent` | `#2747FF` | `#8EA2FF` | Selection, the open tab, primary actions |
+| `accent` | `#2747FF` | `#8EA2FF` | Selection, what is switched on, primary actions. An open tab and a plain tool stay in ink |
 | `danger` | `#D0342C` | `#FF6B61` | Delete and errors only |
 
 The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both modes, since they sit on the slides, not on the UI.
@@ -265,9 +267,11 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 ```
 
 - The dock button whose menu is open turns into a tab joined to the menu above it (same surface colour), so you can see where the menu came from. Tap it again, or swipe the handle down, to close.
+- Template photos: Adjust (with Reset), Film, Replace, Swap, Remove. After taking film off one photo, the row above offers it for the rest.
 - Text: Edit, Font, Style, Colour, More. Font has the list with a check on the chosen face, and the weights as a segmented control plus italic. Style has size, line height, spacing and alignment. Colour has two rows of colours ending in a picker for any other, then colours taken from the project's photos, then recent ones.
 - Photos: Crop, Film, Ratio, Border, More. Shapes: Colour, Ratio, More. More holds the rarer actions in one row: Shadow and Rounded (photos), Forward, Back, Duplicate, Delete.
 - Back, the project menu and Export stay at the top on purpose: they're used once a session, and Export out of thumb range can't be tapped by accident.
+- **Back and Escape** close the open menu, crop, typing or project menu before anything else (`src/ui/useCloseRequest.ts`, CloseWatcher).
 - Reach is tested: `scripts/check-tray.cjs` asserts in a real browser that every control in every menu sits in the bottom 45 % of a Pixel 7 screen, in both themes, along with the tabs, undo, the slide indicator and the theme switch.
 
 **Motion and feel.** Menus rise on a short spring and follow the finger when dragged down. A light haptic tick on every dock tap and when an element snaps to a guide. Export still fans the slides out once. Everything respects `prefers-reduced-motion`.
@@ -371,7 +375,7 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 
 ### 7.6 Saving
 
-- **Autosave is debounced** (about 1 s after the last change, but **at least every 2 s** while changes keep coming) and writes **only the project JSON**, as a single write. Photo blobs are written once, at import, and never re-saved. Thumbnails live in their own table, so a save never needs a read first.
+- **Autosave** runs straight after each change (a write started while the page unloads may not finish). During a slider or colour drag it waits for a 1 s pause, but saves **at least every 2 s**. A new project is a draft (`src/storage/drafts.ts`) until its first change. Each save is **only the project JSON**, as a single write. Photo blobs are written once, at import, and never re-saved. Thumbnails live in their own table, so a save never needs a read first.
 - A save is also started when the page is hidden. Found in M3 testing: a save started during a hard reload may not finish, so up to about 2 s of edits can be lost if the app is killed abruptly. Switching apps hides the page first, while it is still alive, so the save completes there.
 - IndexedDB writes are batched in one transaction. The editor never waits on a save to respond.
 - Backup zip creation runs in a worker (`fflate` supports this).

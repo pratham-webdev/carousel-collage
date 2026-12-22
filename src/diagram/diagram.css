@@ -17,12 +17,12 @@
   bottom: calc(110px + max(12px, env(safe-area-inset-bottom)));
 }
 .hw .react-flow { --xy-background-color: transparent; --xy-background-pattern-dots-color: var(--handle); }
-.hw .react-flow__attribution { background: none; font-size: 11px; }
+.hw .react-flow__attribution { background: none; font-size: 0.6875rem; }
 .hw .react-flow__attribution a { color: var(--muted); }
 .hw .tb-name { margin: 0; }
 .hw .dock { justify-content: center; }
 .hw .dock .tool { max-width: 104px; padding-inline: 1px; }
-.hw .dock .tool span { font-size: 11.5px; }
+.hw .dock .tool span { font-size: 0.71875rem; }
 .hw .tray { align-items: stretch; }
 
 /* A slide: paper with a number above and the editor's dashed seam on its right. */
@@ -33,10 +33,10 @@
 .react-flow__node:first-child .hw-slide { border-left: 1px solid var(--line); }
 .hw-slide::after { content: ""; position: absolute; top: -10px; bottom: -10px; right: 0; border-right: 1.5px dashed var(--accent); }
 .react-flow__node:nth-last-child(1 of .react-flow__node-slide) .hw-slide::after { border-right: 1px solid var(--line); top: 0; bottom: 0; }
-.hw-slide-no { position: absolute; left: 0; right: 0; top: -24px; text-align: center; font-size: 13px; color: var(--muted); }
-.hw-slide h2 { margin: 0 0 4px; font-size: 27px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
-.hw-slide p { margin: 0; max-width: 400px; color: var(--muted); font-size: 15px; }
-.hw-key { position: absolute; left: 24px; right: 24px; bottom: 14px; display: flex; justify-content: space-between; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.hw-slide-no { position: absolute; left: 0; right: 0; top: -24px; text-align: center; font-size: 0.8125rem; color: var(--muted); }
+.hw-slide h2 { margin: 0 0 4px; font-size: 1.6875rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+.hw-slide p { margin: 0; max-width: 400px; color: var(--muted); font-size: 0.9375rem; }
+.hw-key { position: absolute; left: 24px; right: 24px; bottom: 14px; display: flex; justify-content: space-between; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
 .hw-key li { display: flex; align-items: center; gap: 6px; }
 .hw-key li::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--k); }
 
@@ -48,8 +48,8 @@
 }
 .hw-part[data-kind="code"] { background: var(--surface); border-color: color-mix(in srgb, var(--ink) 24%, var(--surface)); }
 .hw-part svg { flex: none; color: var(--k); }
-.hw-part strong { display: block; font-size: 15.5px; font-weight: 600; line-height: 1.2; }
-.hw-part small { display: block; font-size: 12.5px; color: var(--muted); }
+.hw-part strong { display: block; font-size: 0.96875rem; font-weight: 600; line-height: 1.2; }
+.hw-part small { display: block; font-size: 0.78125rem; color: var(--muted); }
 .hw-part:hover { border-color: var(--k); }
 .hw-part.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
@@ -58,8 +58,8 @@
 .hw .react-flow__handle { width: 7px; height: 7px; min-width: 0; min-height: 0; border: 1.5px solid var(--surface); background: var(--accent); border-radius: 50%; }
 /* Above the slides (0) and the parts (2). */
 .hw .react-flow__edgelabel-renderer { z-index: 3; pointer-events: none; }
-.hw-label { position: absolute; display: flex; align-items: flex-start; gap: 5px; width: max-content; font-size: 13.5px; line-height: 1.2; color: var(--ink); }
-.hw-label b { flex: none; min-width: 17px; height: 17px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11.5px; line-height: 17px; text-align: center; }
+.hw-label { position: absolute; display: flex; align-items: flex-start; gap: 5px; width: max-content; font-size: 0.84375rem; line-height: 1.2; color: var(--ink); }
+.hw-label b { flex: none; min-width: 17px; height: 17px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 0.71875rem; line-height: 17px; text-align: center; }
 .hw-label-beside { max-width: 168px; padding-left: 12px; transform: translateY(-50%); }
 .hw-label-narrow { max-width: 106px; }
 .hw-label-across { max-width: 90px; transform: translate(-50%, calc(-100% - 7px)); text-align: center; }
