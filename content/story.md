@@ -98,6 +98,16 @@ I also dropped an idea. I'd asked for photo editing on top, then decided “phot
 
 **Ask for different ideas, not different colours.** Sketches cost minutes. It took several rounds of them to work out that my problem was the menus, not the palette.
 
+## Tools for a life of one
+
+I think the future is very specialised, personal tools, built on adaptive MCPs and APIs. This app and the five others I've built in December each cover a specific day-to-day need of mine. They may or may not fit in someone else's life.
+
+AI now gives us the capacity to take on the parts of our lives that we find challenging or frustrating. Sometimes that just becomes a side project, like my tarot app.
+
+Can my life work without these new tools? Sure. Do I have fun building and using them? Yep.
+
+The key is planning sufficiently, and understanding what your version of an acceptable MVP is going to be. Everything else is use, test, build and iterate, consistently. The job is now focused on the product experience and, with a little applied development skill (yours or your tools'), usable engineering.
+
 ---
 
 I didn't read every line. What I did was use it every few minutes and say what was wrong. That turned out to be most of the job.
