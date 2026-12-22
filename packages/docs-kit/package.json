@@ -1,0 +1,20 @@
+{
+  "name": "@pratham-webdev/docs-kit",
+  "version": "0.1.0",
+  "description": "Markdown to documentation: headings, outline, callouts, themed pictures. Works at build time, in Node or in the browser.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "sideEffects": ["*.css"],
+  "exports": {
+    ".": { "types": "./render.d.ts", "default": "./render.js" },
+    "./outline": { "types": "./outline.d.ts", "default": "./outline.js" },
+    "./react": { "types": "./react.d.ts", "default": "./react.js" },
+    "./vite": { "types": "./vite.d.ts", "default": "./vite.js" },
+    "./client": { "types": "./client.d.ts" },
+    "./docs.css": "./docs.css"
+  },
+  "dependencies": { "marked": "^18.0.14" },
+  "peerDependencies": { "react": ">=18", "vite": ">=6" },
+  "peerDependenciesMeta": { "react": { "optional": true }, "vite": { "optional": true } }
+}

@@ -1,0 +1,30 @@
+/* The reader for the guide and the article, in the app's colour roles (src/styles.css). */
+.reader { background: var(--surface); }
+.reader-body {
+  position: absolute; left: 0; right: 0; display: flex; justify-content: center;
+  top: calc(60px + env(safe-area-inset-top));
+  bottom: calc(110px + max(12px, env(safe-area-inset-bottom)));
+}
+.reader-scroll { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 20px; outline: none; }
+.reader-side { display: none; }
+.reader-where { padding-left: 16px; font-size: 14px; font-weight: 600; min-height: 42px; }
+.reader-where > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-where .tray-where { flex: none; font-weight: 400; }
+.reader .dock { justify-content: center; }
+.reader .dock .tool { max-width: 150px; }
+
+/* docs-kit in this app's colours. */
+.reader {
+  --doc-text: var(--ink); --doc-muted: var(--muted); --doc-surface: var(--surface); --doc-fill: var(--fill);
+  --doc-line: var(--line); --doc-accent: var(--accent); --doc-warn: var(--warn); --doc-danger: var(--danger);
+}
+.reader .doc { box-sizing: content-box; margin: 0 auto; padding: 28px 20px 48px; }
+@media (max-width: 680px) { .reader .doc { box-sizing: border-box; } }
+.reader .doc td:first-child { white-space: nowrap; font-weight: 600; }
+/* Phone screens stay phone sized. */
+.reader .doc img[width="560"] { width: 264px; margin: 8px auto; border: 1px solid var(--line); border-radius: 24px; }
+
+@media (min-width: 960px) {
+  .reader-side { display: block; width: 270px; padding: 28px 12px; overflow-y: auto; border-right: 1px solid var(--line); }
+  .reader .dock .tool:first-child { display: none; }
+}

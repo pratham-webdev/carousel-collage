@@ -112,10 +112,11 @@ progress { height: 6px; accent-color: var(--accent); }
 .card-icon { position: absolute; top: 18px; left: 18px; }
 .card-title { font-weight: 700; letter-spacing: -0.02em; font-size: 22px; line-height: 1.1; }
 .card-sub { font-size: 13px; opacity: 0.78; }
-.home-recent h2, .home-backup h2 {
+.home-recent h2, .home-backup h2, .home-learn h2 {
   font-weight: 700; letter-spacing: -0.02em; font-size: 28px; margin: 40px 0 12px;
 }
-.home-how { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; margin-top: 28px; color: var(--accent); font-weight: 500; text-decoration: none; }
+.home-learn a { display: flex; align-items: center; gap: 12px; min-height: 52px; font-weight: 500; text-decoration: none; border-top: 1px solid var(--line); }
+.home-learn a svg { color: var(--accent); }
 .project-grid { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
 .project-card { position: relative; }
 .project-link { display: flex; flex-direction: column; gap: 8px; text-decoration: none; }

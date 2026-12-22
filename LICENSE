@@ -21,4 +21,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The templates in templates/ are licensed separately under CC BY 4.0: see
-templates/LICENSE.md. Bundled fonts keep their own licences.
+templates/LICENSE.md. So are the guide and article in content/: see
+content/LICENSE.md. Bundled fonts keep their own licences.

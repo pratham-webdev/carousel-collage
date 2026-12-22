@@ -1,0 +1,66 @@
+/* docs-kit: styles for rendered documents (.doc) and their outline (.doc-outline).
+   Set any --doc-* on .doc or an ancestor to match your project. Dark mode follows
+   color-scheme, or data-theme="light|dark" on <html>. */
+:where(:root) {
+  --doc-text: light-dark(#15181d, #eef0f3);
+  --doc-muted: light-dark(#5d6470, #9aa1ac);
+  --doc-surface: light-dark(#ffffff, #22252b);
+  --doc-fill: light-dark(#f1f3f6, #2f333b);
+  --doc-line: light-dark(#dfe2e7, #3b4049);
+  --doc-accent: light-dark(#2747ff, #8ea2ff);
+  --doc-warn: light-dark(#8a5800, #f4c27a);
+  --doc-danger: light-dark(#d0342c, #ff6b61);
+  --doc-font: inherit;
+  --doc-size: 16.5px;
+  --doc-width: 640px;
+  --doc-radius: 14px;
+}
+
+.doc { max-width: var(--doc-width); color: var(--doc-text); font-family: var(--doc-font); font-size: var(--doc-size); line-height: 1.6; overflow-wrap: break-word; }
+.doc > * { margin: 0 0 16px; }
+.doc h1, .doc h2, .doc h3 { font-weight: 700; line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; }
+.doc h1 { font-size: 2.05em; line-height: 1.1; margin-bottom: 18px; }
+.doc h2 { font-size: 1.4em; margin: 40px 0 10px; }
+.doc h3 { font-size: 1.12em; margin: 28px 0 8px; }
+.doc h4, .doc h5, .doc h6 { font-size: 1em; margin: 24px 0 6px; }
+.doc a { color: var(--doc-accent); text-underline-offset: 3px; }
+.doc ul, .doc ol { padding-left: 22px; }
+.doc li { margin-bottom: 8px; }
+.doc li > :is(ul, ol) { margin-top: 8px; }
+.doc li::marker { color: var(--doc-muted); }
+.doc hr { border: 0; border-top: 1px solid var(--doc-line); margin: 32px 0; }
+.doc blockquote { margin: 28px 0 8px; padding-left: 14px; border-left: 3px solid var(--doc-accent); font-size: 1.1em; font-weight: 600; line-height: 1.4; }
+.doc blockquote p { margin: 0; }
+.doc img { display: block; max-width: 100%; height: auto; border-radius: var(--doc-radius); }
+.doc code { padding: 1px 5px; border-radius: 5px; background: var(--doc-fill); font-family: ui-monospace, monospace; font-size: 0.88em; }
+.doc pre { overflow-x: auto; padding: 14px 16px; border-radius: var(--doc-radius); background: var(--doc-fill); line-height: 1.5; }
+.doc pre code { padding: 0; background: none; }
+.doc-table { overflow-x: auto; }
+.doc table { width: 100%; border-collapse: collapse; font-size: 0.92em; line-height: 1.4; }
+.doc :is(th, td) { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--doc-line); text-align: left; vertical-align: top; }
+
+.doc-callout { --c: var(--doc-accent); padding: 12px 16px; border-radius: var(--doc-radius); background: color-mix(in srgb, var(--c) 9%, var(--doc-surface)); }
+.doc-callout-important, .doc-callout-warning { --c: var(--doc-warn); }
+.doc-callout-caution { --c: var(--doc-danger); }
+.doc-callout > * { margin: 0; }
+.doc-callout > * + * { margin-top: 6px; }
+.doc .doc-callout-title { color: var(--c); font-weight: 700; font-size: 0.92em; }
+
+.doc-outline { margin: 0; padding: 0; list-style: none; }
+.doc-outline button {
+  width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--doc-text); font: inherit; font-size: 15px; line-height: 1.3; text-align: left; cursor: pointer;
+}
+.doc-outline [data-level="3"] button { padding-left: 28px; }
+.doc-outline :is([data-level="4"], [data-level="5"], [data-level="6"]) button { padding-left: 44px; }
+.doc-outline button:hover { background: var(--doc-fill); }
+.doc-outline [aria-current] { background: color-mix(in srgb, var(--doc-accent) 12%, transparent); color: var(--doc-accent); font-weight: 600; }
+
+/* A picture with a light and a dark version: only one shows, and only that one loads. */
+.doc .doc-dark { display: none; }
+:root[data-theme="dark"] .doc .doc-dark { display: block; }
+:root[data-theme="dark"] .doc .doc-light { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .doc .doc-dark { display: block; }
+  :root:not([data-theme]) .doc .doc-light { display: none; }
+}

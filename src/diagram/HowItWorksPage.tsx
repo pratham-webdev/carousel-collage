@@ -3,7 +3,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import {
-  Archive, ChevronLeft, ChevronRight, ImagePlus, Maximize, Pencil, Save, Share, SquarePlus, Workflow,
+  Archive, BookOpen, ChevronLeft, ChevronRight, ImagePlus, Maximize, Pencil, Save, Share, SquarePlus, Workflow,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -132,6 +132,9 @@ function Diagram() {
         <div className="tb-title">
           <h1 className="tb-name">How this app works</h1>
         </div>
+        <Link to="/docs/guide" className="tb-btn" aria-label="How to use it" title="How to use it">
+          <BookOpen size={20} aria-hidden />
+        </Link>
         <button className="tb-btn" onClick={() => go(slide)} aria-label="Fit this slide" title="Fit this slide">
           <Maximize size={20} aria-hidden />
         </button>

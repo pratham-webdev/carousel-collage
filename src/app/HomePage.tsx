@@ -1,4 +1,4 @@
-import { DatabaseBackup, FolderInput, LayoutTemplate, SquarePlus, Workflow, X } from "lucide-react";
+import { BookOpen, DatabaseBackup, FolderInput, LayoutTemplate, ScrollText, SquarePlus, Workflow, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { dateStamp, downloadBlob } from "../lib/download";
@@ -112,10 +112,12 @@ export default function HomePage() {
         <input ref={restoreRef} type="file" accept=".zip,application/zip" hidden onChange={onRestore} />
       </section>
 
-      <Link className="home-how" to="/how-it-works">
-        <Workflow size={18} aria-hidden />
-        How this app works
-      </Link>
+      <nav className="home-learn" aria-labelledby="learn">
+        <h2 id="learn">Learn</h2>
+        <Link to="/docs/guide"><BookOpen size={20} aria-hidden />How to use it</Link>
+        <Link to="/how-it-works"><Workflow size={20} aria-hidden />How it works</Link>
+        <Link to="/docs/story"><ScrollText size={20} aria-hidden />How it was built</Link>
+      </nav>
     </main>
   );
 }
