@@ -110,9 +110,12 @@ export function Slider({ label, value, min, max, step, format, onChange, typedRa
   const [draft, setDraft] = useState<string | null>(null);
   // While not being typed in, the field follows drags and undo.
   const shown = format(value);
+  const untouched = String(parseFloat(shown));
 
   const commit = () => {
     if (draft === null) return;
+    // Left as it was: the field shows a rounded number, so saving it would change the value.
+    if (draft === untouched) return setDraft(null);
     const n = parseFloat(draft.replace(",", "."));
     setDraft(null);
     if (!Number.isFinite(n)) return;
@@ -149,13 +152,13 @@ export function Slider({ label, value, min, max, step, format, onChange, typedRa
         aria-label={`${label} value`}
         value={draft ?? shown}
         onFocus={(e) => {
-          setDraft(String(parseFloat(shown)));
+          setDraft(untouched);
           requestAnimationFrame(() => e.target.select());
         }}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
           if (e.key === "Escape") {
             setDraft(null);
             requestAnimationFrame(() => (e.target as HTMLInputElement).blur());

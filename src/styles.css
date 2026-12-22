@@ -240,7 +240,7 @@ progress { height: 6px; accent-color: var(--accent); }
   background: var(--well); border-top: 1px solid var(--line);
 }
 .tray:has(.tool-open) .dock { border-top-color: transparent; }
-.ab-hint { flex: 1; min-width: 0; align-self: center; padding: 0 8px; font-size: 0.8125rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ab-hint { flex: 1; min-width: 0; align-self: center; padding: 0 8px; font-size: 0.8125rem; color: var(--muted); text-wrap: balance; }
 
 /* A dock tool. When it opens a menu it turns into a tab joined to that menu. */
 .tool {
@@ -346,19 +346,15 @@ progress { height: 6px; accent-color: var(--accent); }
 .slider input:active::-webkit-slider-thumb { transform: scale(1.18); }
 
 /* ----- Full sheets (export, font picker) ----- */
-.sheet-backdrop {
-  position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center;
-  background: rgba(12, 14, 18, 0.45); animation: fade 0.2s ease-out;
-}
-.sheet-backdrop.see-through { background: transparent; }
 .sheet {
-  width: min(560px, calc(100% - 16px)); max-height: 92dvh; overflow: auto; margin-bottom: max(8px, env(safe-area-inset-bottom));
-  display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 20px;
-  border-radius: var(--r-tray);
-  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-float);
+  width: min(560px, calc(100% - 16px)); max-width: none; max-height: 92dvh; overflow: auto; overscroll-behavior: contain;
+  margin: auto auto max(8px, env(safe-area-inset-bottom)); padding: 18px 18px 20px;
+  color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-tray); box-shadow: var(--shadow-float);
   animation: rise 0.3s var(--ease-spring);
 }
-@media (min-width: 700px) { .sheet-backdrop { align-items: center; } }
+.sheet[open] { display: flex; flex-direction: column; gap: 14px; }
+.sheet::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgba(12, 14, 18, 0.45); animation: fade 0.2s ease-out; }
+@media (min-width: 700px) { .sheet { margin: auto; } }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head h2 { margin: 0; font-weight: 700; letter-spacing: -0.02em; font-size: 1.75rem; }
 .font-list { overflow-y: auto; min-height: 120px; flex: 1; display: flex; flex-direction: column; }

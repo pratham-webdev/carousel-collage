@@ -1,8 +1,10 @@
 import { BookOpen, DatabaseBackup, FolderInput, LayoutTemplate, ScrollText, SquarePlus, Workflow, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { liveQuery } from "dexie";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { downloadBlob, timeStamp } from "../lib/download";
 import { cleanUpPhotos } from "../storage/photoLock";
+import { usePageTitle } from "../ui/usePageTitle";
 import { deleteProject, listProjects, type ProjectListItem } from "../storage/projects";
 
 export default function HomePage() {
@@ -11,25 +13,27 @@ export default function HomePage() {
   const [busy, setBusy] = useState<string | null>(null);
   const restoreRef = useRef<HTMLInputElement>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      setProjects(await listProjects());
-      setFailed(false);
-    } catch (err) {
-      console.error("Couldn't list projects", err);
-      setFailed(true);
-    }
+  usePageTitle();
+
+  // Follows the database: the editor saves its thumbnail just after this page opens.
+  useEffect(() => {
+    const list = liveQuery(listProjects).subscribe({
+      next: setProjects,
+      error: (err) => {
+        console.error("Couldn't list projects", err);
+        setFailed(true);
+      },
+    });
+    return () => list.unsubscribe();
   }, []);
 
   useEffect(() => {
-    void refresh();
     void cleanUpPhotos().catch((err) => console.warn("Photo clean-up failed", err));
-  }, [refresh]);
+  }, []);
 
   const onDelete = async (p: ProjectListItem) => {
     if (!window.confirm(`Delete “${p.name}”? This can't be undone.`)) return;
     await deleteProject(p.id);
-    await refresh();
     void cleanUpPhotos().catch((err) => console.warn("Photo clean-up failed", err));
   };
 
@@ -54,7 +58,6 @@ export default function HomePage() {
     try {
       const { restoreBackup } = await import("../storage/backup");
       const r = await restoreBackup(file);
-      await refresh();
       window.alert(
         `Restored ${r.projects} project${r.projects === 1 ? "" : "s"}, ${r.photos} photo${r.photos === 1 ? "" : "s"} and ${r.templates} template${r.templates === 1 ? "" : "s"}.` +
           (r.damaged ? ` ${r.damaged} damaged item${r.damaged === 1 ? " was" : "s were"} left out.` : ""),

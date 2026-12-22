@@ -18,7 +18,8 @@ function ElementNodeImpl({ el, fill }: Props) {
   const handlers = useEditorHandlers();
   const { box } = el;
   const isFrame = el.kind === "photoFrame";
-  const draggable = !!handlers && (!isFrame || handlers.framesMovable) && handlers.adjustId !== el.id;
+  // Templates are fixed, so there a drag that starts on an element swipes the canvas.
+  const draggable = !!handlers && handlers.movable && handlers.adjustId !== el.id;
 
   // Konva measures a group from its children and ignores clipping, so a zoomed-in photo
   // would give the transformer a box bigger than the frame. Report the element's box instead.

@@ -1,3 +1,4 @@
+import { usePageTitle } from "../ui/usePageTitle";
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -12,6 +13,7 @@ const PREVIEW_H = 200;
 
 /** Template picker (PLAN.md §5.2): filter by slide count, aspect and tag. */
 export default function TemplatesPage() {
+  usePageTitle("Templates");
   const [entries, setEntries] = useState<TemplateEntry[] | null>(null);
   const [damaged, setDamaged] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);

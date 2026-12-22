@@ -1,3 +1,4 @@
+import { usePageTitle } from "../ui/usePageTitle";
 import {
   Background, BackgroundVariant, ConnectionMode, MarkerType, ReactFlow, ReactFlowProvider, useReactFlow, type Viewport,
 } from "@xyflow/react";
@@ -65,6 +66,7 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 
 /** How the app works, drawn as a carousel: each flow is a slide on one wide canvas. */
 export default function HowItWorksPage() {
+  usePageTitle("How it works");
   return (
     <ReactFlowProvider>
       <Diagram />

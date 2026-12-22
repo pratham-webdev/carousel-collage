@@ -9,6 +9,7 @@ import { newTextElement } from "../canvas/textLayout";
 import { newFill, newFit } from "../model/photoFit";
 import type { Background, Element, ShapeElement, TextElement } from "../model/types";
 import { emptyFrameIds, uid, useEditorStore } from "../store/editorStore";
+import { ColourInput } from "./ColourInput";
 import { ColourPanel } from "./ColourPanel";
 import { CropPanel } from "./CropPanel";
 import { DropUp } from "./DropUp";
@@ -209,7 +210,7 @@ function TemplateBar({ openPicker, open, setMenu, closeMenu }: {
   return (
     <Bar>
       <Tool icon={ImagePlus} label="Photos" primary onClick={() => openPicker(null)} disabled={emptyCount === 0} ariaLabel="Add photos" />
-      <span className="ab-hint">{emptyCount > 0 ? `Tap an empty frame to fill it (${emptyCount} left)` : "Tap a photo to adjust it, or double-tap text to edit"}</span>
+      <span className="ab-hint">{emptyCount > 0 ? `Tap an empty frame to fill it (${emptyCount} left)` : "Tap a photo to adjust it. Double-tap text to edit it."}</span>
     </Bar>
   );
 }
@@ -388,7 +389,7 @@ function BackgroundMenu({ onDone }: { onDone: () => void }) {
       ))}
       <label className="bg-chip bg-custom">
         <span>Custom</span>
-        <input type="color" value={currentColor} onChange={(e) => setBackground({ type: "solid", color: e.target.value })} />
+        <ColourInput value={currentColor} onPick={(color) => setBackground({ type: "solid", color })} />
       </label>
     </div>
   );

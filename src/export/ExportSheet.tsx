@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { downloadBlob, timeStamp } from "../lib/download";
 import { useEditorStore } from "../store/editorStore";
 import { emptyFrameCount, exportSlides, exportWarnings, slideFileName, slug, type ExportedSlide } from "./exportSlides";
+import { plural } from "../lib/plural";
 import { tick } from "../ui/haptics";
 
 type Props = { onClose: () => void };
@@ -26,6 +27,13 @@ export function ExportSheet({ onClose }: Props) {
   const empty = emptyFrameCount(doc, fills);
 
   useEffect(() => () => abort.current?.abort(), []);
+
+  // The browser's own modal: it keeps focus inside, closes on Esc or Back, and returns focus after.
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal();
+  }, []);
+  const rendering = phase.kind === "rendering";
 
   const files = useMemo(() => {
     if (phase.kind !== "ready") return [];
@@ -103,97 +111,102 @@ export function ExportSheet({ onClose }: Props) {
   const totalMb = phase.kind === "ready" ? phase.slides.reduce((n, s) => n + s.blob.size, 0) / 1048576 : 0;
 
   return (
-    <div className="sheet-backdrop" onClick={phase.kind === "rendering" ? undefined : onClose}>
-      <div className="sheet" role="dialog" aria-label="Export" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head">
-          <h2>Export</h2>
-          <button className="tb-btn" onClick={onClose} aria-label="Close" disabled={phase.kind === "rendering"}>
-            ×
-          </button>
-        </div>
-
-        {phase.kind === "setup" && (
-          <>
-            <div className="seg" role="radiogroup" aria-label="Resolution">
-              <button role="radio" aria-checked={scale === 2} className={scale === 2 ? "on" : ""} onClick={() => setScale(2)}>
-                2× ({2160} px) <small>recommended</small>
-              </button>
-              <button role="radio" aria-checked={scale === 1} className={scale === 1 ? "on" : ""} onClick={() => setScale(1)}>
-                1× ({1080} px)
-              </button>
-            </div>
-            <p className="muted small">
-              {doc.slideCount} slides as JPEG. Instagram shrinks uploads to about 1080 px wide; 2× stays sharper after
-              its compression.
-            </p>
-            {empty > 0 && (
-              <p className="warn small">
-                {empty} frame{empty === 1 ? " is" : "s are"} still empty and will export as a plain box.
-              </p>
-            )}
-            <button className="btn btn-primary wide" onClick={render}>
-              Render {doc.slideCount} slides
-            </button>
-          </>
-        )}
-
-        {phase.kind === "rendering" && (
-          <>
-            <p>
-              Rendering slide {Math.min(phase.done + 1, phase.total)} of {phase.total}…
-            </p>
-            <progress value={phase.done} max={phase.total} className="wide" />
-            <button className="btn wide" onClick={() => abort.current?.abort()}>
-              Cancel
-            </button>
-          </>
-        )}
-
-        {phase.kind === "ready" && (
-          <>
-            <p className="small">
-              {phase.slides.length === 1 ? "1 slide is ready" : `${phase.slides.length} slides are ready`}
-            </p>
-            {phase.warnings.map((w) => (
-              <p key={w} className="warn small" role="alert">{w}</p>
-            ))}
-            <div className="tags">
-              <span className="tag">{totalMb.toFixed(1)} MB</span>
-              <span className="tag">{(phase.ms / 1000).toFixed(1)} s</span>
-            </div>
-            <div className="export-strip">
-              {files.slice(0, 20).map((f, i) => (
-                <SlidePreview key={f.name} file={f} index={i} />
-              ))}
-            </div>
-            {canShareFiles && (
-              <button className="btn btn-primary wide" onClick={batch === null ? share : shareBatch}>
-                {batch === null ? "Share…" : `Share slides ${batch * 10 + 1}–${Math.min(files.length, batch * 10 + 10)}`}
-              </button>
-            )}
-            <button className={`btn wide${canShareFiles ? "" : " btn-primary"}`} onClick={downloadAll}>
-              Download all ({files.length} files)
-            </button>
-            <button className="btn wide" onClick={downloadZip}>
-              Download as .zip
-            </button>
-            <p className="muted small">
-              Downloads appear in Google Photos under Downloads. In Instagram, pick them in order: the files are
-              numbered.
-            </p>
-          </>
-        )}
-
-        {phase.kind === "error" && (
-          <>
-            <p className="warn">Export failed: {phase.message}</p>
-            <button className="btn wide" onClick={() => setPhase({ kind: "setup" })}>
-              Try again
-            </button>
-          </>
-        )}
+    <dialog
+      ref={dialog}
+      className="sheet"
+      aria-labelledby="export-title"
+      closedby={rendering ? "none" : "any"}
+      onCancel={(e) => rendering && e.preventDefault()}
+      onClose={onClose}
+    >
+      <div className="sheet-head">
+        <h2 id="export-title">Export</h2>
+        <button className="tb-btn" onClick={() => dialog.current?.close()} aria-label="Close" disabled={rendering}>
+          ×
+        </button>
       </div>
-    </div>
+
+      {phase.kind === "setup" && (
+        <>
+          <div className="seg" role="radiogroup" aria-label="Resolution">
+            <button role="radio" aria-checked={scale === 2} className={scale === 2 ? "on" : ""} onClick={() => setScale(2)}>
+              2× ({2160} px) <small>recommended</small>
+            </button>
+            <button role="radio" aria-checked={scale === 1} className={scale === 1 ? "on" : ""} onClick={() => setScale(1)}>
+              1× ({1080} px)
+            </button>
+          </div>
+          <p className="muted small">
+            {plural(doc.slideCount, "slide")} as JPEG. Instagram shrinks uploads to about 1080 px wide; 2× stays sharper after
+            its compression.
+          </p>
+          {empty > 0 && (
+            <p className="warn small">
+              {empty} frame{empty === 1 ? " is" : "s are"} still empty and will export as a plain box.
+            </p>
+          )}
+          <button className="btn btn-primary wide" onClick={render}>
+            Render {plural(doc.slideCount, "slide")}
+          </button>
+        </>
+      )}
+
+      {phase.kind === "rendering" && (
+        <>
+          <p>
+            Rendering slide {Math.min(phase.done + 1, phase.total)} of {phase.total}…
+          </p>
+          <progress value={phase.done} max={phase.total} className="wide" />
+          <button className="btn wide" onClick={() => abort.current?.abort()}>
+            Cancel
+          </button>
+        </>
+      )}
+
+      {phase.kind === "ready" && (
+        <>
+          <p className="small">
+            {plural(phase.slides.length, "slide")} {phase.slides.length === 1 ? "is" : "are"} ready
+          </p>
+          {phase.warnings.map((w) => (
+            <p key={w} className="warn small" role="alert">{w}</p>
+          ))}
+          <div className="tags">
+            <span className="tag">{totalMb.toFixed(1)} MB</span>
+            <span className="tag">{(phase.ms / 1000).toFixed(1)} s</span>
+          </div>
+          <div className="export-strip">
+            {files.slice(0, 20).map((f, i) => (
+              <SlidePreview key={f.name} file={f} index={i} />
+            ))}
+          </div>
+          {canShareFiles && (
+            <button className="btn btn-primary wide" onClick={batch === null ? share : shareBatch}>
+              {batch === null ? "Share…" : `Share slides ${batch * 10 + 1}–${Math.min(files.length, batch * 10 + 10)}`}
+            </button>
+          )}
+          <button className={`btn wide${canShareFiles ? "" : " btn-primary"}`} onClick={downloadAll}>
+            Download all ({plural(files.length, "file")})
+          </button>
+          <button className="btn wide" onClick={downloadZip}>
+            Download as .zip
+          </button>
+          <p className="muted small">
+            Downloads appear in Google Photos under Downloads. In Instagram, pick them in order: the files are
+            numbered.
+          </p>
+        </>
+      )}
+
+      {phase.kind === "error" && (
+        <>
+          <p className="warn">Export failed: {phase.message}</p>
+          <button className="btn wide" onClick={() => setPhase({ kind: "setup" })}>
+            Try again
+          </button>
+        </>
+      )}
+    </dialog>
   );
 }
 

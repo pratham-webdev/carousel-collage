@@ -28,7 +28,7 @@ export type EditorHandlers = {
   /** The element whose photo is being panned/zoomed (gestures go to the photo, not the box). */
   adjustId: string | null;
   /** Whether frames can be moved as boxes (freeform) or only filled (template). */
-  framesMovable: boolean;
+  movable: boolean;
 };
 
 const Ctx = createContext<EditorHandlers | null>(null);

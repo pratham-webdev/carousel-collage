@@ -1,3 +1,4 @@
+import { usePageTitle } from "../ui/usePageTitle";
 import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -16,6 +17,7 @@ const ASPECTS: { aspect: Aspect; label: string; note: string }[] = [
 
 /** "Make your own": choose slides, shape and background, then start on an empty canvas. */
 export default function MakePage() {
+  usePageTitle("Make your own");
   const navigate = useNavigate();
   const [slides, setSlides] = useState(3);
   const [aspect, setAspect] = useState<Aspect>("4:5");

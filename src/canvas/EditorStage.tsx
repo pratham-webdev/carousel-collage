@@ -254,7 +254,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
       onDragSnap,
       onEditText,
       editingTextId,
-      framesMovable: freeform,
+      movable: freeform,
     }),
     [selectedId, adjustId, onSelect, onDragBegin, onCommitMove, onFrameTap, onCommitFill, onCommitFit, onEnterCrop, onDragSnap, onEditText, editingTextId, freeform],
   );
@@ -334,6 +334,10 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
   const transformEndRef = useRef<() => void>(() => {});
   const isLineRef = useRef(false);
   isLineRef.current = isLine;
+  /** The canvas swipes, except while the view is held on one element. */
+  const pannable = !focus;
+  const pannableRef = useRef(pannable);
+  pannableRef.current = pannable;
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -376,7 +380,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
       if (!p.pointers.delete(e.pointerId)) return;
       if (p.start && p.pointers.size < 2) {
         p.start = undefined;
-        stage.draggable(true);
+        stage.draggable(pannableRef.current);
         transformEndRef.current();
       }
     };
@@ -403,7 +407,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
       height={height}
       scaleX={scale}
       scaleY={scale}
-      draggable={!focus}
+      draggable={pannable}
       dragBoundFunc={dragBound}
       onDragMove={(e) => {
         if (e.target === e.target.getStage()) scheduleCull();

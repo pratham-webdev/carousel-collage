@@ -17,6 +17,7 @@ import { ActionBar } from "./ActionBar";
 import { openProject, placePhoto } from "./openProject";
 import { useAutosave, type SaveStatus } from "./useAutosave";
 import { setTheme, useTheme } from "../ui/theme";
+import { usePageTitle } from "../ui/usePageTitle";
 import { useElementSize } from "../ui/useElementSize";
 
 const PERF_KEY = "perf-overlay";
@@ -46,6 +47,7 @@ export default function EditorPage() {
   const { undo, redo } = useEditorStore.temporal.getState();
   const theme = useTheme();
   const saveStatus = useAutosave(loaded);
+  usePageTitle(loaded ? meta.name : undefined);
 
   useEffect(() => {
     const leaving = new AbortController();
@@ -83,7 +85,7 @@ export default function EditorPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Text fields keep their own undo, Escape and Backspace.
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target) || document.querySelector("dialog[open]")) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -109,10 +111,10 @@ export default function EditorPage() {
   }, [undo, redo, select]);
 
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || importing) return; // hidden behind the progress until the import is done
     const t = window.setTimeout(() => setNotice(null), 4000);
     return () => window.clearTimeout(t);
-  }, [notice]);
+  }, [notice, importing]);
 
   // ----- photos -----
   const openPicker = useCallback((frameId: string | null) => {
@@ -132,6 +134,7 @@ export default function EditorPage() {
     const files = [...(e.target.files ?? [])];
     e.target.value = "";
     if (files.length === 0) return;
+    setNotice(null);
 
     const state = useEditorStore.getState();
     if (state.meta.mode === "freeform") {
@@ -182,7 +185,10 @@ export default function EditorPage() {
       hold.release();
       setImporting(null);
     }
-    if (failed) setNotice(`${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`);
+    if (failed) {
+      const message = `${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`;
+      setNotice((earlier) => (earlier ? `${earlier} ${message}` : message));
+    }
   };
 
   const visibleCentre = useCallback(() => {
