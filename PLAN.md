@@ -173,7 +173,9 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - **Guide and article** (`/docs/guide`, `/docs/story`): written in Markdown in `content/`, turned into HTML at build time by `packages/docs-reader` (made to be reused in other projects), and shown in its reader, with callouts and an outline that follows the scroll. `scripts/shoot-docs.cjs` retakes the pictures.
 
 ### 5.2 Template picker
-- Filter by slide count and aspect ratio. Search by tag.
+- Each card shows the whole carousel, with slide breaks as ticks below it, and opens on a tap. One-slide templates sit two across; your own come first.
+- One row of filters: slide count, Film, Yours. Search (behind its icon) finds names, tags and shapes.
+- The home screen shows three of them as ready-made pictures (`src/app/featured/`, redrawn by `scripts/shoot-featured.cjs`), so it never loads the canvas code.
 - Thumbnail preview, swipeable like an Instagram carousel.
 
 ### 5.3 Editor (shared by both modes)
@@ -265,6 +267,7 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 ```
 
 - The dock button whose menu is open turns into a tab joined to the menu above it (same surface colour), so you can see where the menu came from. Tap it again, or swipe the handle down, to close.
+- Template photos: Adjust (with Reset), Film, Replace, Swap, Remove. After taking film off one photo, the row above offers it for the rest.
 - Text: Edit, Font, Style, Colour, More. Font has the list with a check on the chosen face, and the weights as a segmented control plus italic. Style has size, line height, spacing and alignment. Colour has two rows of colours ending in a picker for any other, then colours taken from the project's photos, then recent ones.
 - Photos: Crop, Film, Ratio, Border, More. Shapes: Colour, Ratio, More. More holds the rarer actions in one row: Shadow and Rounded (photos), Forward, Back, Duplicate, Delete.
 - Back, the project menu and Export stay at the top on purpose: they're used once a session, and Export out of thumb range can't be tapped by accident.

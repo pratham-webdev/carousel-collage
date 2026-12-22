@@ -36,9 +36,9 @@ In your own layout:
 - **Ratio** keeps the proportions. Tap it to switch to **Free** and stretch the sides.
 - **Crop** lets you move and zoom the photo inside its box.
 
-In a template, tap a photo, then **Adjust** to move, zoom and straighten it inside its frame. **Replace** swaps the photo and keeps the frame.
+In a template, tap a photo, then **Adjust** to move, zoom and straighten it inside its frame. **Replace** picks a new photo for the frame. **Swap** trades places with another photo: tap **Swap**, then the other one.
 
-**Film**, in the same row, gives a photo teal shadows, warm highlights, grain and a little dust. Tap it again for the original. If you have more photos, **Film on all** does the rest in one go. Your photo itself is never changed.
+**Film**, in the same row, gives a photo teal shadows, warm highlights, grain and a little dust. Tap it again for the original. If you have more photos, **Film on all** does the rest in one go, and **Film off all** appears when you take it off one. Your photo itself is never changed.
 
 ![Adjusting a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
 
@@ -63,13 +63,15 @@ Tap some text to select it, then use the tools at the bottom:
 
 ![The colour menu, with the standard colours and colours from the photos](docs/colour-*.webp "560x1141")
 
-Changes show on the canvas as you make them. Tap the tool again, or swipe the menu down, to close it.
+Changes show on the canvas as you make them. Tap the tool again, swipe the menu down or go back to close it.
 
 ## Undo and saving
 
 Undo and redo sit at the bottom left. A whole drag counts as one step, and you can go back 100 steps while the project is open.
 
 There is no save button. The app saves each change straight away. A new project joins your list once you change something in it.
+
+Tap the title at the top to rename a project. On the home screen, the **⋯** under each one renames, duplicates or deletes it.
 
 ## Add slides, change the look
 
@@ -88,7 +90,7 @@ The **⋯** button at the top has the number of slides, light or dark mode, and 
 
 Your projects live only in this browser, on this device. Uninstalling the app or clearing Chrome's site data deletes them.
 
-**Back up all**, on the home screen, puts every project, photo and saved template into one zip file. **Restore** brings them back, on this phone or another one, and keeps the other projects already there.
+**Back up everything**, on the home screen, puts every project, photo and saved template into one zip file. **Restore a backup** brings them back, on this phone or another one, and keeps the other projects already there.
 
 ## Look under the hood
 

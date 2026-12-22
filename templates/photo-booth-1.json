@@ -23,6 +23,6 @@
     {"kind": "photoFrame", "id": "photo2", "box": {"x": 334.26, "y": 584.14, "w": 368, "h": 338, "rotation": -6}, "shape": "rect"},
     {"kind": "photoFrame", "id": "photo3", "box": {"x": 371.05, "y": 934.21, "w": 368, "h": 338, "rotation": -6}, "shape": "rect"},
     {"kind": "photoFrame", "id": "photo4", "box": {"x": 407.85, "y": 1284.28, "w": 368, "h": 338, "rotation": -6}, "shape": "rect"},
-    {"kind": "text", "id": "date", "box": {"x": 429.8, "y": 1637.13, "w": 368, "h": 50, "rotation": -6}, "text": "22.12.26", "font": {"family": "Inter", "weight": 500, "style": "normal"}, "size": 36, "color": "#161616", "align": "center", "letterSpacing": -0.5, "lineHeight": 1.2}
+    {"kind": "text", "id": "date", "box": {"x": 383.8, "y": 1618.13, "w": 460, "h": 69, "rotation": -6}, "text": "22.12.26", "font": {"family": "Inter", "weight": 500, "style": "normal"}, "size": 44, "color": "#161616", "align": "center", "letterSpacing": -0.5, "lineHeight": 1.2}
   ]
 }

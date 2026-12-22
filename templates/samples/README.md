@@ -1,6 +1,6 @@
 # Sample photos
 
-Shown only in the template picker's previews. They are not covered by the licence of the
+Shown only in the template previews, in the picker and on the home screen (`src/app/featured/`). They are not covered by the licence of the
 templates next to them: each is by its own photographer, under
 [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). They were made smaller and saved as WebP.
 The app credits them at the end of [the guide](../../content/guide.md).

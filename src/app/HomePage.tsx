@@ -1,18 +1,27 @@
-import { BookOpen, DatabaseBackup, FolderInput, LayoutTemplate, ScrollText, SquarePlus, Workflow, Copy, Ellipsis, PenLine, Trash2 } from "lucide-react";
+import {
+  ChevronRight, Copy, DatabaseBackup, Ellipsis, FolderInput, PenLine, ScrollText, SquarePlus, Trash2, Workflow,
+} from "lucide-react";
 import { liveQuery } from "dexie";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { downloadBlob, timeStamp } from "../lib/download";
+import { plural } from "../lib/plural";
+import { changedAt, daysAgo } from "../lib/relativeTime";
 import { cleanUpPhotos } from "../storage/photoLock";
 import { usePageTitle } from "../ui/usePageTitle";
 import { BottomSheet } from "../ui/BottomSheet";
 import { RenameSheet } from "../ui/RenameSheet";
+import { BUILT_IN, FEATURED } from "./featured";
+import { SlideTicks } from "./SlideTicks";
 import { deleteProject, duplicateProject, listProjects, renameProject, type ProjectListItem } from "../storage/projects";
+
+const BACKUP_KEY = "last-backup";
 
 export default function HomePage() {
   const [projects, setProjects] = useState<ProjectListItem[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"backup" | "restore" | null>(null);
+  const [lastBackup, setLastBackup] = useState(() => Number(localStorage.getItem(BACKUP_KEY)) || 0);
   const [menuFor, setMenuFor] = useState<{ project: ProjectListItem; rename?: boolean } | null>(null);
   const restoreRef = useRef<HTMLInputElement>(null);
 
@@ -41,11 +50,13 @@ export default function HomePage() {
   };
 
   const onBackup = async () => {
-    setBusy("Making backup…");
+    setBusy("backup");
     try {
       // fflate loads only when a backup is made (PLAN.md §7.2).
       const { createBackup } = await import("../storage/backup");
       downloadBlob(await createBackup(), `carousel-collage-backup-${timeStamp()}.zip`);
+      localStorage.setItem(BACKUP_KEY, String(Date.now()));
+      setLastBackup(Date.now());
     } catch (e) {
       window.alert(`Backup failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -57,7 +68,7 @@ export default function HomePage() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    setBusy("Restoring…");
+    setBusy("restore");
     try {
       const { restoreBackup } = await import("../storage/backup");
       const r = await restoreBackup(file);
@@ -75,35 +86,45 @@ export default function HomePage() {
   return (
     <main className="home">
       <header className="home-header">
+        <img src={`${import.meta.env.BASE_URL}icons/favicon.svg`} alt="" width="34" height="34" />
         <h1>Carousel Collage</h1>
-        <p>Seamless, swipeable collages for Instagram.</p>
-        <Link className="home-guide" to="/docs/guide">
-          <BookOpen size={18} aria-hidden />
-          How to use it
-        </Link>
+        <Link to="/docs/guide">Guide</Link>
       </header>
 
-      <div className="home-actions">
-        <Link className="card card-primary" to="/templates">
-          <LayoutTemplate size={26} aria-hidden className="card-icon" />
-          <span className="card-title">Templates</span>
-          <span className="card-sub">Seamless layouts across slides, and the ones you saved</span>
+      <section>
+        <div className="home-row">
+          <h2>Pick a template</h2>
+          <Link to="/templates">All {BUILT_IN}</Link>
+        </div>
+        <ul className={`home-strip${projects?.length === 0 ? " home-strip-first" : ""}`}>
+          {FEATURED.map((t, i) => (
+            <li key={t.id}>
+              <Link to={`/new/${t.id}`}>
+                <img src={t.picture} alt="" style={{ aspectRatio: t.ratio }} fetchPriority={i === 0 ? "high" : undefined} loading={i === 0 ? undefined : "lazy"} />
+                <SlideTicks slides={t.slides} />
+                <strong>{t.name}</strong>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <Link className="make-own" to="/make">
+          <SquarePlus size={24} aria-hidden />
+          <span>
+            <strong>Make your own</strong>
+            <small>A blank canvas for photos and words</small>
+          </span>
+          <ChevronRight size={20} aria-hidden />
         </Link>
-        <Link className="card" to="/make">
-          <SquarePlus size={26} aria-hidden className="card-icon" />
-          <span className="card-title">Make your own</span>
-          <span className="card-sub">A blank canvas to fill with photos and words</span>
-        </Link>
-      </div>
+      </section>
 
-      <section className="home-recent">
-        <h2>Recent projects</h2>
+      <section className="home-projects">
+        <h2>Your carousels</h2>
         {failed ? (
           <p className="warn">Your projects couldn't be loaded. Close other tabs of this app and reload the page.</p>
         ) : projects === null ? (
           <p className="muted">Loading…</p>
         ) : projects.length === 0 ? (
-          <p className="empty">Your carousels will gather here. Pick a template to start the first one.</p>
+          <p className="muted">They'll be saved here as you make them.</p>
         ) : (
           <ul className="project-grid">
             {projects.map((p) => (
@@ -115,34 +136,27 @@ export default function HomePage() {
 
       {/* Shown once the list above has its height, so nothing jumps while it loads. */}
       {(projects !== null || failed) && (
-        <>
-          <section className="home-backup">
-            <h2>Backup</h2>
-            <p className="muted">
-              Projects live only on this device. Clearing Chrome's site data or uninstalling the app deletes them, so
-              back up now and then.
-            </p>
-            <div className="row">
-              <button className="btn btn-icon" onClick={onBackup} disabled={!!busy || !projects?.length}>
-                <DatabaseBackup size={18} aria-hidden />
-                Back up all
-              </button>
-              <button className="btn btn-icon" onClick={() => restoreRef.current?.click()} disabled={!!busy}>
-                <FolderInput size={18} aria-hidden />
-                Restore…
-              </button>
-              {busy && <span className="muted">{busy}</span>}
-            </div>
+        <ul className="home-more">
+          <li>
+            <button onClick={onBackup} disabled={!!busy || !projects?.length}>
+              <DatabaseBackup size={20} aria-hidden />
+              <span>
+                {busy === "backup" ? "Making backup…" : "Back up everything"}
+                <small>Projects live only on this device</small>
+              </span>
+              {lastBackup > 0 && <small>Last: {daysAgo(lastBackup)}</small>}
+            </button>
+          </li>
+          <li>
+            <button onClick={() => restoreRef.current?.click()} disabled={!!busy}>
+              <FolderInput size={20} aria-hidden />
+              {busy === "restore" ? "Restoring…" : "Restore a backup"}
+            </button>
             <input ref={restoreRef} type="file" accept=".zip,application/zip" hidden onChange={onRestore} />
-          </section>
-
-          <nav className="home-learn" aria-labelledby="learn">
-            <h2 id="learn">Learn</h2>
-            <Link to="/docs/guide"><BookOpen size={20} aria-hidden />Guide</Link>
-            <Link to="/how-it-works"><Workflow size={20} aria-hidden />How it works</Link>
-            <Link to="/docs/story"><ScrollText size={20} aria-hidden />How it was built</Link>
-          </nav>
-        </>
+          </li>
+          <li><Link to="/how-it-works"><Workflow size={20} aria-hidden />How it works</Link></li>
+          <li><Link to="/docs/story"><ScrollText size={20} aria-hidden />How it was built</Link></li>
+        </ul>
       )}
       {menuFor && !menuFor.rename && (
         <BottomSheet label={menuFor.project.name} onClose={() => setMenuFor((m) => (m?.rename ? m : null))}>
@@ -183,12 +197,7 @@ function ProjectCard({ project, onMenu }: { project: ProjectListItem; onMenu: ()
         </div>
         <span className="project-info">
           <span className="project-name">{project.name}</span>
-          <span className="tags">
-            <span className="tag">
-              {project.doc.slideCount} slide{project.doc.slideCount === 1 ? "" : "s"}
-            </span>
-            <span className="tag">{relativeTime(project.updatedAt)}</span>
-          </span>
+          <small>{plural(project.doc.slideCount, "slide")}, {changedAt(project.updatedAt)}</small>
         </span>
       </Link>
       <button className="project-more" onClick={onMenu} aria-label={`Rename, duplicate or delete ${project.name}`} title="More">
@@ -196,12 +205,4 @@ function ProjectCard({ project, onMenu }: { project: ProjectListItem; onMenu: ()
       </button>
     </li>
   );
-}
-
-function relativeTime(t: number) {
-  const s = Math.round((Date.now() - t) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return new Date(t).toLocaleDateString();
 }

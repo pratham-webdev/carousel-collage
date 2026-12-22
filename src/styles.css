@@ -82,7 +82,6 @@ button, input { font: inherit; color: inherit; }
 /* Small facts, spaced apart instead of "a · b · c" strings. */
 .tags { display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .tag { color: var(--muted); font-size: 0.8125rem; }
-.tag-mine { color: var(--ink); font-weight: 600; }
 
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--r-control); background: var(--well); }
 .seg-3 { grid-template-columns: repeat(3, 1fr); }
@@ -99,48 +98,67 @@ progress { height: 6px; accent-color: var(--accent); }
 
 /* ----- Home ----- */
 .home { max-width: 600px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 20px 40px; }
-.home-header { margin: 8px 0 28px; }
-.home-header h1 {
-  font-weight: 700; font-size: 2.75rem; line-height: 1; letter-spacing: -0.01em; margin: 0 0 8px;
+.home-header { display: flex; align-items: center; gap: 10px; margin: -8px 0 18px; }
+.home-header h1 { flex: 1; margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
+.home-header a, .home-row a { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; font-weight: 500; color: var(--muted); text-decoration: none; }
+.home-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.home-row h2 { margin: 0; font-size: 1.75rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+.home-row a { color: var(--accent); font-weight: 600; }
+
+/* Templates that run off the edge of the screen, as a carousel does. */
+.home-strip {
+  list-style: none; margin: 0 -20px; padding: 0 20px; display: flex; gap: 14px;
+  overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 20px; scrollbar-width: none;
 }
-.home-header p { margin: 0; color: var(--muted); }
-.home-guide { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 4px 0 -12px; color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
-.home-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.card {
-  position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-height: 164px;
-  padding: 56px 18px 18px; border-radius: var(--r-card); background: var(--fill); text-decoration: none; overflow: hidden;
-  border: 1px solid var(--line); transition: transform 0.15s var(--ease-out), background 0.15s;
+.home-strip::-webkit-scrollbar { display: none; }
+.home-strip li { flex: none; scroll-snap-align: start; }
+.home-strip a { display: block; text-decoration: none; }
+.home-strip img { display: block; height: 200px; border-radius: 6px; background: var(--well); }
+.home-strip-first img { height: 236px; }
+.home-strip strong { display: block; margin-top: 4px; font-weight: 600; }
+.ticks { position: relative; display: block; height: 9px; }
+.ticks i { position: absolute; top: 3px; width: 1.5px; height: 6px; background: var(--accent); }
+
+.make-own {
+  display: flex; align-items: center; gap: 14px; min-height: 64px; margin-top: 20px; padding: 10px 16px; text-decoration: none;
+  border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--line); transition: transform 0.15s var(--ease-out);
 }
-.card:active { transform: scale(0.98); }
-.card-primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
-.card-icon { position: absolute; top: 18px; left: 18px; }
-.card-title { font-weight: 700; letter-spacing: -0.02em; font-size: 1.375rem; line-height: 1.1; }
-.card-sub { font-size: 0.8125rem; opacity: 0.86; }
-.home-recent h2, .home-backup h2, .home-learn h2 {
-  font-weight: 700; letter-spacing: -0.02em; font-size: 1.75rem; margin: 40px 0 12px;
-}
-.home-learn a { display: flex; align-items: center; gap: 12px; min-height: 52px; font-weight: 500; text-decoration: none; border-top: 1px solid var(--line); }
-.home-learn a svg { color: var(--accent); }
-.project-grid { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
-.project-card { position: relative; }
-.project-link { display: flex; flex-direction: column; gap: 8px; text-decoration: none; }
-.project-thumb {
-  display: flex; align-items: center; height: 184px; overflow-x: auto; overflow-y: hidden;
-  border-radius: var(--r-card); background: var(--well); scroll-snap-type: x mandatory; scrollbar-width: none;
-}
-.project-thumb::-webkit-scrollbar { display: none; }
-.project-thumb img { height: 100%; width: auto; display: block; flex: none; scroll-snap-align: start; }
+.make-own:active { transform: scale(0.98); }
+.make-own span { flex: 1; }
+.make-own svg { flex: none; }
+.make-own strong { display: block; font-size: 1.0625rem; }
+.make-own small, .project-info small, .home-more small, .template-card small { color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
+
+.home-projects { margin-top: 36px; }
+.home-projects h2 { margin: 0 0 14px; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; }
+.home-projects p { margin: 0; }
+.project-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 45%), 1fr)); gap: 20px 14px; }
+.project-card { position: relative; min-width: 0; }
+.project-link { display: block; text-decoration: none; }
+.project-thumb { display: flex; align-items: center; height: 150px; overflow: hidden; border-radius: var(--r-control); background: var(--well); }
+.project-thumb img { height: 100%; width: auto; max-width: none; display: block; flex: none; }
 .project-thumb .muted { margin: auto; font-size: 0.8125rem; }
-.project-info { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px; }
-.project-name { font-weight: 600; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.project-meta { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; }
+.project-info { display: block; margin-top: 6px; padding-right: 40px; }
+.project-name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-info small { display: block; }
 .project-more {
-  position: absolute; bottom: -10px; right: -8px; width: 44px; height: 44px; display: grid; place-items: center;
+  position: absolute; bottom: -4px; right: -8px; width: 44px; height: 44px; display: grid; place-items: center;
   border: 0; border-radius: var(--r-control); background: transparent; cursor: pointer;
 }
 .project-more:active { background: var(--fill-2); }
-.home-backup p { font-size: 0.875rem; margin: 0 0 14px; color: var(--muted); max-width: 60ch; }
-.empty { font-weight: 700; letter-spacing: -0.02em; font-size: 1.375rem; color: var(--muted); margin: 8px 0; }
+
+/* Everything else, as one quiet list. */
+.home-more { list-style: none; margin: 40px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.home-more li { border-bottom: 1px solid var(--line); }
+.home-more a, .home-more button {
+  width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; border: 0; background: transparent;
+  text-align: left; text-decoration: none; font-weight: 500; cursor: pointer;
+}
+.home-more button:disabled { cursor: default; }
+.home-more button:disabled > :not(svg) { opacity: 0.6; }
+.home-more svg { flex: none; color: var(--muted); }
+.home-more span { flex: 1; }
+.home-more span small { display: block; }
 
 /* ----- Make your own, Templates ----- */
 .make-header { display: flex; align-items: center; gap: 6px; margin: 0 0 14px; }
@@ -156,24 +174,28 @@ progress { height: 6px; accent-color: var(--accent); }
 .make-preview div { height: 96px; flex: none; box-shadow: 0 0 0 1px var(--line); }
 .make-start { margin-top: 32px; min-height: 56px; font-size: 1rem; }
 
-.filters { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 22px; }
+.filters { margin: 10px -20px 18px; padding: 0 20px; }
+.templates .make-header { margin: -4px -12px 4px; }
+.templates .make-header h1 { flex: 1; }
 .search {
   width: 100%; min-height: 48px; padding: 0 16px; border-radius: var(--r-control); border: 1px solid var(--line);
   background: var(--fill); font-size: 1rem;
 }
 .search::placeholder { color: var(--muted); }
-.template-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 22px; }
-.template-card { border-radius: var(--r-card); overflow: hidden; background: var(--fill); border: 1px solid var(--line); }
-.template-strip { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; background: var(--well); padding: 14px; }
-.template-strip::-webkit-scrollbar { display: none; }
-.template-canvas { position: relative; flex: none; border-radius: 4px; overflow: hidden; }
-.template-canvas img { display: block; }
-.template-skeleton { position: absolute; inset: 0; background: linear-gradient(90deg, var(--fill), var(--fill-2), var(--fill)); }
-.template-slide { position: absolute; top: 0; bottom: 0; scroll-snap-align: start; border-right: 1px dashed var(--accent); pointer-events: none; }
-.template-slide:last-child { border-right: 0; }
-.template-info { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; }
-.template-info > div:first-child { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.template-info strong { font-weight: 700; letter-spacing: -0.02em; font-size: 1.5rem; line-height: 1; }
+/* Whole carousels, one across; one-slide templates sit two across. */
+.template-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; align-items: end; }
+.template-card { position: relative; min-width: 0; grid-column: 1 / -1; }
+.template-single { grid-column: auto; }
+.template-card > a { display: block; text-decoration: none; }
+.template-card > a:active .template-pic { filter: brightness(0.94); }
+.template-art { display: block; overflow-x: auto; scrollbar-width: none; border-radius: 10px; }
+.template-art::-webkit-scrollbar { display: none; }
+.template-art > span { display: block; }
+.template-pic { display: block; border-radius: 10px; overflow: hidden; background: var(--fill-2); }
+.template-pic img { display: block; width: 100%; height: 100%; }
+.template-card strong { font-size: 1.0625rem; letter-spacing: -0.01em; margin-right: 8px; }
+.template-single strong { display: block; margin-top: 5px; }
+.template-card .tb-btn { position: absolute; right: -8px; bottom: -8px; }
 
 /* ----- Editor layout: a top bar, the canvas, and the tray at the bottom ----- */
 .editor { position: relative; overflow: hidden; background: var(--table); }

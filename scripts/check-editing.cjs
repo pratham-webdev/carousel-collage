@@ -132,7 +132,32 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     ok((await p.locator('.project-card').count()) === 1, 'Delete removes one');
     await p.context().close();
   };
-  await Promise.all([freeform(), template()]);
+  const pages = async () => {
+    const p = await open('/make');
+    // A long carousel of your own, saved as a template
+    await p.evaluate(() => { const s = window.__collage.store.getState(); for (let i = 0; i < 6; i++) s.addSlide(); });
+    p.once('dialog', (d) => d.accept('Nine wide'));
+    await p.getByRole('button', { name: 'Project menu' }).tap(); await p.getByRole('menuitem', { name: 'Save as template' }).tap(); await p.waitForSelector('.toast');
+    await p.goto(new URL('?debug#/templates', BASE).href); await p.waitForSelector('.template-card img');
+    const names = () => p.locator('.template-card strong').allInnerTexts();
+    ok((await names())[0] === 'Nine wide', 'your own templates come first', await names());
+    await p.waitForTimeout(300); await shot(p, 'picker');
+    const h = await p.locator('.template-pic').first().evaluate((e) => e.getBoundingClientRect().height);
+    ok(h >= 109, 'a long carousel keeps a readable height', h);
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page does not scroll sideways');
+    await p.getByRole('radio', { name: '4 or more' }).tap(); ok((await names()).join() === 'Nine wide', 'filter by slides', await names());
+    await p.getByRole('radio', { name: 'Film' }).tap(); ok((await names()).includes('Film reel') && !(await names()).includes('This or that'), 'filter by film', await names());
+    await p.getByRole('radio', { name: 'All' }).tap();
+    await p.getByRole('button', { name: 'Search' }).tap(); await p.keyboard.type('9:16');
+    ok((await names()).join() === 'Film frame,Photo booth', 'search finds shapes, and the field has the focus', await names());
+    await p.getByRole('button', { name: 'Close search' }).tap(); ok((await names()).length === 13, 'closing search clears it');
+    p.once('dialog', (d) => d.accept());
+    await p.getByRole('button', { name: 'Delete template Nine wide' }).tap(); await p.waitForTimeout(300); ok((await names()).length === 12, 'delete your own template');
+    await p.goto(new URL('?debug#/', BASE).href); await p.locator('.home-strip a').first().tap(); await p.waitForURL(/#\/p\//); await p.waitForSelector('canvas');
+    ok((await p.locator('.tb-name').innerText()) === 'That was 2026', 'a template on the home page opens');
+    await p.context().close();
+  };
+  await Promise.all([freeform(), template(), pages()]);
   await browser.close();
   console.log(failed ? `\n${failed} failed` : '\nAll passed');
   process.exit(failed ? 1 : 0);

@@ -20,6 +20,6 @@
     {"kind": "photoFrame", "id": "print2", "box": {"x": 1210, "y": 190, "w": 460, "h": 580, "rotation": 0}, "shape": "rect", "border": {"width": 16, "color": "#ffffff"}, "shadow": {"blur": 40, "offsetY": 16, "color": "rgba(0,0,0,.35)"}},
     {"kind": "photoFrame", "id": "print3", "box": {"x": 1500, "y": 660, "w": 460, "h": 460, "rotation": 0}, "shape": "rect", "border": {"width": 16, "color": "#ffffff"}, "shadow": {"blur": 40, "offsetY": 16, "color": "rgba(0,0,0,.35)"}},
     {"kind": "photoFrame", "id": "print4", "box": {"x": 2410, "y": 330, "w": 580, "h": 740, "rotation": 0}, "shape": "rect", "border": {"width": 16, "color": "#ffffff"}, "shadow": {"blur": 40, "offsetY": 16, "color": "rgba(0,0,0,.35)"}},
-    {"kind": "text", "id": "caption", "box": {"x": 250, "y": 1200, "w": 580, "h": 60, "rotation": 0}, "text": "four days by the sea", "font": {"family": "Inter", "weight": 500, "style": "normal"}, "size": 40, "color": "#ffffff", "align": "center", "letterSpacing": -0.5, "lineHeight": 1.2}
+    {"kind": "text", "id": "caption", "box": {"x": 200, "y": 1180, "w": 680, "h": 70, "rotation": 0}, "text": "four days by the sea", "font": {"family": "Inter", "weight": 600, "style": "normal"}, "size": 56, "color": "#ffffff", "align": "center", "letterSpacing": -0.5, "lineHeight": 1.2}
   ]
 }
