@@ -204,7 +204,7 @@ progress { height: 6px; accent-color: var(--accent); }
 .editor-error { padding: 32px 20px; }
 .templates-damaged { justify-content: space-between; flex-wrap: nowrap; margin-bottom: 16px; }
 
-/* The top bar holds once-a-session actions only: back, the project menu, Export. */
+/* The top bar holds only Back and the title; everything you use while editing is in the tray. */
 .toolbar {
   position: absolute; z-index: 8; left: 0; right: 0; top: 0;
   display: flex; align-items: center; gap: 2px; min-height: calc(60px + env(safe-area-inset-top));
@@ -225,23 +225,10 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .tb-btn:disabled { opacity: 0.35; cursor: default; }
 .tb-btn:not(:disabled):active { background: var(--fill-2); transform: scale(0.94); }
 .tb-on { background: var(--fill-2); }
-.tb-export {
-  display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; height: auto; min-height: 40px; padding: 0 16px; border-radius: 10px;
-  background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 0.9375rem;
-}
-.tb-export:not(:disabled):active { background: var(--accent); filter: brightness(0.92); }
-@media (max-width: 360px) {
-  .tb-export span { display: none; }
-  .tb-export { padding: 0 12px; }
-}
+.tb-export { color: var(--accent); }
 
-.more-backdrop { position: fixed; inset: 0; z-index: 9; }
-.more-menu {
-  position: absolute; right: 8px; top: calc(100% + 6px); z-index: 10; min-width: 270px;
-  display: flex; flex-direction: column; padding: 6px; border-radius: var(--r-card);
-  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-float);
-  transform-origin: top right; animation: pop 0.2s var(--ease-spring);
-}
+/* Rows of the project menu, and of the menu under a project on the home page. */
+.more-menu { display: flex; flex-direction: column; margin-inline: -8px; }
 .more-row, .more-item { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 12px; border-radius: var(--r-control); }
 .more-item { border: 0; background: transparent; text-align: left; font-size: 0.9375rem; cursor: pointer; }
 .more-item:active { background: var(--fill-2); }
@@ -249,6 +236,9 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .more-count { min-width: 24px; text-align: center; font-weight: 600; }
 .more-check { margin-left: auto; color: var(--accent); }
 .more-row .seg { flex: 1; }
+
+/* Read out, not shown. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* The tray: undo and the dock, with any open menu growing up out of it.
    Every editing control lives here, in the bottom of the screen where the thumb is. */
@@ -265,10 +255,25 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .tray-zoom, .tray-done { min-height: 40px; border: 0; cursor: pointer; color: var(--accent); font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
 .tray-zoom { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding: 0 14px; border-radius: 999px; background: var(--fill); color: var(--ink); }
 .tray-done { margin-left: auto; min-width: 44px; padding: 0 12px; border-radius: var(--r-control); background: transparent; }
-/* Room for undo, redo, Fit, Film on all and Done on a narrow phone. */
+/* "Film on all" needs the room: Zoom keeps only its icon. */
+.tray-row:has(.tray-film) .tray-zoom:not(.tray-film) { flex: none; justify-content: center; width: 44px; padding: 0; margin-left: 0; }
+.tray-row:has(.tray-film) .tray-zoom:not(.tray-film) span { display: none; }
+/* An icon stands in for the word "Film" where the word doesn't fit. */
+.tray-film { gap: 0.25em; }
+.tray-film svg { display: none; }
+@media (max-width: 400px) {
+  .tray-film span { display: none; }
+  .tray-film svg { display: block; }
+  .tray-row .tray-film { padding: 0 9px; }
+  .tray-row:has(.tray-film) .tray-done { padding: 0 6px; }
+}
+@media (max-width: 375px) {
+  .tray-row:has(.tray-film) :is(.tb-btn, .tray-zoom:not(.tray-film)) { min-width: 0; width: 39px; padding: 0; }
+}
+/* A narrower phone. */
 @media (max-width: 389px) {
   .tray-zoom { padding: 0 10px; }
-  .tray-zoom svg { display: none; }
+  .tray-row:not(:has(.tray-film)) .tray-zoom svg { display: none; }
   .tray-done { padding: 0 6px; }
 }
 .tray-zoom:active, .tray-done:active { background: var(--fill-2); }
@@ -288,7 +293,7 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .hint-row .btn { min-height: 44px; }
 
 /* A dock tool. When it opens a menu it turns into a tab joined to that menu.
-   In the tray, accent means switched on, or Done. */
+   In the tray, accent means switched on, or the way out: Done and Export. */
 .tool {
   flex: 1 1 0; min-width: 0; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-height: 62px; padding: 4px; border: 0; border-radius: 0 0 14px 14px;
@@ -486,7 +491,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
 @keyframes drop { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
-@keyframes pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fan {
   from { opacity: 0; transform: translateX(calc(var(--i, 0) * -100% - var(--i, 0) * 3px)) rotate(calc(var(--i, 0) * -4deg)); }

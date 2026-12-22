@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import {
-  BookmarkPlus, Check, ChevronLeft, Ellipsis, GalleryHorizontal, Gauge, Minus, Plus, Share, SunMoon,
-} from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import type Konva from "konva";
 import { EditorStage, type StageApi } from "../canvas/EditorStage";
 import { viewCentre } from "../canvas/viewport";
 import { TextEditOverlay } from "./TextEditOverlay";
-import { MAX_SLIDES, MIN_SLIDES } from "../model/geometry";
 import { canvasSize } from "../model/geometry";
 import { ExportSheet } from "../export/ExportSheet";
 import { PerfOverlay } from "../perf/PerfOverlay";
@@ -16,11 +13,11 @@ import { holdPhotos } from "../storage/photoLock";
 import { emptyFrameIds, useEditorStore } from "../store/editorStore";
 import { ActionBar } from "./ActionBar";
 import { redo, undo } from "./liveEdit";
+import { ProjectMenu } from "./ProjectMenu";
 import { openProject, placePhoto, type PhotoBatch, type Place } from "./openProject";
 import { loadTemplateText } from "./templateText";
 import { useAutosave, type SaveStatus } from "./useAutosave";
-import { setTheme, useTheme } from "../ui/theme";
-import { hasCloseRequest, useCloseRequest } from "../ui/useCloseRequest";
+import { hasCloseRequest } from "../ui/useCloseRequest";
 import { RenameSheet } from "../ui/RenameSheet";
 import { usePageTitle } from "../ui/usePageTitle";
 import { useElementSize } from "../ui/useElementSize";
@@ -43,19 +40,13 @@ export default function EditorPage() {
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showExport, setShowExport] = useState(false);
-  const [showMore, setShowMore] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const rename = useEditorStore((s) => s.rename);
 
-  const doc = useEditorStore((s) => s.doc);
   const meta = useEditorStore((s) => s.meta);
-  const addSlide = useEditorStore((s) => s.addSlide);
-  const removeLastSlide = useEditorStore((s) => s.removeLastSlide);
   const select = useEditorStore((s) => s.select);
-  const theme = useTheme();
   const saveStatus = useAutosave(loaded);
   usePageTitle(loaded ? meta.name : undefined);
-  useCloseRequest(showMore, () => setShowMore(false));
 
   useEffect(() => {
     const leaving = new AbortController();
@@ -240,7 +231,6 @@ export default function EditorPage() {
   const onZoom = useCallback(() => stageApi.current?.toggleZoom(), []);
 
   const onSaveTemplate = async () => {
-    setShowMore(false);
     const st = useEditorStore.getState();
     const name = window.prompt("Name the template", st.meta.name);
     if (name === null) return;
@@ -255,16 +245,6 @@ export default function EditorPage() {
       localStorage.setItem(PERF_KEY, v ? "0" : "1");
       return !v;
     });
-  };
-
-  const handleRemoveSlide = () => {
-    const result = removeLastSlide();
-    if (result.ok || result.reason === "min") return;
-    const n = result.cutOff.length;
-    const ok = window.confirm(
-      `${n} element${n === 1 ? " reaches" : "s reach"} into the last slide and will be cut off. Remove the slide anyway?`,
-    );
-    if (ok) removeLastSlide(true);
   };
 
   if (error) {
@@ -287,61 +267,6 @@ export default function EditorPage() {
           <span className="tb-name">{meta.name}</span>
           <SaveBadge status={saveStatus} />
         </button>
-        <button
-          className={`tb-btn${showMore ? " tb-on" : ""}`}
-          onClick={() => setShowMore((v) => !v)}
-          aria-label="Project menu"
-          aria-expanded={showMore}
-          title="Project menu"
-        >
-          <Ellipsis size={22} aria-hidden />
-        </button>
-        <button className="tb-btn tb-export" onClick={() => setShowExport(true)} disabled={!loaded}>
-          <Share size={18} aria-hidden />
-          <span>Export</span>
-        </button>
-        {showMore && (
-          <>
-            <div className="more-backdrop" onClick={() => setShowMore(false)} />
-            <div className="more-menu" role="menu">
-              <div className="more-row" aria-label="Slides">
-                <GalleryHorizontal size={20} aria-hidden />
-                <span className="more-label">Slides</span>
-                <button
-                  className="tb-btn"
-                  onClick={handleRemoveSlide}
-                  disabled={doc.slideCount <= MIN_SLIDES}
-                  aria-label="Remove last slide"
-                >
-                  <Minus size={20} aria-hidden />
-                </button>
-                <span className="more-count">{doc.slideCount}</span>
-                <button className="tb-btn" onClick={() => addSlide()} disabled={doc.slideCount >= MAX_SLIDES} aria-label="Add slide">
-                  <Plus size={20} aria-hidden />
-                </button>
-              </div>
-              <div className="more-row" aria-label="Appearance">
-                <SunMoon size={20} aria-hidden />
-                <div className="seg seg-3" role="radiogroup" aria-label="Appearance">
-                  {(["system", "light", "dark"] as const).map((t) => (
-                    <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? "on" : ""} onClick={() => setTheme(t)}>
-                      {{ system: "Auto", light: "Light", dark: "Dark" }[t]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <button className="more-item" role="menuitem" onClick={onSaveTemplate}>
-                <BookmarkPlus size={20} aria-hidden />
-                Save as template
-              </button>
-              <button className="more-item" role="menuitemcheckbox" aria-checked={showPerf} onClick={togglePerf}>
-                <Gauge size={20} aria-hidden />
-                Performance overlay
-                {showPerf && <Check size={18} className="more-check" aria-hidden />}
-              </button>
-            </div>
-          </>
-        )}
       </header>
 
       <div className="canvas-area" ref={areaRef}>
@@ -370,7 +295,15 @@ export default function EditorPage() {
         )}
       </div>
 
-      <ActionBar openPicker={openPicker} visibleCentre={visibleCentre} onZoom={onZoom} />
+      <ActionBar
+        openPicker={openPicker}
+        visibleCentre={visibleCentre}
+        onZoom={onZoom}
+        onExport={loaded ? () => setShowExport(true) : null}
+        projectMenu={(close) => (
+          <ProjectMenu onClose={close} onSaveTemplate={onSaveTemplate} showPerf={showPerf} togglePerf={togglePerf} />
+        )}
+      />
 
       {renaming && <RenameSheet name={meta.name} onSave={rename} onClose={() => setRenaming(false)} />}
       {showExport && <ExportSheet onClose={() => setShowExport(false)} />}

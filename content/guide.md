@@ -75,11 +75,11 @@ Tap the title at the top to rename a project. On the home screen, the **⋯** un
 
 ## Add slides, change the look
 
-The **⋯** button at the top has the number of slides, light or dark mode, and **Save as template**, which keeps your layout and leaves out the photos.
+The **⋯** button at the bottom right has the number of slides, light or dark mode, and **Save as template**, which keeps your layout and leaves out the photos.
 
 ## Export and post
 
-1. Tap **Export**. Every slide is ticked, so untick any you don't want, or tap **Clear all** and pick just one.
+1. Tap **Export**, the blue arrow at the bottom right. Every slide is ticked, so untick any you don't want, or tap **Clear all** and pick just one.
 2. Choose a width. 2160 px is the sharper one.
 3. Tap **Render**, then **Share** to send the slides straight to Instagram, or download them.
 4. In Instagram, pick the slides in order. Each file has its slide's number.

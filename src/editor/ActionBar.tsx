@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import {
   ArrowRightLeft, BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, ImageMinus, ImagePlus,
-  Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Shapes, Square,
+  Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Shapes, Share, Square,
   Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
 import { newTextElement } from "../canvas/textLayout";
@@ -41,22 +41,31 @@ type Props = {
   visibleCentre: () => { x: number; y: number };
   /** Zoom in on the selection, or fit the slide again. */
   onZoom: () => void;
+  /** Open the export sheet; null until the project has loaded. */
+  onExport: (() => void) | null;
+  /** The project menu (⋯), given what closes it. */
+  projectMenu: (close: () => void) => React.ReactNode;
 };
 
-const ZoomContext = createContext<() => void>(() => {});
+/** What the tray's top row needs, whichever tools are below it. `project` is the open project menu. */
+const RowContext = createContext<Pick<Props, "onZoom" | "onExport"> & { project: React.ReactNode; toggleProject: () => void }>({
+  onZoom: () => {}, onExport: null, project: null, toggleProject: () => {},
+});
 
 /**
  * The tray at the bottom of the editor: any open menu, then undo and redo with
- * where you are, then the dock. Everything you edit with sits here, in thumb reach.
+ * where you are, the project menu and Export, then the dock. Everything sits here, in thumb reach.
  */
 function Bar({ children, menu, className = "" }: { children: React.ReactNode; menu?: React.ReactNode; className?: string }) {
-  const onZoom = useContext(ZoomContext);
+  const { onZoom, onExport, project, toggleProject } = useContext(RowContext);
   const zoom = useEditorStore((s) => s.viewZoom);
   const selected = useEditorStore((s) => s.selectedId !== null);
   const select = useEditorStore((s) => s.select);
   // Typing and cropping set the view themselves, and have their own Done.
   const held = useEditorStore((s) => s.editingTextId !== null || s.cropId !== null);
   const swapping = useEditorStore((s) => s.swapId !== null);
+  /** One job at a time: the project menu and Export wait until it is done. */
+  const focused = held || swapping;
   const zoomed = zoom > 1;
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
@@ -64,7 +73,7 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
   const slideCount = useEditorStore((s) => s.doc.slideCount);
   return (
     <footer className={`tray actionbar ${className}`}>
-      {menu}
+      {focused ? menu : project || menu}
       <div className="tray-row">
         <button className="tb-btn" onClick={() => undo()} disabled={!canUndo} aria-label="Undo" title="Undo">
           <Undo2 size={20} aria-hidden />
@@ -73,9 +82,9 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
           <Redo2 size={20} aria-hidden />
         </button>
         {!held && (
-          <button className="tray-zoom" onClick={onZoom} title={zoomed ? "Fit the slide" : "Zoom in"}>
+          <button className="tray-zoom" onClick={onZoom} aria-label={zoomed ? `Fit the slide (${Math.round(zoom * 100)}%)` : "Zoom in"} title={zoomed ? "Fit the slide" : "Zoom in"}>
             {zoomed ? <Shrink size={17} aria-hidden /> : <ZoomIn size={17} aria-hidden />}
-            {zoomed ? `Fit ${Math.round(zoom * 100)}%` : "Zoom"}
+            <span>{zoomed ? `Fit ${Math.round(zoom * 100)}%` : "Zoom"}</span>
           </button>
         )}
         {!held && !swapping && <FilmOnAll />}
@@ -83,8 +92,19 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
           <button className="tray-done" onClick={() => select(null)}>Done</button>
         ) : (
           <span className="tray-where" aria-live="polite">
-            Slide {Math.min(viewSlide, slideCount - 1) + 1} of {slideCount}
+            <span className="sr-only">Slide </span>
+            {Math.min(viewSlide, slideCount - 1) + 1} of {slideCount}
           </span>
+        )}
+        {!focused && (
+          <>
+            <button className={`tb-btn${project ? " tb-on" : ""}`} onClick={toggleProject} aria-label="Project menu" aria-expanded={!!project} title="Project menu">
+              <Ellipsis size={22} aria-hidden />
+            </button>
+            <button className="tb-btn tb-export" onClick={onExport ?? undefined} disabled={!onExport} aria-label="Export" title="Export">
+              <Share size={20} aria-hidden />
+            </button>
+          </>
         )}
       </div>
       <nav className="dock" aria-label="Tools">
@@ -105,15 +125,17 @@ function FilmOnAll() {
   const all = photos.map((p) => p.id);
   if (selectedId && filmOffId === selectedId && photos.some((p) => p.look === "film")) {
     return (
-      <button className="tray-zoom" onClick={() => setLook(all)}>
-        Film off all {photos.length}
+      <button className="tray-zoom tray-film" onClick={() => setLook(all)} aria-label={`Film off all ${photos.length}`}>
+        <Film size={17} aria-hidden />
+        <span>Film </span>off all {photos.length}
       </button>
     );
   }
   if (photos.find((p) => p.id === selectedId)?.look !== "film" || photos.every((p) => p.look === "film")) return null;
   return (
-    <button className="tray-zoom" onClick={() => setLook(all, "film")}>
-      Film on all {photos.length}
+    <button className="tray-zoom tray-film" onClick={() => setLook(all, "film")} aria-label={`Film on all ${photos.length}`}>
+      <Film size={17} aria-hidden />
+      <span>Film </span>on all {photos.length}
     </button>
   );
 }
@@ -125,18 +147,27 @@ function FilmTool({ el }: { el: PhotoElement | PhotoFrameElement }) {
   return <Tool icon={Film} label={`Film: ${on ? "On" : "Off"}`} on={on} onClick={() => setLook([el.id], on ? undefined : "film")} ariaLabel="Film" />;
 }
 
-type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | null;
+type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | "project" | null;
+
+type MenuState = { open: Menu; setMenu: (m: Menu) => void; closeMenu: () => void };
 
 /** The bottom bar: tools for whatever is selected. */
-export function ActionBar({ onZoom, ...props }: Props) {
+export function ActionBar({ onZoom, onExport, projectMenu, ...props }: Props) {
+  const selectedId = useEditorStore((s) => s.selectedId);
+  const [menu, setMenuState] = useState<{ menu: Menu; for: string | null }>({ menu: null, for: null });
+  // A menu belongs to the selection it was opened for.
+  const open = menu.for === (selectedId ?? null) ? menu.menu : null;
+  const setMenu = (m: Menu) => setMenuState({ menu: open === m ? null : m, for: selectedId ?? null });
+  const closeMenu = () => setMenuState({ menu: null, for: null });
+  const project = open === "project" ? projectMenu(closeMenu) : null;
   return (
-    <ZoomContext value={onZoom}>
-      <Tools {...props} />
-    </ZoomContext>
+    <RowContext value={{ onZoom, onExport, project, toggleProject: () => setMenu("project") }}>
+      <Tools {...props} open={open} setMenu={setMenu} closeMenu={closeMenu} />
+    </RowContext>
   );
 }
 
-function Tools({ openPicker, visibleCentre }: Omit<Props, "onZoom">) {
+function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Props, "openPicker" | "visibleCentre"> & MenuState) {
   const mode = useEditorStore((s) => s.meta.mode);
   const doc = useEditorStore((s) => s.doc);
   const selectedId = useEditorStore((s) => s.selectedId);
@@ -145,14 +176,9 @@ function Tools({ openPicker, visibleCentre }: Omit<Props, "onZoom">) {
   const addElements = useEditorStore((s) => s.addElements);
   const setEditingText = useEditorStore((s) => s.setEditingText);
   const selected = selectedId ? doc.elements.find((e) => e.id === selectedId) : undefined;
-  const [menu, setMenuState] = useState<{ menu: Menu; for: string | null }>({ menu: null, for: null });
-  // A menu belongs to the selection it was opened for.
-  const open = menu.for === (selectedId ?? null) ? menu.menu : null;
-  const setMenu = (m: Menu) => setMenuState({ menu: open === m ? null : m, for: selectedId ?? null });
-  const closeMenu = () => setMenuState({ menu: null, for: null });
   // Colour and style panels cover the lower canvas: keep the element in view above them.
   const setPanelFocus = useEditorStore((s) => s.setPanelFocus);
-  const focusOnPanel = !!open && open !== "shape" && open !== "background" && !!selectedId ? selectedId : null;
+  const focusOnPanel = !!open && open !== "shape" && open !== "background" && open !== "project" && !!selectedId ? selectedId : null;
   useEffect(() => {
     setPanelFocus(focusOnPanel);
     return () => setPanelFocus(null);
@@ -236,8 +262,8 @@ function RatioLock() {
 }
 
 function TemplateBar({ openPicker, open, setMenu, closeMenu }: {
-  openPicker: (frameId: string | null) => void; open: Menu; setMenu: (m: Menu) => void; closeMenu: () => void;
-}) {
+  openPicker: (frameId: string | null) => void;
+} & MenuState) {
   const doc = useEditorStore((s) => s.doc);
   const fills = useEditorStore((s) => s.fills);
   const selectedId = useEditorStore((s) => s.selectedId);
