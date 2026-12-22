@@ -10,7 +10,7 @@ So I made my own carousel collage maker: one wide canvas that splits into Instag
 
 I knew where I'd use it, too: “I imagine using this more on my phone than anywhere else.” So it's built for Android, works offline, has no ads and no account, and photos never leave the device.
 
-Claude Code wrote all of it. The first full version took about 100 minutes, from the first commit of the plan to the fourth merge, going by the git history. The thinking before that first commit isn't counted. Then I used it, wasn't happy, and had the whole interface redone later the same day.
+It started as a 4am brain fart and turned into a full-scale project, done mostly on my phone. Claude Code wrote all of it. The first full version took about 100 minutes, from the first commit of the plan to the fourth merge, going by the git history. The thinking before that first commit isn't counted. Then I used it, wasn't happy, and had the whole interface redone later the same day.
 
 You're reading this inside the app it describes, which lives at [pratham-webdev.github.io/carousel-collage](https://pratham-webdev.github.io/carousel-collage/). The code is on GitHub at [pratham-webdev/carousel-collage](https://github.com/pratham-webdev/carousel-collage).
 
@@ -77,6 +77,23 @@ So the live editing stayed and the menus moved. Undo and every tool now sit in o
 I also dropped an idea. I'd asked for photo editing on top, then decided “photo editing is best handled by the other tools”.
 
 ![The editor and colour menu in light, the font menu and polaroid template in dark](docs/screens.webp "1400x875")
+
+## The right skill at the right time
+
+A skill is a set of instructions Claude loads for one kind of work. It's tempting to switch them all on at the start. I used two, and *when* I used them mattered more than which ones.
+
+- **Before any code:** a second agent, to attack the plan.
+- **Once the app worked:** the frontend design skill, to plan a new look.
+- **After I'd used it on my phone:** the same skill again, to rework the menus.
+- **When the guide showed an odd gap:** Google's Modern Web Guidance, to check the CSS.
+
+The design skill is the best example. The first time, I asked for “ultra modern and chic” and got the look I threw out the same day. The second time, I knew the problem was reaching the menus. It was the same skill with a better brief, and that's the design I kept.
+
+So picking skills is part of the planning. You need to know a skill well enough to say what it's good at, when it helps and when it gets in the way. While autosave is being built, design advice is only noise.
+
+The other half is context: deciding what I need to remember and what the AI does. It can only hold so much of a long conversation, and so can I. I kept the parts that needed me: why I was building this, what bugged me on the phone, and what to drop. The plan file kept the decisions and the milestones. Later, a short instructions file took over the rules I didn't want to repeat, like “show a sketch before changing how something looks”.
+
+If I'd held on to everything, I'd have been the slow part. If I'd left it all to Claude, nobody would have noticed the menus were hard to reach.
 
 ## Under the hood
 
