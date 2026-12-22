@@ -32,6 +32,11 @@ export function saveProject(project: Project): Promise<unknown> {
   return db.projects.put(project);
 }
 
+/** Change part of a stored project. Does nothing if it was deleted. */
+export async function updateProject(id: string, patch: Partial<Pick<Project, "doc" | "fills">>): Promise<void> {
+  await db.projects.update(id, { ...patch, updatedAt: Date.now() });
+}
+
 export async function saveThumbnail(id: string, thumb: Blob): Promise<void> {
   await db.thumbs.put({ id, thumb });
 }
@@ -49,12 +54,12 @@ export async function listProjects(): Promise<ProjectListItem[]> {
   return projects.map((p, i) => ({ ...p, thumb: thumbs[i]?.thumb }));
 }
 
+/** Delete a project. Its photos go with the next `cleanUpPhotos`. */
 export async function deleteProject(id: string): Promise<void> {
   await db.transaction("rw", db.projects, db.thumbs, async () => {
     await db.projects.delete(id);
     await db.thumbs.delete(id);
   });
-  await collectUnusedPhotos();
 }
 
 /** Every photo id a project refers to (frame fills and freeform photos). */
@@ -71,8 +76,9 @@ export function photoIdsIn(project: Project): Set<string> {
 }
 
 /**
- * Delete photos no project refers to (PLAN.md §6.8). Runs when no editor is
- * open, so undo history can't still need them. Pass `keep` to protect extra ids.
+ * Delete photos no project refers to (PLAN.md §6.8). An open
+ * editor's undo history may still need them, so the app goes through
+ * `cleanUpPhotos` (photoLock.ts). Pass `keep` to protect extra ids.
  */
 export async function collectUnusedPhotos(keep: Iterable<string> = []): Promise<number> {
   return db.transaction("rw", db.projects, db.photos, async () => {

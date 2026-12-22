@@ -7,7 +7,7 @@ import { useEditorStore } from "../store/editorStore";
  * is set once, with history on.
  */
 type State = ReturnType<typeof useEditorStore.getState>;
-let session: { doc: State["doc"]; fills: State["fills"]; owner: unknown } | null = null;
+let session: { meta: State["meta"]; doc: State["doc"]; fills: State["fills"]; owner: unknown } | null = null;
 
 /** Start a live edit. `owner` (e.g. the slider element) lets only that control end it. */
 export function beginLiveEdit(owner?: unknown) {
@@ -15,8 +15,8 @@ export function beginLiveEdit(owner?: unknown) {
     if (session.owner === owner) return;
     endLiveEdit(); // another control's edit was still open: close it first
   }
-  const { doc, fills } = useEditorStore.getState();
-  session = { doc, fills, owner };
+  const { meta, doc, fills } = useEditorStore.getState();
+  session = { meta, doc, fills, owner };
   useEditorStore.temporal.getState().pause();
 }
 
@@ -26,9 +26,10 @@ export function endLiveEdit(owner?: unknown) {
   if (owner !== undefined && session.owner !== owner) return;
   const start = session;
   session = null;
-  const { doc, fills } = useEditorStore.getState();
+  const { meta, doc, fills } = useEditorStore.getState();
   const temporal = useEditorStore.temporal.getState();
-  if (doc === start.doc && fills === start.fills) {
+  // Never put one project's starting state into another.
+  if (meta !== start.meta || (doc === start.doc && fills === start.fills)) {
     temporal.resume();
     return;
   }

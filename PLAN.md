@@ -299,7 +299,7 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
    - Call `navigator.storage.persist()`. Installed PWAs are usually granted it on Chrome.
    - Chrome can still clear data under storage pressure, and clearing site data or uninstalling deletes everything.
    - So **"Back up all" (a .zip of JSON and photo blobs) and "Restore" arrive with persistence (M2), not at the end.**
-   - **Photo cleanup:** when the home screen opens (no editor open, so no undo history can still need a photo), photos that no project refers to are deleted. Deleting a project does the same. This mark-and-sweep is simpler than reference counts and just as safe.
+   - **Photo cleanup:** when the home screen opens, and after deleting a project, photos that no project refers to are deleted. Open editors (whose undo history may still need a photo) and running imports hold a shared Web Lock, in any tab, and cleanup is skipped while one does. This mark-and-sweep is simpler than reference counts and just as safe.
 
 ---
 

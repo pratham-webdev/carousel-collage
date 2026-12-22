@@ -101,6 +101,7 @@ progress { height: 6px; accent-color: var(--accent); }
   font-weight: 700; letter-spacing: -0.02em; font-size: 44px; line-height: 1; letter-spacing: -0.01em; margin: 0 0 8px;
 }
 .home-header p { margin: 0; color: var(--muted); }
+.home-guide { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 4px 0 -12px; color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
 .home-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .card {
   position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-height: 164px;

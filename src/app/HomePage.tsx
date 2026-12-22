@@ -2,7 +2,8 @@ import { BookOpen, DatabaseBackup, FolderInput, LayoutTemplate, ScrollText, Squa
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { dateStamp, downloadBlob } from "../lib/download";
-import { collectUnusedPhotos, deleteProject, listProjects, type ProjectListItem } from "../storage/projects";
+import { cleanUpPhotos } from "../storage/photoLock";
+import { deleteProject, listProjects, type ProjectListItem } from "../storage/projects";
 
 export default function HomePage() {
   const [projects, setProjects] = useState<ProjectListItem[] | null>(null);
@@ -15,14 +16,14 @@ export default function HomePage() {
 
   useEffect(() => {
     void refresh();
-    // No editor is open here, so photos no project uses can go (PLAN.md §6.8).
-    void collectUnusedPhotos().catch(() => {});
+    void cleanUpPhotos().catch((err) => console.warn("Photo clean-up failed", err));
   }, [refresh]);
 
   const onDelete = async (p: ProjectListItem) => {
     if (!window.confirm(`Delete “${p.name}”? This can't be undone.`)) return;
     await deleteProject(p.id);
     await refresh();
+    void cleanUpPhotos().catch((err) => console.warn("Photo clean-up failed", err));
   };
 
   const onBackup = async () => {
@@ -62,6 +63,10 @@ export default function HomePage() {
       <header className="home-header">
         <h1>Carousel Collage</h1>
         <p>Seamless, swipeable collages for Instagram.</p>
+        <Link className="home-guide" to="/docs/guide">
+          <BookOpen size={18} aria-hidden />
+          How to use it
+        </Link>
       </header>
 
       <div className="home-actions">
@@ -114,7 +119,7 @@ export default function HomePage() {
 
       <nav className="home-learn" aria-labelledby="learn">
         <h2 id="learn">Learn</h2>
-        <Link to="/docs/guide"><BookOpen size={20} aria-hidden />How to use it</Link>
+        <Link to="/docs/guide"><BookOpen size={20} aria-hidden />Guide</Link>
         <Link to="/how-it-works"><Workflow size={20} aria-hidden />How it works</Link>
         <Link to="/docs/story"><ScrollText size={20} aria-hidden />How it was built</Link>
       </nav>

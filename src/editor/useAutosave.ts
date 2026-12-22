@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { saveProject, saveThumbnail } from "../storage/projects";
 import { renderThumbnail } from "../render/thumbnail";
 import { useEditorStore } from "../store/editorStore";
+import { setAutosavedProject } from "./openProject";
 
 export type SaveStatus = "saved" | "unsaved" | "saving" | "error";
 
@@ -75,10 +76,12 @@ export function useAutosave(enabled: boolean): SaveStatus {
         }
       }
     };
+    setAutosavedProject(useEditorStore.getState().meta.id);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", flush);
 
     return () => {
+      setAutosavedProject(null);
       unsubscribe();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", flush);

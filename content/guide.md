@@ -25,8 +25,7 @@ The shapes are 4:5, 3:4, 1:1 and 9:16. The dashed lines in the editor show where
 
 **In your own layout**, tap **Photos**. Each photo lands on the canvas, ready to move.
 
-> [!IMPORTANT]
-> Wait for "Adding photos" to finish before you go back to the home screen. Leaving early can lose the photos still being added.
+Adding many photos takes a moment. You can go back to the home screen meanwhile, but keep the app open until they are in.
 
 ## Move, resize and crop
 
@@ -61,9 +60,6 @@ Changes show on the canvas as you make them. Tap the tool again, or swipe the me
 Undo and redo sit at the bottom left. A whole drag counts as one step, and you can go back 100 steps while the project is open.
 
 There is no save button. The app saves about a second after each change, and again when you leave.
-
-> [!WARNING]
-> Keep the app open in one tab only. Opening the home screen in a second tab clears photos that no saved project uses, which can include one you were about to bring back with undo.
 
 ## Add slides, change the look
 
