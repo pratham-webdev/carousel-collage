@@ -2,12 +2,14 @@ import "./konvaSetup";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Group, Layer, Line, Stage, Transformer } from "react-konva";
 import Konva from "konva";
-import { SLIDE_W, boxBounds, canvasSize, clamp } from "../model/geometry";
+import { SLIDE_W, boxBounds, canvasSize, clamp, normalizeAngle } from "../model/geometry";
 import type { Element, PhotoFill, PhotoFit } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
 import { EditorHandlersProvider, type EditorHandlers } from "./editorContext";
 import { SceneBackground, SceneElements } from "./SceneContent";
 import { SelectionOutline } from "./SelectionOutline";
+import { TurnGrid } from "./TurnGrid";
+import { showTurn, startTurn } from "./turning";
 import { SlideGuides } from "./SlideGuides";
 import { snapBox } from "./snapping";
 import { withMeasuredHeight } from "./textLayout";
@@ -392,8 +394,10 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
   const onTransform = () => {
     const tr = transformerRef.current;
     const node = tr?.nodes()[0] as Konva.Group | undefined;
-    if (!tr || !node || selected?.kind !== "text") return;
+    if (!tr || !node) return;
     const anchor = tr.getActiveAnchor();
+    if (anchor === "rotater") showTurn(turnOf(node, node.rotation() % 90 === 0));
+    if (selected?.kind !== "text") return;
     if (anchor !== "middle-left" && anchor !== "middle-right") return;
     const text = node.findOne<Konva.Text>("Text");
     if (!text) return;
@@ -404,6 +408,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
   };
 
   const onTransformEnd = () => {
+    showTurn(null);
     const tr = transformerRef.current;
     const node = tr?.nodes()[0];
     if (!node || !selected) return;
@@ -448,7 +453,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     pointers: Map<number, { x: number; y: number }>;
     /** The two fingers of the pinch; a third is ignored. */
     ids?: [number, number];
-    element?: { node: Konva.Node; dist: number; angle: number; scale: number; rotation: number };
+    element?: { node: Konva.Node; dist: number; scale: number; turn: ReturnType<typeof startTurn> };
     canvas?: { dist: number; mid: { x: number; y: number }; view: View };
     /** What was selected, and whether the canvas could be pinched, when the first finger landed. */
     first: { at: number; selectedId: string | null; canZoom: boolean };
@@ -532,7 +537,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
         moving.current = true;
         p.canvas = { dist: g.dist, mid: g.mid, view: { x: stage.x(), y: stage.y(), scale: stage.scaleX() } };
       } else if (n) {
-        p.element = { node: n, dist: g.dist, angle: g.angle, scale: n.scaleX(), rotation: n.rotation() };
+        p.element = { node: n, dist: g.dist, scale: n.scaleX(), turn: startTurn(n.rotation(), g.angle) };
       }
     };
     const onMove = (e: PointerEvent) => {
@@ -552,7 +557,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
       const k = Math.max(0.05, (p.element.scale * g.dist) / p.element.dist);
       // Lines only get longer or shorter; everything else scales evenly.
       n.scale({ x: k, y: isLineRef.current ? 1 : k });
-      n.rotation(p.element.rotation + g.angle - p.element.angle);
+      const turn = p.element.turn(g.angle);
+      n.rotation(turn.rotation);
+      if (turn.turning) showTurn(turnOf(n, turn.caught));
       transformerRef.current?.forceUpdate();
       n.getLayer()?.batchDraw();
     };
@@ -566,6 +573,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
           now.current.settleView();
         } else if (p.element) {
           p.element = undefined;
+          showTurn(null);
           transformEndRef.current();
         }
       }
@@ -578,6 +586,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     window.addEventListener("pointercancel", onUp);
     return () => {
       window.clearTimeout(wakeTimer);
+      showTurn(null);
       el.removeEventListener("pointerdown", onDown, { capture: true });
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -654,9 +663,18 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
           <SelectionOutline box={selected.box} scale={scale} />
         )}
         {cropId && selected?.id === cropId && <CropHint box={selected.box} scale={scale} />}
+        <TurnGrid stageRef={stageRef} frame={frame} />
       </Layer>
     </Stage>
   );
+}
+
+/** A whole item being turned: the grid stays straight and the item turns against it. */
+function turnOf(node: Konva.Node, caught: boolean) {
+  const w = node.offsetX() * 2 * node.scaleX();
+  const h = node.offsetY() * 2 * node.scaleY();
+  const box = { x: node.x() - w / 2, y: node.y() - h / 2, w, h, rotation: 0 };
+  return { box, angle: Math.round(normalizeAngle(node.rotation())), caught };
 }
 
 function CropHint({ box, scale }: { box: Element["box"]; scale: number }) {
@@ -696,9 +714,4 @@ function overlapsRange(minX: number, maxX: number, x0: number, x1: number) {
 
 function round(v: number) {
   return Math.round(v * 100) / 100;
-}
-
-function normalizeAngle(a: number) {
-  const r = ((a % 360) + 360) % 360;
-  return r > 180 ? r - 360 : r;
 }

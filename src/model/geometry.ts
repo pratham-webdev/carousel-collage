@@ -45,3 +45,9 @@ export function elementsOutside(elements: Element[], width: number): Element[] {
 export function overlapsRange(minX: number, maxX: number, x0: number, x1: number): boolean {
   return maxX >= x0 && minX <= x1;
 }
+
+/** The same angle between -180 and 180 degrees. */
+export function normalizeAngle(a: number) {
+  const r = ((a % 360) + 360) % 360;
+  return r > 180 ? r - 360 : r;
+}

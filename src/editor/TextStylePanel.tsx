@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { TextAlignCenter, TextAlignEnd, TextAlignStart } from "lucide-react";
 import { DEFAULT_LINE_HEIGHT, widenToKeepLines } from "../canvas/textLayout";
 import type { TextElement } from "../model/types";
@@ -101,13 +101,19 @@ export function TextStylePanel({ el, onClose }: { el: TextElement; onClose: () =
  * number to type an exact value, which may go past the slider's range up to
  * `typedRange`. A typed value is one undo step.
  */
-export function Slider({ label, value, min, max, step, format, onChange, typedRange }: {
+export function Slider({ label, value, min, max, step, format, onChange, typedRange, catchZero = 0, onSlide }: {
   label: string; value: number; min: number; max: number; step: number;
   format: (v: number) => string; onChange: (v: number) => void;
   /** Limits for typed values; defaults to the slider's own range. */
   typedRange?: [number, number];
+  /** Dragging within this distance of zero stops at zero. Arrow keys and typing don't. */
+  catchZero?: number;
+  /** The value while a finger drags the slider, then null. */
+  onSlide?: (v: number | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const byKeys = useRef(false);
+  const range = liveRangeProps();
   // While not being typed in, the field follows drags and undo.
   const shown = format(value);
   const untouched = String(parseFloat(shown));
@@ -139,10 +145,33 @@ export function Slider({ label, value, min, max, step, format, onChange, typedRa
         value={Math.min(max, Math.max(min, value))}
         onChange={(e) => {
           // Chrome sends a last "change" after release with the same value: not a new edit.
-          const v = Number(e.target.value);
-          if (Math.abs(v - value) >= step / 2) onChange(v);
+          const raw = Number(e.target.value);
+          const v = !byKeys.current && Math.abs(raw) <= catchZero ? 0 : raw;
+          if (Math.abs(v - value) < step / 2) return;
+          onChange(v);
+          if (!byKeys.current) onSlide?.(v);
         }}
-        {...liveRangeProps()}
+        {...range}
+        onPointerDown={(e) => {
+          byKeys.current = false;
+          range.onPointerDown(e);
+        }}
+        onKeyDown={(e) => {
+          byKeys.current = true;
+          range.onKeyDown(e);
+        }}
+        onPointerUp={(e) => {
+          range.onPointerUp(e);
+          onSlide?.(null);
+        }}
+        onPointerCancel={(e) => {
+          range.onPointerCancel(e);
+          onSlide?.(null);
+        }}
+        onBlur={(e) => {
+          range.onBlur(e);
+          onSlide?.(null);
+        }}
       />
       <input
         className="slider-value"

@@ -7,6 +7,7 @@ import { filmId } from "../photos/film";
 import { useEditorHandlers } from "./editorContext";
 import { FilmOverlay } from "./FilmOverlay";
 import { usePhotoImage } from "./PhotoSource";
+import { showTurn, startTurn } from "./turning";
 
 const PLACEHOLDER_FILL = "#d8d2c6";
 const PLACEHOLDER_INK = "#8c8577";
@@ -22,7 +23,7 @@ type Props = { el: FrameLike; fill?: PhotoFill };
  *
  * Gestures (while the frame is being adjusted: selected in template mode, or in
  * crop mode for a freeform photo):
- * drag to pan, pinch to zoom, two-finger rotate, wheel to zoom, double-tap to reset.
+ * drag to pan, pinch to zoom, two-finger rotate (held level until meant, see turning.ts), wheel to zoom, double-tap to reset.
  * Konva nodes are updated directly during a gesture; the store gets one commit
  * at the end (one undo step).
  */
@@ -75,13 +76,18 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
 
   // ----- pointer gestures -----
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const base = useRef<{ fill: PhotoFill; pts: { x: number; y: number }[] } | null>(null);
+  const base = useRef<{ fill: PhotoFill; pts: { x: number; y: number }[]; turn?: ReturnType<typeof startTurn> } | null>(null);
   const moved = useRef(false);
   const downAt = useRef(0);
   const lastTap = useRef(0);
 
   const rebase = () => {
-    if (live.current) base.current = { fill: live.current, pts: [...pointers.current.values()] };
+    // The grid is only for two fingers; one lifting ends the turn.
+    showTurn(null);
+    if (!live.current) return;
+    const pts = [...pointers.current.values()];
+    const turn = pts.length >= 2 ? startTurn(live.current.rotation, fingerAngle(pts)) : undefined;
+    base.current = { fill: live.current, pts, turn };
   };
 
   /** Screen delta → frame-local delta in rpx (undo stage scale and frame rotation). */
@@ -102,18 +108,18 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
       const now = [...pointers.current.values()];
       const b = base.current;
       let next: PhotoFill;
-      if (now.length >= 2 && b.pts.length >= 2) {
+      if (now.length >= 2 && b.pts.length >= 2 && b.turn) {
         const [a0, a1] = b.pts;
         const [n0, n1] = now;
         const d0 = Math.hypot(a1.x - a0.x, a1.y - a0.y) || 1;
         const d1 = Math.hypot(n1.x - n0.x, n1.y - n0.y);
-        const ang0 = Math.atan2(a1.y - a0.y, a1.x - a0.x);
-        const ang1 = Math.atan2(n1.y - n0.y, n1.x - n0.x);
+        const turn = b.turn(fingerAngle(now));
+        if (turn.turning) showTurn({ box: el.box, angle: Math.round(turn.rotation), caught: turn.caught });
         const mid = toLocal((n0.x + n1.x - a0.x - a1.x) / 2, (n0.y + n1.y - a0.y - a1.y) / 2);
         next = {
           ...b.fill,
           zoom: b.fill.zoom * (d1 / d0),
-          rotation: b.fill.rotation + ((ang1 - ang0) * 180) / Math.PI,
+          rotation: turn.rotation,
           offsetX: b.fill.offsetX + mid.x / w,
           offsetY: b.fill.offsetY + mid.y / h,
         };
@@ -133,6 +139,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
         return;
       }
       base.current = null;
+      showTurn(null);
       setGesturing(false);
       if (!moved.current && Date.now() - downAt.current < 500) {
         const now = Date.now();
@@ -156,6 +163,8 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      // Also runs on each step of the Straighten slider, whose grid has to stay.
+      if (pointers.current.size > 0) showTurn(null);
       pointers.current.clear();
       base.current = null;
     };
@@ -318,3 +327,4 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   );
 }
 
+const fingerAngle = ([a, b]: { x: number; y: number }[]) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;

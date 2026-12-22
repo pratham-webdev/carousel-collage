@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { showTurn } from "../canvas/turning";
 import { clampFill, MAX_ZOOM } from "../model/photoFit";
 import type { PhotoFit } from "../model/types";
 import { getPreview } from "../photos/photoCache";
@@ -25,6 +27,7 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
   const commitFit = useEditorStore((s) => s.commitFit);
   const commitFill = useEditorStore((s) => s.commitFill);
   const commitBox = useEditorStore((s) => s.commitBox);
+  useEffect(() => () => showTurn(null), []);
   if (!el || (el.kind !== "photo" && el.kind !== "photoFrame")) return null;
   const isPhoto = el.kind === "photo";
   const blobId = isPhoto ? el.blobId : fill?.blobId;
@@ -65,7 +68,8 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
         </div>
       )}
       <Slider label="Zoom" value={fit.zoom} min={1} max={MAX_ZOOM} step={0.01} format={(v) => `${v.toFixed(1)}×`} onChange={(v) => set({ zoom: v })} />
-      <Slider label="Straighten" value={fit.rotation} min={-45} max={45} step={0.5} format={(v) => `${Math.round(v)}°`} onChange={(v) => set({ rotation: v })} />
+      <Slider label="Straighten" value={fit.rotation} min={-45} max={45} step={0.5} format={(v) => `${Math.round(v * 10) / 10}°`} onChange={(v) => set({ rotation: v })}
+        catchZero={1} onSlide={(v) => showTurn(v === null ? null : { box: el.box, angle: v, caught: v === 0 })} />
       <p className="dropup-hint">Drag the photo to move it, pinch to zoom, double-tap to reset</p>
     </DropUp>
   );
