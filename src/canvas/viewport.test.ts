@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { VIEW_MARGIN, clampStageX, fitScale, stageY, visibleRange } from "./viewport";
+import {
+  MAX_ZOOM, VIEW_MARGIN, clampStageX, clampView, fitScale, stageY, viewAt, viewCentre, visibleRange, zoomAround, zoomForBox,
+} from "./viewport";
 
 describe("fitScale", () => {
   it("fits the slide height on a wide screen", () => {
@@ -49,5 +51,50 @@ describe("visibleRange", () => {
     expect(r).toEqual({ x0: 1000, x1: 3000 });
     const o = visibleRange(-500, 1000, 0.5, 0.25);
     expect(o).toEqual({ x0: 500, x1: 3500 });
+  });
+});
+
+describe("zoomed view", () => {
+  const frame = { width: 412, height: 839, insetTop: 64, insetBottom: 132 };
+  const canvas = { width: 3240, height: 1350 };
+  const fit = fitScale(412, 839 - 64 - 132, 3240, 1350);
+
+  it("matches the fitted position when not zoomed", () => {
+    const v = clampView({ x: -200, y: 999, scale: fit }, frame, canvas);
+    expect(v.y).toBeCloseTo(64 + stageY(839 - 64 - 132, 1350 * fit));
+    expect(v.x).toBe(-200);
+  });
+
+  it("keeps the point under the fingers still while zooming, and moves with them", () => {
+    const v = { x: -120, y: 90, scale: fit };
+    const at = { x: 150, y: 300 };
+    const point = (w: typeof v, p: typeof at) => ({ x: (p.x - w.x) / w.scale, y: (p.y - w.y) / w.scale });
+    const z = zoomAround(v, fit * 2.5, at);
+    expect(point(z, at).x).toBeCloseTo(point(v, at).x);
+    expect(point(z, at).y).toBeCloseTo(point(v, at).y);
+    const to = { x: 200, y: 260 };
+    expect(point(zoomAround(v, fit * 2, at, to), to).x).toBeCloseTo(point(v, at).x);
+  });
+
+  it("reaches every edge of the canvas and stops there", () => {
+    const scale = fit * 3;
+    const topLeft = clampView({ x: 9999, y: 9999, scale }, frame, canvas);
+    expect(topLeft).toMatchObject({ x: VIEW_MARGIN.side, y: 64 + VIEW_MARGIN.top });
+    const bottomRight = clampView({ x: -99999, y: -99999, scale }, frame, canvas);
+    expect(bottomRight.x + 3240 * scale).toBeCloseTo(412 - VIEW_MARGIN.side);
+    expect(bottomRight.y + 1350 * scale).toBeCloseTo(839 - 132 - VIEW_MARGIN.bottom);
+  });
+
+  it("keeps the same point in the middle when the screen changes size", () => {
+    const point = { x: 1500, y: 700 };
+    const small = { ...frame, height: 600 };
+    const c = viewCentre(clampView(viewAt(point, 0.8, small), small, canvas), small);
+    expect(c.x).toBeCloseTo(1500);
+    expect(c.y).toBeCloseTo(700);
+  });
+
+  it("zooms in on small elements as far as it goes, and a little on big ones", () => {
+    expect(zoomForBox(60, 60, fit, frame)).toBe(MAX_ZOOM);
+    expect(zoomForBox(1080, 1350, fit, frame)).toBe(1.5);
   });
 });

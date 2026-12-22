@@ -4,7 +4,8 @@ import {
   BookmarkPlus, Check, ChevronLeft, Ellipsis, GalleryHorizontal, Gauge, Minus, Plus, Share, SunMoon,
 } from "lucide-react";
 import type Konva from "konva";
-import { EditorStage } from "../canvas/EditorStage";
+import { EditorStage, type StageApi } from "../canvas/EditorStage";
+import { viewCentre } from "../canvas/viewport";
 import { TextEditOverlay } from "./TextEditOverlay";
 import { MAX_SLIDES, MIN_SLIDES } from "../model/geometry";
 import { canvasSize } from "../model/geometry";
@@ -28,6 +29,7 @@ export default function EditorPage() {
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const stageRef = useRef<Konva.Stage | null>(null);
+  const stageApi = useRef<StageApi | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const pickTarget = useRef<string | null>(null);
@@ -193,12 +195,19 @@ export default function EditorPage() {
 
   const visibleCentre = useCallback(() => {
     const stage = stageRef.current;
-    const { doc: d } = useEditorStore.getState();
+    const { doc: d, viewZoom } = useEditorStore.getState();
     const { width: cw, height: ch } = canvasSize(d);
     if (!stage || !size) return { x: cw / 2, y: ch / 2 };
-    const x = (size.width / 2 - stage.x()) / stage.scaleX();
-    return { x: Math.min(cw - 100, Math.max(100, x)), y: ch / 2 };
-  }, [size]);
+    const c = viewCentre(
+      { x: stage.x(), y: stage.y(), scale: stage.scaleX() },
+      { ...size, insetTop: insets.top, insetBottom: insets.bottom },
+    );
+    return {
+      x: Math.min(cw - 100, Math.max(100, c.x)),
+      y: viewZoom > 1 ? Math.min(ch - 100, Math.max(100, c.y)) : ch / 2,
+    };
+  }, [size, insets]);
+  const onZoom = useCallback(() => stageApi.current?.toggleZoom(), []);
 
   const onSaveTemplate = async () => {
     setShowMore(false);
@@ -313,6 +322,7 @@ export default function EditorPage() {
             insetTop={insets.top}
             insetBottom={insets.bottom}
             stageRef={stageRef}
+            apiRef={stageApi}
             onFrameTap={onFrameTap}
           />
         )}
@@ -330,7 +340,7 @@ export default function EditorPage() {
         )}
       </div>
 
-      <ActionBar openPicker={openPicker} visibleCentre={visibleCentre} />
+      <ActionBar openPicker={openPicker} visibleCentre={visibleCentre} onZoom={onZoom} />
 
       {showExport && <ExportSheet onClose={() => setShowExport(false)} />}
 

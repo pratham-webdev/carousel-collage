@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import {
   BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, ImageMinus, ImagePlus,
   Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Shapes, Square,
-  SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2,
+  Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
 import { newTextElement } from "../canvas/textLayout";
 import { newFill, newFit } from "../model/photoFit";
@@ -38,13 +38,24 @@ type Props = {
   openPicker: (frameId: string | null) => void;
   /** Centre of the visible part of the canvas, rpx. */
   visibleCentre: () => { x: number; y: number };
+  /** Zoom in on the selection, or fit the slide again. */
+  onZoom: () => void;
 };
+
+const ZoomContext = createContext<() => void>(() => {});
 
 /**
  * The tray at the bottom of the editor: any open menu, then undo and redo with
  * where you are, then the dock. Everything you edit with sits here, in thumb reach.
  */
 function Bar({ children, menu, className = "" }: { children: React.ReactNode; menu?: React.ReactNode; className?: string }) {
+  const onZoom = useContext(ZoomContext);
+  const zoom = useEditorStore((s) => s.viewZoom);
+  const selected = useEditorStore((s) => s.selectedId !== null);
+  const select = useEditorStore((s) => s.select);
+  // Typing and cropping set the view themselves, and have their own Done.
+  const held = useEditorStore((s) => s.editingTextId !== null || s.cropId !== null);
+  const zoomed = zoom > 1;
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
   const viewSlide = useEditorStore((s) => s.viewSlide);
@@ -59,9 +70,19 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
         <button className="tb-btn" onClick={() => redo()} disabled={!canRedo} aria-label="Redo" title="Redo">
           <Redo2 size={20} aria-hidden />
         </button>
-        <span className="tray-where" aria-live="polite">
-          Slide {Math.min(viewSlide, slideCount - 1) + 1} of {slideCount}
-        </span>
+        {!held && (
+          <button className="tray-zoom" onClick={onZoom} title={zoomed ? "Fit the slide" : "Zoom in"}>
+            {zoomed ? <Shrink size={17} aria-hidden /> : <ZoomIn size={17} aria-hidden />}
+            {zoomed ? `Fit ${Math.round(zoom * 100)}%` : "Zoom"}
+          </button>
+        )}
+        {selected && !held ? (
+          <button className="tray-done" onClick={() => select(null)}>Done</button>
+        ) : (
+          <span className="tray-where" aria-live="polite">
+            Slide {Math.min(viewSlide, slideCount - 1) + 1} of {slideCount}
+          </span>
+        )}
       </div>
       <nav className="dock" aria-label="Tools">
         {children}
@@ -73,7 +94,15 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
 type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | null;
 
 /** The bottom bar: tools for whatever is selected. */
-export function ActionBar({ openPicker, visibleCentre }: Props) {
+export function ActionBar({ onZoom, ...props }: Props) {
+  return (
+    <ZoomContext value={onZoom}>
+      <Tools {...props} />
+    </ZoomContext>
+  );
+}
+
+function Tools({ openPicker, visibleCentre }: Omit<Props, "onZoom">) {
   const mode = useEditorStore((s) => s.meta.mode);
   const doc = useEditorStore((s) => s.doc);
   const selectedId = useEditorStore((s) => s.selectedId);

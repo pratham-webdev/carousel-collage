@@ -187,6 +187,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - Both modes: layer list (forward, back, lock), add or remove slides, change background.
 - **Phone first:** a bottom bar of icon-over-label tools (Lucide icons, 56 px tall, thumb-reachable), a compact top bar with a ⋮ menu (slides, Save as template, performance overlay). Resizing **keeps the aspect ratio by default** (corner handles only); a Ratio lock toggle frees it. Two-finger pinch on the selected element resizes and rotates it. Handles have 44 px touch targets. While typing, the page shrinks above the keyboard (`interactive-widget=resizes-content`) and the canvas zooms to the text.
 - **Drop-up panels** rise from the bottom bar and keep the edited element in view above them: **Colour** (seven greys, six solid colours, colours from the photos; **+** opens a picker inside the menu, with recent colours and a hex field, so the canvas stays in view), **Text style** (font, weight, italic, size, line height, letter spacing, alignment) and **Crop** (shape presets Original/1:1/4:5/3:4/16:9/9:16, zoom and straighten sliders). While cropping, the whole photo shows dimmed outside the crop window and the view zooms to the photo. Each slider drag is one undo step.
+- **Canvas zoom:** 100% (the fitted slide) to 300%, about the detail of a 2× export. **The selection decides what a pinch does:** with something selected it edits that, wherever the fingers are; otherwise it zooms and moves the canvas. A **Zoom / Fit** button in the tray goes to the selection and back, and **Done** lets go of it. Ctrl + scroll on desktop. The zoom is kept through selecting, editing, undo, panels and typing, and resets when a project opens.
 - **Undo/redo:** one step per gesture (a whole pinch or drag is one step, not one per frame). Undo history stores blob IDs only, never photo data.
 - **Preview mode:** a mock Instagram post with swipe and dot indicators.
 
@@ -352,7 +353,7 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 - **Cheap drawing settings:** `listening(false)` on non-interactive nodes (guides, backgrounds), `perfectDrawEnabled(false)`, `shadowForStrokeEnabled(false)`, `batchDraw()` instead of `draw()`.
 - **Caching:** nodes with shadows or complex clip paths are `cache()`d into a bitmap and re-cached only when they change.
 - **Photo filters** (brightness, contrast, saturation) use the canvas 2D `ctx.filter` (CSS filters, fast in Chrome), not Konva's pixel-by-pixel JavaScript filters.
-- **Pixel ratio:** capped at 2 (§5.3). During pinch-zoom of the whole canvas, render at pixel ratio 1 and sharpen when the gesture ends.
+- **Pixel ratio:** capped at 2 (§5.3). A canvas pinch moves the stage directly and tells React once, when it ends; hit testing is off meanwhile.
 
 ### 7.5 Export
 
