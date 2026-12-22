@@ -1,12 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#16161a"/>
-  <g transform="translate(256 262)">
-    <rect x="-190" y="-120" width="140" height="175" rx="16" fill="#f4f1ea" transform="rotate(-8 -120 -32)"/>
-    <rect x="-70" y="-135" width="140" height="175" rx="16" fill="#e0457b"/>
-    <rect x="50" y="-120" width="140" height="175" rx="16" fill="#f4f1ea" transform="rotate(8 120 -32)"/>
-    <rect x="-176" y="78" width="352" height="12" rx="6" fill="#f4f1ea" opacity="0.85"/>
-    <circle cx="-24" cy="128" r="10" fill="#e0457b"/>
-    <circle cx="8" cy="128" r="10" fill="#f4f1ea" opacity="0.5"/>
-    <circle cx="40" cy="128" r="10" fill="#f4f1ea" opacity="0.5"/>
+  <!-- One picture across two slides, in the app's own blues. -->
+  <defs>
+    <clipPath id="slides">
+      <rect x="64" y="136" width="183" height="240" rx="26"/>
+      <rect x="265" y="136" width="183" height="240" rx="26"/>
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#2747ff"/>
+  <g clip-path="url(#slides)">
+    <rect x="64" y="136" width="384" height="240" fill="#ffffff"/>
+    <circle cx="256" cy="244" r="72" fill="#8ea2ff"/>
+    <path d="M64 318C134 254 200 262 262 298S388 330 448 274V376H64Z" fill="#0d1640"/>
   </g>
 </svg>

@@ -15,8 +15,8 @@ const page = await browser.newPage({ deviceScaleFactor: 1 });
 async function render(file, size, maskable) {
   // Maskable icons are cropped to a circle by Android: full-bleed background,
   // artwork shrunk into the central safe zone.
-  const inner = maskable ? Math.round(size * 0.78) : size;
-  const html = `<body style="margin:0;width:${size}px;height:${size}px;display:grid;place-items:center;background:${maskable ? "#16161a" : "transparent"}">
+  const inner = maskable ? Math.round(size * 0.88) : size;
+  const html = `<body style="margin:0;width:${size}px;height:${size}px;display:grid;place-items:center;background:${maskable ? "#2747ff" : "transparent"}">
     <div style="width:${inner}px;height:${inner}px">${svg.replace("<svg ", `<svg width="${inner}" height="${inner}" `)}</div></body>`;
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(html);
