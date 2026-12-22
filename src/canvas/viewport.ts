@@ -89,6 +89,24 @@ export function viewAt(point: { x: number; y: number }, scale: number, f: Frame)
   return { scale, x: c.x - point.x * scale, y: c.y - point.y * scale };
 }
 
+/** The smallest move that brings min..max inside lo..hi. Something longer than the space fills it instead. */
+export function nudge(min: number, max: number, lo: number, hi: number): number {
+  const a = lo - min;
+  const b = hi - max;
+  return clamp(0, Math.min(a, b), Math.max(a, b));
+}
+
+/** A drop in height bigger than this while a text field is in use is the phone keyboard. */
+const KEYBOARD_MIN_PX = 120;
+export type Screen = { width: number; height: number; keyboard: boolean };
+/** The screen as it is without the phone keyboard, so opening and closing the keyboard doesn't refit the canvas. */
+export function withoutKeyboard(prev: Screen, width: number, height: number, typing: boolean): Screen {
+  if (width === prev.width && prev.height - height > KEYBOARD_MIN_PX && (typing || prev.keyboard)) {
+    return prev.keyboard ? prev : { ...prev, keyboard: true };
+  }
+  return width === prev.width && height === prev.height && !prev.keyboard ? prev : { width, height, keyboard: false };
+}
+
 /** How far to zoom in for one element: big enough to work on, with its surroundings still in view. */
 export function zoomForBox(w: number, h: number, fit: number, f: Frame): number {
   const z = Math.min((f.width * 0.6) / (w * fit), (bandHeight(f) * 0.5) / (h * fit));

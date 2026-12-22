@@ -356,7 +356,7 @@ export default function EditorPage() {
             onFrameTap={onFrameTap}
           />
         )}
-        {loaded && size && <TextEditOverlay stageRef={stageRef} />}
+        {loaded && size && <TextEditOverlay stageRef={stageRef} apiRef={stageApi} />}
         {showPerf && loaded && size && <PerfOverlay stageRef={stageRef} />}
         {importing && (
           <div className="toast" role="status">

@@ -198,8 +198,9 @@ progress { height: 6px; accent-color: var(--accent); }
 .template-card .tb-btn { position: absolute; right: -8px; bottom: -8px; }
 
 /* ----- Editor layout: a top bar, the canvas, and the tray at the bottom ----- */
-.editor { position: relative; overflow: hidden; background: var(--table); }
-.canvas-area { position: absolute; inset: 0; overflow: hidden; background: var(--table); }
+.editor { position: relative; overflow: clip; background: var(--table); }
+/* clip, not hidden: the browser must not scroll it to the caret, which would part the text from the canvas. */
+.canvas-area { position: absolute; inset: 0; overflow: clip; background: var(--table); }
 .editor-error { padding: 32px 20px; }
 .templates-damaged { justify-content: space-between; flex-wrap: nowrap; margin-bottom: 16px; }
 
