@@ -139,10 +139,10 @@ export function ActionBar({ openPicker, visibleCentre }: Props) {
   }
 
   const menus =
-    open === "more" ? (
-      <MoreMenu el={selected} onClose={closeMenu} />
-    ) : selected.kind === "text" ? (
+    selected.kind === "text" ? (
       <TextMenus el={selected} open={open} onClose={closeMenu} />
+    ) : open === "more" ? (
+      <MoreMenu el={selected} onClose={closeMenu} />
     ) : selected.kind === "shape" && open === "colour" ? (
       <ShapeColour el={selected} onClose={closeMenu} />
     ) : null;
@@ -246,6 +246,7 @@ function TextTools({ el, open, setMenu }: { el: TextElement; open: Menu; setMenu
 
 function TextMenus({ el, open, onClose }: { el: TextElement; open: Menu; onClose: () => void }) {
   const update = useEditorStore((s) => s.updateElement);
+  if (open === "more") return <MoreMenu el={el} onClose={onClose} />;
   if (open === "style") return <TextStylePanel el={el} onClose={onClose} />;
   if (open === "font") return <FontPicker el={el} onClose={onClose} />;
   if (open === "colour") return <ColourPanel title="Text colour" current={el.color} onPick={(color) => update(el.id, { color })} onClose={onClose} />;
@@ -315,6 +316,8 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
   const duplicate = useEditorStore((s) => s.duplicateElement);
   const remove = useEditorStore((s) => s.removeElement);
   const update = useEditorStore((s) => s.updateElement);
+  // Nothing can be moved in a template, so a copy would be stuck next to the original.
+  const canDuplicate = useEditorStore((s) => s.meta.mode === "freeform");
   const what = el.kind === "text" ? "text" : el.kind === "photo" ? "photo" : "shape";
   return (
     <DropUp title={`More for this ${what}`} onClose={onClose}>
@@ -329,7 +332,9 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
         )}
         <Tool icon={BringToFront} label="Forward" onClick={() => moveLayer(el.id, "up")} ariaLabel="Bring forward" />
         <Tool icon={SendToBack} label="Back" onClick={() => moveLayer(el.id, "down")} ariaLabel="Send backward" />
-        <Tool icon={Copy} label="Duplicate" onClick={() => { duplicate(el.id); onClose(); }} ariaLabel="Duplicate" />
+        {canDuplicate && (
+          <Tool icon={Copy} label="Duplicate" onClick={() => { duplicate(el.id); onClose(); }} ariaLabel="Duplicate" />
+        )}
         <Tool icon={Trash2} label="Delete" danger onClick={() => { remove(el.id); onClose(); }} />
       </div>
     </DropUp>

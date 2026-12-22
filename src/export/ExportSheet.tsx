@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dateStamp, downloadBlob } from "../lib/download";
 import { useEditorStore } from "../store/editorStore";
-import { emptyFrameCount, exportSlides, slideFileName, slug, type ExportedSlide } from "./exportSlides";
+import { emptyFrameCount, exportSlides, exportWarnings, slideFileName, slug, type ExportedSlide } from "./exportSlides";
 import { tick } from "../ui/haptics";
 
 type Props = { onClose: () => void };
@@ -9,7 +9,7 @@ type Props = { onClose: () => void };
 type Phase =
   | { kind: "setup" }
   | { kind: "rendering"; done: number; total: number }
-  | { kind: "ready"; slides: ExportedSlide[]; ms: number }
+  | { kind: "ready"; slides: ExportedSlide[]; warnings: string[]; ms: number }
   | { kind: "error"; message: string };
 
 /**
@@ -42,14 +42,14 @@ export function ExportSheet({ onClose }: Props) {
     const start = performance.now();
     setPhase({ kind: "rendering", done: 0, total: doc.slideCount });
     try {
-      const slides = await exportSlides({
+      const result = await exportSlides({
         doc,
         fills,
         slideWidthPx: 1080 * scale,
         signal: ctrl.signal,
         onProgress: (done, total) => setPhase({ kind: "rendering", done, total }),
       });
-      setPhase({ kind: "ready", slides, ms: Math.round(performance.now() - start) });
+      setPhase({ kind: "ready", slides: result.slides, warnings: exportWarnings(result), ms: Math.round(performance.now() - start) });
       tick(14);
     } catch (err) {
       if (ctrl.signal.aborted) setPhase({ kind: "setup" });
@@ -151,6 +151,9 @@ export function ExportSheet({ onClose }: Props) {
             <p className="small">
               {phase.slides.length === 1 ? "1 slide is ready" : `${phase.slides.length} slides are ready`}
             </p>
+            {phase.warnings.map((w) => (
+              <p key={w} className="warn small" role="alert">{w}</p>
+            ))}
             <div className="tags">
               <span className="tag">{totalMb.toFixed(1)} MB</span>
               <span className="tag">{(phase.ms / 1000).toFixed(1)} s</span>

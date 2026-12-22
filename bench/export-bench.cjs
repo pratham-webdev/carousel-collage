@@ -81,7 +81,7 @@ async function makePhotos(browser) {
     const heap = () => (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null);
     let peak = heap();
     const t0 = performance.now();
-    const slides = await exportSlides({ doc, fills, slideWidthPx: px, onProgress: () => { const h = heap(); if (h > peak) peak = h; } });
+    const { slides } = await exportSlides({ doc, fills, slideWidthPx: px, onProgress: () => { const h = heap(); if (h > peak) peak = h; } });
     const ms = Math.round(performance.now() - t0);
     // Sanity check: return slide 1 so it can be looked at.
     const buf = new Uint8Array(await slides[0].blob.arrayBuffer()); let first = "";
