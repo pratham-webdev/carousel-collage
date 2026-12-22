@@ -79,4 +79,4 @@ packages/     docs-reader, a documentation reader for any web app
 
 - Code: [MIT](LICENSE)
 - [Templates](templates/LICENSE.md), and the [guide and article](content/LICENSE.md): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Use and adapt them, with credit.
-- Fonts: their own licences (SIL Open Font License)
+- Fonts: their own licences, the SIL Open Font License or Apache 2.0
