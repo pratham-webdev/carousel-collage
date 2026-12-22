@@ -11,8 +11,8 @@ Copy this folder and a copy of marked next to your app, then make a page:
 ```html
 <link rel="stylesheet" href="docs-reader/reader.css">
 <script type="importmap">{ "imports": { "marked": "./vendor/marked.esm.js" } }</script>
-<style>html, body { height: 100%; margin: 0; font-family: system-ui; }</style>
-<div id="docs" style="height: 100%"></div>
+<style>body { margin: 0; font-family: system-ui; }</style>
+<div id="docs" style="height: 100dvh"></div>
 <script type="module">
   import { createReader } from "./docs-reader/reader.js";
   import { fromUrl } from "./docs-reader/load.js";
