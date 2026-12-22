@@ -39,6 +39,28 @@ export async function updateProject(id: string, patch: Partial<Pick<Project, "do
   await db.projects.update(id, { ...patch, updatedAt: Date.now() });
 }
 
+export async function renameProject(id: string, name: string): Promise<void> {
+  await db.projects.update(id, { name });
+}
+
+/** Copy a project and its picture. Photos are stored once and shared by id. */
+export async function duplicateProject(id: string): Promise<string | null> {
+  return db.transaction("rw", db.projects, db.thumbs, async () => {
+    const original = await db.projects.get(id);
+    if (!original) return null;
+    const now = Date.now();
+    const names = new Set((await db.projects.toArray()).map((p) => p.name));
+    const base = original.name.replace(/ copy( \d+)?$/, "");
+    let name = `${base} copy`;
+    for (let n = 2; names.has(name); n++) name = `${base} copy ${n}`;
+    const copy = { ...original, id: newId(), name, createdAt: now, updatedAt: now };
+    await db.projects.put(copy);
+    const thumb = await db.thumbs.get(id);
+    if (thumb) await db.thumbs.put({ ...thumb, id: copy.id });
+    return copy.id;
+  });
+}
+
 export async function saveThumbnail(id: string, thumb: Blob): Promise<void> {
   await db.thumbs.put({ id, thumb });
 }

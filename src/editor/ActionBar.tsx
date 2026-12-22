@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import {
-  BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, ImageMinus, ImagePlus,
+  ArrowRightLeft, BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, ImageMinus, ImagePlus,
   Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Shapes, Square,
   Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
 import { newTextElement } from "../canvas/textLayout";
-import { newFill, newFit } from "../model/photoFit";
+import { newFit } from "../model/photoFit";
 import type { Background, Element, PhotoElement, PhotoFrameElement, ShapeElement, TextElement } from "../model/types";
 import { emptyFrameIds, nextLayer, photoElements, uid, useEditorStore } from "../store/editorStore";
 import { ColourPanel } from "./ColourPanel";
@@ -15,6 +15,7 @@ import { CropPanel } from "./CropPanel";
 import { DropUp } from "./DropUp";
 import { FontPicker } from "./FontPicker";
 import { redo, undo } from "./liveEdit";
+import { useCloseRequest } from "../ui/useCloseRequest";
 import { TextStylePanel } from "./TextStylePanel";
 import { Tool } from "./Tool";
 
@@ -55,6 +56,7 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
   const select = useEditorStore((s) => s.select);
   // Typing and cropping set the view themselves, and have their own Done.
   const held = useEditorStore((s) => s.editingTextId !== null || s.cropId !== null);
+  const swapping = useEditorStore((s) => s.swapId !== null);
   const zoomed = zoom > 1;
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
@@ -76,8 +78,8 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
             {zoomed ? `Fit ${Math.round(zoom * 100)}%` : "Zoom"}
           </button>
         )}
-        {!held && <FilmOnAll />}
-        {selected && !held ? (
+        {!held && !swapping && <FilmOnAll />}
+        {swapping ? null : selected && !held ? (
           <button className="tray-done" onClick={() => select(null)}>Done</button>
         ) : (
           <span className="tray-where" aria-live="polite">
@@ -92,16 +94,25 @@ function Bar({ children, menu, className = "" }: { children: React.ReactNode; me
   );
 }
 
-/** One photo has the film look and others don't: offer it to the rest. */
+/** One photo has the film look and others don't: offer it to the rest. The same after taking it off one. */
 function FilmOnAll() {
   const doc = useEditorStore((s) => s.doc);
   const fills = useEditorStore((s) => s.fills);
   const selectedId = useEditorStore((s) => s.selectedId);
   const setLook = useEditorStore((s) => s.setLook);
+  const filmOffId = useEditorStore((s) => s.filmOffId);
   const photos = photoElements({ doc, fills });
+  const all = photos.map((p) => p.id);
+  if (selectedId && filmOffId === selectedId && photos.some((p) => p.look === "film")) {
+    return (
+      <button className="tray-zoom" onClick={() => setLook(all)}>
+        Film off all {photos.length}
+      </button>
+    );
+  }
   if (photos.find((p) => p.id === selectedId)?.look !== "film" || photos.every((p) => p.look === "film")) return null;
   return (
-    <button className="tray-zoom" onClick={() => setLook(photos.map((p) => p.id), "film")}>
+    <button className="tray-zoom" onClick={() => setLook(all, "film")}>
       Film on all {photos.length}
     </button>
   );
@@ -232,17 +243,32 @@ function TemplateBar({ openPicker, open, setMenu, closeMenu }: {
   const selectedId = useEditorStore((s) => s.selectedId);
   const commitFill = useEditorStore((s) => s.commitFill);
   const select = useEditorStore((s) => s.select);
+  const swapId = useEditorStore((s) => s.swapId);
+  const setSwapId = useEditorStore((s) => s.setSwapId);
+  const swapping = !!swapId && !!fills[swapId];
+  useCloseRequest(swapping, () => setSwapId(null));
+  const canSwap = doc.elements.filter((e) => e.kind === "photoFrame").length > 1;
   const selectedFill = selectedId ? fills[selectedId] : undefined;
   const frame = doc.elements.find((e) => e.id === selectedId);
   const emptyCount = emptyFrameIds({ doc, fills }).length;
 
+  if (swapping) {
+    return (
+      <Bar>
+        <span className="ab-hint ab-ask">Tap the photo to swap with</span>
+        <button className="btn ab-cancel" onClick={() => setSwapId(null)}>Cancel</button>
+      </Bar>
+    );
+  }
   if (selectedId && selectedFill) {
     return (
       <Bar menu={open === "adjust" && <CropPanel id={selectedId} onDone={closeMenu} />}>
         <Tool icon={Crop} label="Adjust" open={open === "adjust"} onClick={() => setMenu("adjust")} ariaLabel="Adjust photo" />
         {frame?.kind === "photoFrame" && <FilmTool el={frame} />}
         <Tool icon={Replace} label="Replace" onClick={() => openPicker(selectedId)} ariaLabel="Replace photo" />
-        <Tool icon={RotateCcw} label="Reset" onClick={() => commitFill(selectedId, newFill(selectedFill.blobId))} ariaLabel="Reset crop" />
+        {canSwap && (
+          <Tool icon={ArrowRightLeft} label="Swap" onClick={() => { closeMenu(); setSwapId(selectedId); }} ariaLabel="Swap with another photo" />
+        )}
         <Tool
           icon={ImageMinus}
           label="Remove"

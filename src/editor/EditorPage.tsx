@@ -21,6 +21,7 @@ import { loadTemplateText } from "./templateText";
 import { useAutosave, type SaveStatus } from "./useAutosave";
 import { setTheme, useTheme } from "../ui/theme";
 import { hasCloseRequest, useCloseRequest } from "../ui/useCloseRequest";
+import { RenameSheet } from "../ui/RenameSheet";
 import { usePageTitle } from "../ui/usePageTitle";
 import { useElementSize } from "../ui/useElementSize";
 
@@ -43,6 +44,8 @@ export default function EditorPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [showExport, setShowExport] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const rename = useEditorStore((s) => s.rename);
 
   const doc = useEditorStore((s) => s.doc);
   const meta = useEditorStore((s) => s.meta);
@@ -129,7 +132,11 @@ export default function EditorPage() {
 
   const onFrameTap = useCallback(
     (frameId: string) => {
-      if (useEditorStore.getState().fills[frameId]) select(frameId);
+      const { swapId, fills, swapPhotos } = useEditorStore.getState();
+      if (swapId && fills[swapId]) {
+        if (frameId !== swapId) swapPhotos(swapId, frameId);
+        select(frameId); // the photo stays selected in its new place
+      } else if (fills[frameId]) select(frameId);
       else openPicker(frameId);
     },
     [select, openPicker],
@@ -276,10 +283,10 @@ export default function EditorPage() {
         <Link to="/" className="tb-btn" aria-label="Back to home" title="Home">
           <ChevronLeft size={24} aria-hidden />
         </Link>
-        <div className="tb-title">
+        <button className="tb-title" onClick={() => setRenaming(true)} disabled={!loaded} title="Rename">
           <span className="tb-name">{meta.name}</span>
           <SaveBadge status={saveStatus} />
-        </div>
+        </button>
         <button
           className={`tb-btn${showMore ? " tb-on" : ""}`}
           onClick={() => setShowMore((v) => !v)}
@@ -365,6 +372,7 @@ export default function EditorPage() {
 
       <ActionBar openPicker={openPicker} visibleCentre={visibleCentre} onZoom={onZoom} />
 
+      {renaming && <RenameSheet name={meta.name} onSave={rename} onClose={() => setRenaming(false)} />}
       {showExport && <ExportSheet onClose={() => setShowExport(false)} />}
 
       <input

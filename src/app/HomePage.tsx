@@ -1,16 +1,19 @@
-import { BookOpen, DatabaseBackup, FolderInput, LayoutTemplate, ScrollText, SquarePlus, Workflow, X } from "lucide-react";
+import { BookOpen, DatabaseBackup, FolderInput, LayoutTemplate, ScrollText, SquarePlus, Workflow, Copy, Ellipsis, PenLine, Trash2 } from "lucide-react";
 import { liveQuery } from "dexie";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { downloadBlob, timeStamp } from "../lib/download";
 import { cleanUpPhotos } from "../storage/photoLock";
 import { usePageTitle } from "../ui/usePageTitle";
-import { deleteProject, listProjects, type ProjectListItem } from "../storage/projects";
+import { BottomSheet } from "../ui/BottomSheet";
+import { RenameSheet } from "../ui/RenameSheet";
+import { deleteProject, duplicateProject, listProjects, renameProject, type ProjectListItem } from "../storage/projects";
 
 export default function HomePage() {
   const [projects, setProjects] = useState<ProjectListItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<{ project: ProjectListItem; rename?: boolean } | null>(null);
   const restoreRef = useRef<HTMLInputElement>(null);
 
   usePageTitle();
@@ -104,7 +107,7 @@ export default function HomePage() {
         ) : (
           <ul className="project-grid">
             {projects.map((p) => (
-              <ProjectCard key={p.id} project={p} onDelete={() => onDelete(p)} />
+              <ProjectCard key={p.id} project={p} onMenu={() => setMenuFor({ project: p })} />
             ))}
           </ul>
         )}
@@ -141,11 +144,32 @@ export default function HomePage() {
           </nav>
         </>
       )}
+      {menuFor && !menuFor.rename && (
+        <BottomSheet label={menuFor.project.name} onClose={() => setMenuFor((m) => (m?.rename ? m : null))}>
+          <strong className="sheet-name">{menuFor.project.name}</strong>
+          <button className="more-item" onClick={() => setMenuFor({ ...menuFor, rename: true })}>
+            <PenLine size={22} aria-hidden />Rename
+          </button>
+          <button className="more-item" onClick={() => { void duplicateProject(menuFor.project.id); setMenuFor(null); }}>
+            <Copy size={22} aria-hidden />Duplicate
+          </button>
+          <button className="more-item tool-danger" onClick={() => { setMenuFor(null); void onDelete(menuFor.project); }}>
+            <Trash2 size={22} aria-hidden />Delete
+          </button>
+        </BottomSheet>
+      )}
+      {menuFor?.rename && (
+        <RenameSheet
+          name={menuFor.project.name}
+          onSave={(name) => void renameProject(menuFor.project.id, name)}
+          onClose={() => setMenuFor(null)}
+        />
+      )}
     </main>
   );
 }
 
-function ProjectCard({ project, onDelete }: { project: ProjectListItem; onDelete: () => void }) {
+function ProjectCard({ project, onMenu }: { project: ProjectListItem; onMenu: () => void }) {
   const url = useMemo(() => (project.thumb ? URL.createObjectURL(project.thumb) : null), [project.thumb]);
   useEffect(() => () => {
     if (url) URL.revokeObjectURL(url);
@@ -167,8 +191,8 @@ function ProjectCard({ project, onDelete }: { project: ProjectListItem; onDelete
           </span>
         </span>
       </Link>
-      <button className="project-delete" onClick={onDelete} aria-label={`Delete ${project.name}`} title="Delete">
-        <X size={16} aria-hidden />
+      <button className="project-more" onClick={onMenu} aria-label={`Rename, duplicate or delete ${project.name}`} title="More">
+        <Ellipsis size={20} aria-hidden />
       </button>
     </li>
   );

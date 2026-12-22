@@ -64,7 +64,7 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   ok(s.photos.filter((l) => l === 'film').length === 1, 'undo takes it off the others');
   await film.tap(); await page.waitForTimeout(500);
   ok(far(plain, await colour(page)) < 1, 'a second tap brings the original back exactly');
-  await page.getByRole('button', { name: 'Reset crop' }).tap(); await film.tap(); await page.getByRole('button', { name: 'Reset crop' }).tap();
+  await page.getByRole('button', { name: 'Adjust photo' }).tap(); await page.getByRole('button', { name: 'Reset crop' }).tap(); await page.keyboard.press('Escape'); await page.waitForTimeout(100); await film.tap(); await page.getByRole('button', { name: 'Adjust photo' }).tap(); await page.getByRole('button', { name: 'Reset crop' }).tap(); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
   ok((await S(page)).photos[0] === 'film', 'Reset keeps the film look');
   await page.waitForTimeout(1500); await page.reload(); await page.waitForSelector('canvas'); await page.waitForTimeout(1500);
   ok((await S(page)).photos[0] === 'film' && far(filmed, await colour(page)) < 1, 'it is still there after reopening');

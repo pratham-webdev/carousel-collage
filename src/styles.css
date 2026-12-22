@@ -134,11 +134,11 @@ progress { height: 6px; accent-color: var(--accent); }
 .project-info { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px; }
 .project-name { font-weight: 600; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-meta { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; }
-.project-delete {
-  position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; display: grid; place-items: center;
-  border: 0; border-radius: 50%; cursor: pointer; color: #fff;
-  background: rgba(30, 29, 33, 0.66); backdrop-filter: blur(12px);
+.project-more {
+  position: absolute; bottom: -10px; right: -8px; width: 44px; height: 44px; display: grid; place-items: center;
+  border: 0; border-radius: var(--r-control); background: transparent; cursor: pointer;
 }
+.project-more:active { background: var(--fill-2); }
 .home-backup p { font-size: 0.875rem; margin: 0 0 14px; color: var(--muted); max-width: 60ch; }
 .empty { font-weight: 700; letter-spacing: -0.02em; font-size: 1.375rem; color: var(--muted); margin: 8px 0; }
 
@@ -189,6 +189,8 @@ progress { height: 6px; accent-color: var(--accent); }
   background: var(--surface); border-bottom: 1px solid var(--line);
 }
 .tb-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; padding-left: 2px; }
+button.tb-title { min-height: 44px; justify-content: center; border: 0; border-radius: var(--r-control); background: transparent; text-align: left; cursor: pointer; }
+.tb-title > * { max-width: 100%; }
 .tb-name { font-weight: 600; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .save-badge { font-size: 0.75rem; color: var(--muted); }
 .save-error { color: var(--danger); }
@@ -256,6 +258,11 @@ progress { height: 6px; accent-color: var(--accent); }
 .ab-hint { flex: 1; min-width: 0; align-self: center; padding: 0 8px; font-size: 0.8125rem; color: var(--muted); text-wrap: balance; }
 
 .ab-hint-only { display: grid; place-items: center; min-height: 62px; text-align: center; }
+
+.ab-ask { font-size: 0.9375rem; font-weight: 500; color: var(--ink); padding-left: 12px; }
+.ab-cancel { align-self: center; min-height: 48px; margin: 7px 6px; background: var(--raised); }
+.hint-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hint-row .btn { min-height: 44px; }
 
 /* A dock tool. When it opens a menu it turns into a tab joined to that menu.
    In the tray, accent means switched on, or Done. */
@@ -404,7 +411,15 @@ progress { height: 6px; accent-color: var(--accent); }
 }
 .sheet[open] { display: flex; flex-direction: column; gap: 14px; }
 .sheet::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgba(12, 14, 18, 0.45); animation: fade 0.2s ease-out; }
-@media (min-width: 700px) { .sheet { margin: auto; } }
+@media (min-width: 700px) { .sheet:not(.sheet-low) { margin: auto; } }
+/* A short sheet that sits on the bottom edge, with a handle. */
+.sheet-low { width: min(600px, 100%); margin: auto auto 0; padding: 0 12px max(16px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: var(--r-tray) var(--r-tray) 0 0; }
+.sheet-low[open] { gap: 0; }
+.sheet-name { padding: 6px 12px 10px; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.rename { display: grid; gap: 10px; padding: 6px 8px 0; }
+.rename label { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
+.rename .search { border: 2px solid var(--accent); outline: 0; }
+.rename .btn { min-height: 52px; margin-top: 6px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head h2 { margin: 0; font-weight: 700; letter-spacing: -0.02em; font-size: 1.75rem; }
 .font-list { overflow-y: auto; min-height: 120px; flex: 1; display: flex; flex-direction: column; }

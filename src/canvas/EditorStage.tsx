@@ -10,6 +10,7 @@ import { SceneBackground, SceneElements } from "./SceneContent";
 import { SelectionOutline } from "./SelectionOutline";
 import { TurnGrid } from "./TurnGrid";
 import { showTurn, startTurn } from "./turning";
+import { SwapBadges } from "./SwapBadges";
 import { SlideGuides } from "./SlideGuides";
 import { snapBox } from "./snapping";
 import { withMeasuredHeight } from "./textLayout";
@@ -367,7 +368,8 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
   const onEditText = useCallback((id: string) => setEditingText(id), [setEditingText]);
 
   // Template mode: a selected photo frame is adjusted directly. Freeform: only in crop mode.
-  const adjustId = freeform ? cropId : selectedId;
+  const swapId = useEditorStore((s) => s.swapId);
+  const adjustId = freeform ? cropId : swapId ? null : selectedId;
 
   const handlers = useMemo<EditorHandlers>(
     () => ({
@@ -475,7 +477,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
   /** The canvas swipes, except while the view is held on one element. */
   const pannable = !focus;
   // A selected photo in a template takes the pinch itself (PhotoFrameNode).
-  const pinchesItself = !!selectedId && (freeform || !!fills[selectedId]);
+  const pinchesItself = !!selectedId && (freeform || (!swapId && !!fills[selectedId]));
   /** What the gesture listeners below need from the latest render. */
   const now = useRef({ pannable, canZoom: false, fit, applyView, settleView, endGlide, select, doc });
   now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc };
@@ -674,6 +676,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
         {selected && !transformable && draggingId !== selected.id && editingTextId !== selected.id && (
           <SelectionOutline box={selected.box} scale={scale} />
         )}
+        {swapId && <SwapBadges boxes={doc.elements.filter((e) => e.kind === "photoFrame" && e.id !== swapId).map((e) => e.box)} scale={scale} />}
         <TurnGrid stageRef={stageRef} frame={frame} />
       </Layer>
     </Stage>

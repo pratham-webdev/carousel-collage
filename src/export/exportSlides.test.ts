@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { timeStamp } from "../lib/download";
 import type { Element, Template } from "../model/types";
-import { allSlides, emptyFrameCount, exportWarnings, slideFileName, slug } from "./exportSlides";
+import { allSlides, emptyFrameCount, exportWarnings, slideFileName } from "./exportSlides";
+import { slug } from "../lib/slug";
 
 describe("file names", () => {
   it("are zero-padded so they sort in slide order", () => {
