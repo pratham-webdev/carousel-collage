@@ -50,7 +50,7 @@ These need the preview server running and Playwright with Chromium:
 | `node scripts/shoot-featured.cjs` | Redraws the template previews on the home screen |
 | `node bench/export-bench.cjs` | Times opening and exporting with 20 large photos |
 
-Run `node scripts/gen-bundled-fonts.mjs` after changing the font list. To see frame rate and memory while editing, turn on **⋯ → Performance overlay**.
+Run `node scripts/gen-bundled-fonts.mjs` after changing the font list. To see frame rate and memory while editing, turn on **Settings → Performance overlay**.
 
 It's built with React, TypeScript, Vite, Konva, Zustand and Dexie. [PLAN.md](PLAN.md) explains the design and the reasons behind it.
 

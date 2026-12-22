@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type Konva from "konva";
+import type { StageApi } from "../canvas/EditorStage";
 import { cssFont } from "../canvas/fonts";
 import { DEFAULT_LINE_HEIGHT, withMeasuredHeight } from "../canvas/textLayout";
 import type { TextElement } from "../model/types";
@@ -7,21 +8,36 @@ import { useEditorStore } from "../store/editorStore";
 import { useCloseRequest } from "../ui/useCloseRequest";
 import { isSampleText } from "./templateText";
 
-type Props = { stageRef: React.RefObject<Konva.Stage | null> };
+type Props = { stageRef: React.RefObject<Konva.Stage | null>; apiRef: React.RefObject<StageApi | null> };
+
+/** Where the caret is inside the textarea, in its own unrotated px. Browsers don't say, so a hidden copy is measured. */
+function caretIn(ta: HTMLTextAreaElement): { x: number; y: number } {
+  const copy = document.createElement("div");
+  copy.className = ta.className;
+  copy.style.cssText = ta.style.cssText;
+  Object.assign(copy.style, { height: "auto", transform: "none", visibility: "hidden" });
+  const rest = document.createElement("span");
+  rest.textContent = ta.value.slice(ta.selectionEnd) || ".";
+  copy.append(ta.value.slice(0, ta.selectionEnd), rest);
+  ta.after(copy);
+  const at = { x: rest.offsetLeft, y: rest.offsetTop + rest.offsetHeight / Math.max(1, rest.getClientRects().length) / 2 };
+  copy.remove();
+  return at;
+}
 
 /**
  * Typing into a text element: an HTML textarea drawn exactly over the (hidden)
  * Konva text, so the phone keyboard, selection and autocorrect all work.
  * The whole edit is committed once, as one undo step.
  */
-export function TextEditOverlay({ stageRef }: Props) {
+export function TextEditOverlay({ stageRef, apiRef }: Props) {
   const id = useEditorStore((s) => s.editingTextId);
   const el = useEditorStore((s) => s.doc.elements.find((e) => e.id === s.editingTextId));
   if (!id || !el || el.kind !== "text") return null;
-  return <Editor key={id} el={el} stageRef={stageRef} />;
+  return <Editor key={id} el={el} stageRef={stageRef} apiRef={apiRef} />;
 }
 
-function Editor({ el, stageRef }: { el: TextElement; stageRef: Props["stageRef"] }) {
+function Editor({ el, stageRef, apiRef }: Props & { el: TextElement }) {
   const [value, setValue] = useState(el.text);
   const ref = useRef<HTMLTextAreaElement>(null);
   const done = useRef(false);
@@ -30,9 +46,10 @@ function Editor({ el, stageRef }: { el: TextElement; stageRef: Props["stageRef"]
   useCloseRequest(true, () => ref.current?.blur());
 
   // Follow the stage when it pans or rescales (e.g. the keyboard opening resizes the view).
-  useEffect(() => {
+  useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
+    rerender(); // the canvas may have moved in this same commit
     const events = "xChange yChange scaleXChange widthChange heightChange";
     stage.on(events, rerender);
     return () => {
@@ -58,7 +75,32 @@ function Editor({ el, stageRef }: { el: TextElement; stageRef: Props["stageRef"]
     if (!ta) return;
     ta.style.height = "0px";
     ta.style.height = `${ta.scrollHeight}px`;
+    followCaret();
   });
+
+  /** Keep the caret on screen when the text is bigger than the space above the keyboard. */
+  function followCaret() {
+    const ta = ref.current;
+    const stage = stageRef.current;
+    if (!ta || !stage || ta.selectionStart !== ta.selectionEnd) return;
+    const s = stage.scaleX();
+    const { x, y } = caretIn(ta);
+    const turn = (el.box.rotation * Math.PI) / 180;
+    const cx = (el.box.w * s) / 2;
+    const cy = (el.box.h * s) / 2;
+    const px = stage.x() + el.box.x * s + cx + (x - cx) * Math.cos(turn) - (y - cy) * Math.sin(turn);
+    const py = stage.y() + el.box.y * s + cy + (x - cx) * Math.sin(turn) + (y - cy) * Math.cos(turn);
+    const half = (el.size * s * (el.lineHeight ?? DEFAULT_LINE_HEIGHT)) / 2;
+    apiRef.current?.follow({ left: px - 8, right: px + 8, top: py - half, bottom: py + half });
+  }
+  const onCaret = useEffectEvent(() => {
+    if (document.activeElement === ref.current) followCaret();
+  });
+  useEffect(() => {
+    const moved = () => onCaret();
+    document.addEventListener("selectionchange", moved);
+    return () => document.removeEventListener("selectionchange", moved);
+  }, []);
 
   function commit(text: string) {
     done.current = true;

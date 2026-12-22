@@ -62,8 +62,8 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     s = await state(p); ok(!s.crop && s.sel === id, 'Escape closes the crop', s.crop);
     await p.keyboard.press('Escape'); await p.waitForTimeout(100);
     ok((await state(p)).sel === null, 'then Escape clears the selection');
-    await p.getByRole('button', { name: 'Project menu' }).tap(); await p.waitForSelector('.more-menu'); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
-    ok((await p.locator('.more-menu').count()) === 0, 'Escape closes the project menu');
+    await p.getByRole('button', { name: 'Settings' }).tap(); await p.waitForSelector('.more-menu'); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+    ok((await p.locator('.more-menu').count()) === 0, 'Escape closes Settings');
     await p.getByRole('button', { name: 'Background' }).tap(); await p.waitForTimeout(350); await shot(p, 'background');
     ok((await p.locator('.bg-chip.on').innerText()) === 'Black', 'the background menu marks the current one');
     await p.keyboard.press('Escape');
@@ -137,7 +137,7 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     // A long carousel of your own, saved as a template
     await p.evaluate(() => { const s = window.__collage.store.getState(); for (let i = 0; i < 6; i++) s.addSlide(); });
     p.once('dialog', (d) => d.accept('Nine wide'));
-    await p.getByRole('button', { name: 'Project menu' }).tap(); await p.getByRole('menuitem', { name: 'Save as template' }).tap(); await p.waitForSelector('.toast');
+    await p.getByRole('button', { name: 'Settings' }).tap(); await p.getByRole('button', { name: 'Save as template' }).tap(); await p.waitForSelector('.toast');
     await p.goto(new URL('?debug#/templates', BASE).href); await p.waitForSelector('.template-card img');
     const names = () => p.locator('.template-card strong').allInnerTexts();
     ok((await names())[0] === 'Nine wide', 'your own templates come first', await names());

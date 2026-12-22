@@ -46,7 +46,7 @@ Drag an empty part of the canvas to move along the slides.
 
 ## Zoom in for detail
 
-- Tap **Zoom** at the bottom to go in on whatever is selected. It turns into **Fit**, which brings the whole slide back.
+- Tap the magnifying glass at the bottom to go in on whatever is selected. It turns into **Fit**, which brings the whole slide back.
 - With nothing selected, **pinch** the canvas to zoom, up to 300%, and drag to look around.
 - With something selected, a pinch resizes that instead, or zooms the photo in a template. Tap **Done** to let go of it first.
 
@@ -75,11 +75,13 @@ Tap the title at the top to rename a project. On the home screen, the **⋯** un
 
 ## Add slides, change the look
 
-The **⋯** button at the top has the number of slides, light or dark mode, and **Save as template**, which keeps your layout and leaves out the photos.
+**Slides**, at the bottom left, shows every slide. Tap one to go to it, **Add** a new one at the end, or remove the last.
+
+**Settings**, next to it, has light or dark mode and **Save as template**, which keeps your layout and leaves out the photos.
 
 ## Export and post
 
-1. Tap **Export**. Every slide is ticked, so untick any you don't want, or tap **Clear all** and pick just one.
+1. Tap **Export** at the bottom right. Every slide is ticked, so untick any you don't want, or tap **Clear all** and pick just one.
 2. Choose a width. 2160 px is the sharper one.
 3. Tap **Render**, then **Share** to send the slides straight to Instagram, or download them.
 4. In Instagram, pick the slides in order. Each file has its slide's number.

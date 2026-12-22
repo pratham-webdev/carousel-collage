@@ -18,8 +18,7 @@ import { tick } from "../ui/haptics";
 import { SELECT } from "./colors";
 import {
   MAX_ZOOM, VIEW_MARGIN, clampView, fitScale, frameCentre, viewAt, viewCentre, visibleRange, zoomAround, zoomForBox,
-  type Frame, type View,
-} from "./viewport";
+  type Frame, type View, nudge, withoutKeyboard, type Screen } from "./viewport";
 
 /** What the tray can ask of the canvas. */
 export type StageApi = {
@@ -27,6 +26,10 @@ export type StageApi = {
   toggleZoom: () => void;
   /** Bring an element to the middle of the screen, unless all of it shows already. */
   reveal: (id: string) => void;
+  /** Bring a slide to the middle of the screen, at the zoom you have. */
+  showSlide: (slide: number) => void;
+  /** While typing: move the canvas just enough to show this part of the screen (stage px), such as the caret. */
+  follow: (r: { left: number; right: number; top: number; bottom: number }) => void;
 };
 
 type Props = {
@@ -36,6 +39,8 @@ type Props = {
   insetTop?: number;
   /** Screen px covered by the floating dock below the canvas. */
   insetBottom?: number;
+  /** How much of that is the bar that steps aside for the phone keyboard. */
+  projectBar?: number;
   stageRef: React.RefObject<Konva.Stage | null>;
   apiRef: React.RefObject<StageApi | null>;
   /** Tap on a photo frame (open the picker if it's empty). */
@@ -43,11 +48,16 @@ type Props = {
 };
 
 const SNAP_PX = 8;
-const CROP_PANEL_PX = 300;
+/** Roughly what an open drop-up menu covers. */
+const PANEL_PX = 300;
 /** Zoom below this counts as fitted, so a pinch back out ends exactly on the slide. */
 const ZOOM_SNAP = 1.05;
 /** A second finger this soon after the first means a pinch, even if the first already moved something. */
 const PINCH_GRACE_MS = 300;
+
+/** A phone's text field is in use, so a shorter screen means its keyboard is open. */
+const usesKeyboard = () =>
+  window.matchMedia("(pointer: coarse)").matches && !!document.activeElement?.matches("input, textarea");
 
 /**
  * The editor canvas, using the "large stage" pattern (PLAN.md §5.3 / §7.4):
@@ -58,7 +68,7 @@ const PINCH_GRACE_MS = 300;
  *  - content: photos, text, shapes (culled to the visible range), plus the transformer
  *  - ui: slide guides, snap guides and selection, never exported
  */
-export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stageRef, apiRef, onFrameTap }: Props) {
+export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, projectBar = 0, stageRef, apiRef, onFrameTap }: Props) {
   const doc = useEditorStore((s) => s.doc);
   const fills = useEditorStore((s) => s.fills);
   const mode = useEditorStore((s) => s.meta.mode);
@@ -81,40 +91,43 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
 
   const { width: canvasW, height: canvasH } = canvasSize(doc);
   // The canvas fits in the band between the floating toolbar and dock.
-  const bandH = Math.max(120, height - insetTop - insetBottom);
+  // The phone keyboard doesn't refit it: the view stays where you left it.
+  const [screen, setScreen] = useState<Screen>({ width, height, keyboard: false });
+  const steady = withoutKeyboard(screen, width, height, usesKeyboard());
+  if (steady !== screen) setScreen(steady);
+  const fullH = steady.height;
+  const bandH = Math.max(120, fullH - insetTop - insetBottom);
   const fit = fitScale(width, bandH, canvasW, canvasH);
   const zoom = useEditorStore((s) => s.viewZoom);
   const setViewZoom = useEditorStore((s) => s.setViewZoom);
-  const frame = useMemo<Frame>(() => ({ width, height, insetTop, insetBottom }), [width, height, insetTop, insetBottom]);
+  const frame = useMemo<Frame>(() => ({ width, height: fullH, insetTop, insetBottom }), [width, fullH, insetTop, insetBottom]);
   const canvas = useMemo(() => ({ width: canvasW, height: canvasH }), [canvasW, canvasH]);
 
-  // While typing, zoom to the text so it stays big and visible above the phone keyboard.
-  // While cropping, zoom to the photo in the space above the crop panel.
+  // While cropping, zoom to the photo in the space above the crop panel. While typing, or with
+  // a style panel open, your view stays as it is: it moves only if the element would be covered.
   const panelFocusId = useEditorStore((s) => s.panelFocusId);
-  const focusId = editingTextId ?? (freeform ? cropId : null) ?? panelFocusId;
-  const focusBox = focusId ? doc.elements.find((e) => e.id === focusId)?.box : undefined;
-  /** Something is open over the bottom of the canvas (crop or a style panel), not the keyboard. */
-  const cropping = !editingTextId && !!focusBox;
-  const panelOnly = cropping && !(freeform && cropId);
+  const cropBox = freeform && cropId && !editingTextId ? doc.elements.find((e) => e.id === cropId)?.box : undefined;
   const focus = useMemo(() => {
-    if (!focusBox) return null;
-    const b = boxBounds(focusBox);
+    if (!cropBox) return null;
+    const b = boxBounds(cropBox);
     const bw = b.maxX - b.minX;
     const bh = b.maxY - b.minY;
-    if (cropping) {
-      // The drop-up covers roughly the bottom 300 px of the canvas area. Cropping zooms
-      // to the photo; style panels only pan, so size changes still look like size changes
-      // and your own zoom is kept.
-      const avail = Math.max(160, height - insetTop - insetBottom - CROP_PANEL_PX);
-      const s = panelOnly
-        ? fit * zoom
-        : Math.min(fit * 3, Math.max(fit * 0.6, Math.min((width * 0.78) / bw, (avail * 0.7) / bh)));
-      return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: insetTop + avail / 2 - (b.minY + bh / 2) * s };
-    }
-    const s = Math.min(fit * 3, Math.max(fit, Math.min((width - 32) / bw, (height * 0.6) / bh)));
-    const top = Math.max(insetTop, Math.min(height * 0.3, height - bh * s - 12));
-    return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: top - b.minY * s };
-  }, [focusBox, cropping, panelOnly, fit, zoom, width, height, insetTop, insetBottom]);
+    const avail = Math.max(160, height - insetTop - insetBottom - PANEL_PX);
+    const s = Math.min(fit * 3, Math.max(fit * 0.6, Math.min((width * 0.78) / bw, (avail * 0.7) / bh)));
+    return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: insetTop + avail / 2 - (b.minY + bh / 2) * s };
+  }, [cropBox, fit, width, height, insetTop, insetBottom]);
+  const heldId = editingTextId ?? panelFocusId;
+  const heldBox = !cropBox && heldId ? doc.elements.find((e) => e.id === heldId)?.box : undefined;
+  /** The element being typed in or styled, and the part of the screen that the keyboard or the panel leaves free. */
+  const held = useMemo(() => {
+    if (!heldBox) return null;
+    const covered = insetBottom + (editingTextId ? 0 : PANEL_PX) - (editingTextId && steady.keyboard ? projectBar : 0);
+    const free = Math.max(160, height - insetTop - covered);
+    return {
+      box: boxBounds(heldBox),
+      area: { left: VIEW_MARGIN.side, right: width - VIEW_MARGIN.side, top: insetTop + 12, bottom: insetTop + free - 12 },
+    };
+  }, [heldBox, editingTextId, width, height, insetTop, insetBottom, projectBar, steady.keyboard]);
   /** The scale on screen: your own zoom, or the view held on one element. A gesture runs ahead of it. */
   const scale = focus?.scale ?? fit * zoom;
   // The first positioning of a document starts at the left margin.
@@ -227,16 +240,32 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
       const b = selectedId ? doc.elements.find((e) => e.id === selectedId)?.box : undefined;
       const mid = b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : viewCentre(v, frame);
       const next = zoom > 1 ? 1 : b ? zoomForBox(b.w, b.h, fit, frame) : 2;
-      if (focus) {
-        // A panel holds the view on the element: change the scale and let it stay there.
+      if (focus || held) {
+        // The view is held on the element: change the scale and let it stay there.
         centre.current = mid;
         setViewZoom(next);
       } else glideTo(clampView(viewAt(zoom > 1 ? viewCentre(v, frame) : mid, fit * next, frame), frame, canvas));
     },
+    follow: (r) => {
+      const stage = stageRef.current;
+      if (!stage || !held) return;
+      const { area } = held;
+      const dx = nudge(r.left, r.right, area.left, area.right);
+      const dy = nudge(r.top, r.bottom, area.top, area.bottom);
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+      stage.position({ x: stage.x() + dx, y: stage.y() + dy });
+      scheduleCull();
+      stage.batchDraw();
+    },
+    showSlide: (slide) => {
+      const v = viewNow();
+      if (!v || focus || held || moving.current) return;
+      glideTo(clampView(viewAt({ x: (slide + 0.5) * SLIDE_W, y: viewCentre(v, frame).y }, v.scale, frame), frame, canvas));
+    },
     reveal: (id) => {
       const v = viewNow();
       const box = doc.elements.find((e) => e.id === id)?.box;
-      if (!v || !box || focus || moving.current) return;
+      if (!v || !box || focus || held || moving.current) return;
       const b = boxBounds(box);
       const { x0, x1 } = visibleRange(v.x, width, v.scale, 0);
       if (b.minX >= x0 && b.maxX <= x1) return;
@@ -244,6 +273,8 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     },
   }));
 
+  /** The scale the view was last placed at. */
+  const placedScale = useRef(0);
   // Keep the view valid when the screen size, scale or slide count changes.
   const savedX = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -256,7 +287,30 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     }
     if (focus) {
       savedX.current ??= stage.x();
+      placedScale.current = scale;
       stage.position({ x: focus.x, y: focus.y });
+      cull();
+      transformerRef.current?.forceUpdate();
+      stage.batchDraw();
+      return;
+    }
+    const rescaled = placedScale.current !== scale;
+    placedScale.current = scale;
+    if (held) {
+      savedX.current ??= stage.x();
+      const { box: b, area } = held;
+      // The Zoom button was used: put the element in the middle of the free space first.
+      if (rescaled) {
+        stage.position({
+          x: (area.left + area.right) / 2 - ((b.minX + b.maxX) / 2) * scale,
+          y: (area.top + area.bottom) / 2 - ((b.minY + b.maxY) / 2) * scale,
+        });
+      }
+      const { x, y } = stage.position();
+      stage.position({
+        x: x + nudge(x + b.minX * scale, x + b.maxX * scale, area.left, area.right),
+        y: y + nudge(y + b.minY * scale, y + b.maxY * scale, area.top, area.bottom),
+      });
       cull();
       transformerRef.current?.forceUpdate();
       stage.batchDraw();
@@ -273,7 +327,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     cull();
     transformerRef.current?.forceUpdate();
     stage.batchDraw();
-  }, [frame, canvas, scale, zoom, doc.id, cull, stageRef, focus]);
+  }, [frame, canvas, scale, zoom, doc.id, cull, stageRef, focus, held]);
 
   // Re-cull after every document change (elements moved, slides added).
   useEffect(() => {
@@ -294,7 +348,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     const v = viewNow();
     if (!v) return;
     e.evt.preventDefault();
-    if (focus || moving.current) return;
+    if (focus || held || moving.current) return;
     const { deltaX, deltaY } = e.evt;
     if (e.evt.ctrlKey || e.evt.metaKey) {
       const at = stageRef.current?.getPointerPosition() ?? frameCentre(frame);
@@ -475,7 +529,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
   const isLineRef = useRef(false);
   isLineRef.current = isLine;
   /** The canvas swipes, except while the view is held on one element. */
-  const pannable = !focus;
+  const pannable = !focus && !held;
   // A selected photo in a template takes the pinch itself (PhotoFrameNode).
   const pinchesItself = !!selectedId && (freeform || (!swapId && !!fills[selectedId]));
   /** What the gesture listeners below need from the latest render. */

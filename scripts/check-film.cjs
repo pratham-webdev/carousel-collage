@@ -105,7 +105,7 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   // Narrow phone: the tray row still fits
   page = await open({ viewport: { width: 360, height: 740 } });
   await fill(page, 'that-was-3', 12); await selectFirst(page); await page.getByRole('button', { name: 'Film', exact: true }).tap(); await page.waitForTimeout(300);
-  await page.locator('.tray-zoom').first().tap(); await page.waitForTimeout(500);
+  await page.locator('.zoom-btn').tap(); await page.waitForTimeout(500);
   const row = await page.evaluate(() => { const r = document.querySelector('.tray-row'); return { fits: r.scrollWidth <= r.clientWidth, wrapped: [...r.querySelectorAll('.tray-zoom, .tray-done')].filter((e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect().height > 26 || e.scrollWidth > e.clientWidth; }).map((e) => e.textContent), right: Math.round(r.lastElementChild.getBoundingClientRect().right), cut: [...document.querySelectorAll('.dock .tool span')].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent) }; });
   ok(row.fits && row.wrapped.length === 0 && row.right <= 360 && row.cut.length === 0, `360 px screen: nothing wraps or gets cut (${JSON.stringify(row)})`);
   await shot(page, 'film-narrow');

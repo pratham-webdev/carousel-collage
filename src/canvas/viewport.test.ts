@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_ZOOM, VIEW_MARGIN, clampStageX, clampView, fitScale, stageY, viewAt, viewCentre, visibleRange, zoomAround, zoomForBox,
+  MAX_ZOOM, VIEW_MARGIN, clampStageX, clampView, fitScale, nudge, stageY, viewAt, viewCentre, visibleRange, withoutKeyboard, zoomAround, zoomForBox,
 } from "./viewport";
 
 describe("fitScale", () => {
@@ -96,5 +96,32 @@ describe("zoomed view", () => {
   it("zooms in on small elements as far as it goes, and a little on big ones", () => {
     expect(zoomForBox(60, 60, fit, frame)).toBe(MAX_ZOOM);
     expect(zoomForBox(1080, 1350, fit, frame)).toBe(1.5);
+  });
+});
+
+describe("nudge", () => {
+  it("leaves something in view where it is", () => expect(nudge(50, 90, 0, 100)).toBeCloseTo(0));
+  it("moves the least that brings it into view", () => {
+    expect(nudge(80, 130, 0, 100)).toBe(-30);
+    expect(nudge(-20, 30, 0, 100)).toBe(20);
+  });
+  it("lets something too big stay put while it fills the space", () => {
+    expect(nudge(-50, 150, 0, 100)).toBeCloseTo(0);
+    expect(nudge(40, 240, 0, 100)).toBe(-40);
+  });
+});
+
+describe("withoutKeyboard", () => {
+  const phone = { width: 412, height: 839, keyboard: false };
+  it("keeps the full height until the keyboard has gone", () => {
+    const open = withoutKeyboard(phone, 412, 520, true);
+    expect(open).toEqual({ width: 412, height: 839, keyboard: true });
+    expect(withoutKeyboard(open, 412, 520, false)).toBe(open);
+    expect(withoutKeyboard(open, 412, 839, false)).toEqual(phone);
+  });
+  it("follows any other change of size", () => {
+    expect(withoutKeyboard(phone, 412, 520, false).height).toBe(520);
+    expect(withoutKeyboard(phone, 839, 412, true)).toEqual({ width: 839, height: 412, keyboard: false });
+    expect(withoutKeyboard(phone, 412, 839, true)).toBe(phone);
   });
 });

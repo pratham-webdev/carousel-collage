@@ -4,9 +4,9 @@ import { useCloseRequest } from "../ui/useCloseRequest";
 import { endLiveEdit } from "./liveEdit";
 
 /**
- * A menu that grows up out of the tray (PLAN.md §5.3), joined to the dock tab
- * that opened it. It has no title bar or close button: the lit tab names it,
- * tapping the tab again closes it, and so do swiping the handle down, Back and Escape.
+ * A menu that grows up out of the tray (PLAN.md §5.3). It has no title bar or
+ * close button: the button that opened it stays marked and names it. Tapping that
+ * again closes it, and so do swiping the handle down, Back and Escape.
  */
 export function DropUp({ title, onClose, children, fixed = false }: {
   /** Accessible name; not shown. */

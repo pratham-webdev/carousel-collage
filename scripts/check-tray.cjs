@@ -41,6 +41,16 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     ok(tools === 5, `text dock has 5 tools (${tools})`);
     // Undo lives in the tray, not the top bar
     ok(await page.locator('.toolbar [aria-label="Undo"]').count() === 0 && await page.locator('.tray [aria-label="Undo"]').count() === 1, 'undo is in the tray, not the top bar');
+    // The bottom bar: same place whatever is selected, thumb-sized, and Done is clear of the tools
+    const corner = () => page.locator('.project-bar button').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }));
+    const row = () => page.evaluate(() => { const r = document.querySelector('.tray-row'); const k = [...r.children].map(c => c.getBoundingClientRect()); return r.scrollWidth <= r.clientWidth && k.every((b, i) => !i || b.left >= k[i - 1].right - 0.5) && k.at(-1).right <= innerWidth; });
+    const trayTop = () => page.evaluate(() => Math.round(document.querySelector('.tray').getBoundingClientRect().top));
+    const picked = await corner(), pickedTop = await trayTop();
+    ok(picked.length === 3 && picked.every(b => b[1] > vh * 0.9 && b[2] >= 100 && b[3] >= 44), `Slides, Settings and Export are at the very bottom (${JSON.stringify(picked)})`);
+    const gap = await page.evaluate(() => document.querySelector('.dock .tool').getBoundingClientRect().top - document.querySelector('.tray-done').getBoundingClientRect().bottom);
+    ok(gap >= 8, `Done is clear of the tools below it (${gap} px)`);
+    ok(vh - pickedTop <= 160, `the three bars take ${vh - pickedTop} px`);
+    ok(await row(), 'the row above the tools fits (text selected)');
     await shot(page, `t-${scheme}-main`);
     // Every menu: in thumb reach, joined tab, no title/X, tab closes it
     for (const [name, file] of [['Text style', 'style'], ['Text colour', 'colour'], [/^Font:/, 'font'], ['More for this text', 'more']]) {
@@ -52,7 +62,7 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
       ok(highest > vh * 0.55, `${file}: every control in the bottom 45% (highest at ${Math.round(highest / vh * 100)}% down)`);
       ok(box.height < vh * 0.45, `${file}: menu height ${Math.round(box.height / vh * 100)}% of screen`);
       ok(await page.locator('.dropup h3, .dropup [aria-label^="Close"]').count() === 0, `${file}: no title bar or close button`);
-      ok(await btn.getAttribute('aria-expanded') === 'true' && (await btn.getAttribute('class')).includes('tool-open'), `${file}: its dock button is the open tab`);
+      ok(await btn.getAttribute('aria-expanded') === 'true' && (await btn.getAttribute('class')).includes('tool-open'), `${file}: its dock button is marked as open`);
       const sel = (await S()).selectedId; const el = (await S()).doc.elements.find(e => e.id === sel);
       await shot(page, `t-${scheme}-${file}`);
       if (file === 'colour') ok(await page.getByText('From your photos').count() === 1, 'colour: shows colours from your photos');
@@ -105,13 +115,26 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     await shot(page, `t-${scheme}-photo-more`);
     await page.keyboard.press('Escape'); await page.waitForTimeout(100); // closes the menu
     await page.keyboard.press('Escape'); // then clears the selection
+    ok(JSON.stringify(await corner()) === JSON.stringify(picked) && await trayTop() === pickedTop, 'the bottom bar and the tray stay put when nothing is selected');
+    // The fullest row: Film on all beside Done, zoomed in, down to a 384 px phone
+    await page.evaluate(() => { const { doc, addElements, select, setLook } = window.__collage.store.getState(); const p = doc.elements.find(e => e.kind === 'photo'); addElements(Array.from({ length: 11 }, (_, i) => ({ ...p, id: 'many' + i }))); select(p.id); setLook([p.id], 'film'); });
+    await page.getByRole('button', { name: /^Film on all/ }).waitFor();
+    await page.getByRole('button', { name: 'Zoom in' }).click(); await page.waitForTimeout(400);
+    for (const width of [412, 390, 384]) { await page.setViewportSize({ width, height: vh }); await page.waitForTimeout(150); ok(await row(), `the row fits with Film on all 12 at ${width} px`); if (width !== 390) await shot(page, `t-${scheme}-film-${width}`); }
+    await page.setViewportSize({ width: 412, height: vh });
+    await page.getByRole('button', { name: /^Fit the slide/ }).click(); await page.waitForTimeout(400);
+    await page.locator('.tray [aria-label="Undo"]').click(); await page.locator('.tray [aria-label="Undo"]').click();
+    await page.evaluate(() => window.__collage.store.getState().select(null)); await page.waitForTimeout(100);
     // Slide indicator follows panning
-    const before = await page.locator('.tray-where').textContent();
+    const before = await page.locator('.project-bar button').first().textContent();
     await page.mouse.move(200, 300); await page.mouse.wheel(900, 0); await page.waitForTimeout(250);
-    const after = await page.locator('.tray-where').textContent();
+    const after = await page.locator('.project-bar button').first().textContent();
     ok(before !== after, `slide indicator follows the canvas ("${before}" → "${after}")`);
     // Appearance switch
-    await page.getByRole('button', { name: 'Project menu' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.waitForSelector('.dropup'); await page.waitForTimeout(350);
+    const tops = await page.locator('.dropup button').evaluateAll(els => els.map(e => e.getBoundingClientRect().top));
+    ok(Math.min(...tops) > vh * 0.55, `settings: every control in the bottom 45% (highest at ${Math.round(Math.min(...tops) / vh * 100)}% down)`);
     const other = scheme === 'light' ? 'Dark' : 'Light';
     await page.getByRole('radio', { name: other }).click();
     const attr = await page.evaluate(() => document.documentElement.dataset.theme);
@@ -120,6 +143,29 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     await shot(page, `t-${scheme}-appearance`);
     await page.getByRole('radio', { name: 'Auto' }).click();
     ok(await page.evaluate(() => !document.documentElement.dataset.theme && !localStorage.getItem('theme')), 'Auto follows the phone again');
+    // Slides: go to one, add one, remove it again
+    await page.getByRole('button', { name: /^Slides,/ }).click(); await page.waitForSelector('.slides img'); await page.waitForTimeout(400);
+    const at = async () => (await S()).viewSlide, count = async () => (await S()).doc.slideCount;
+    await page.getByRole('button', { name: 'Slide 1', exact: true }).click(); await page.waitForTimeout(500); ok(await at() === 0, 'Slides: tapping one goes to it');
+    const n1 = await count();
+    await page.getByRole('button', { name: 'Add slide' }).click(); await page.waitForTimeout(700); ok(await count() === n1 + 1 && await at() === n1, `Slides: Add makes a new last slide and goes to it (${await at()})`);
+    await shot(page, `t-${scheme}-slides`);
+    const st = await page.locator('.dropup button').evaluateAll(els => els.map(e => e.getBoundingClientRect().top)); ok(Math.min(...st) > vh * 0.55, 'Slides: every control in the bottom 45%');
+    await page.getByRole('button', { name: 'Remove last slide' }).click(); await page.waitForTimeout(300); ok(await count() === n1 && await at() === n1 - 1, 'Slides: Remove last takes it away again');
+    await page.keyboard.press('Escape');
+    // While typing or cropping, the bottom bar waits; one Done, always in the same corner
+    const done = () => page.locator('.tray-done').evaluate(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)].join(); });
+    const pid = (await S()).doc.elements.find(e => e.kind === 'photo').id;
+    await page.evaluate(id => window.__collage.store.getState().select(id), pid); await page.waitForTimeout(150); const d0 = await done();
+    await page.getByRole('button', { name: 'Crop photo' }).click(); await page.waitForTimeout(300);
+    ok(await done() === d0 && await page.locator('.project-bar button:disabled').count() === 3 && await page.getByRole('button', { name: 'Done' }).count() === 1, 'cropping: Done in the same corner, the bottom bar waits');
+    await shot(page, `t-${scheme}-crop`);
+    await page.getByRole('button', { name: 'Done' }).click(); ok((await S()).cropId === null && (await S()).selectedId === pid, 'cropping: Done ends the crop only');
+    await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(100);
+    // One menu at a time, and Export opens its sheet
+    await page.getByRole('button', { name: 'Add shape' }).click(); ok(await page.locator('.dropup').count() === 1 && await page.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded') === 'false', 'opening a tool closes Settings');
+    await page.keyboard.press('Escape');
+    await page.locator('.tray').getByRole('button', { name: 'Export' }).click(); await page.waitForSelector('dialog[open]'); ok(true, 'Export opens the export sheet');
     ok(errors.length === 0, errors.length ? `console errors: ${errors.join(' | ')}` : 'no console errors');
     await ctx.close();
   }
