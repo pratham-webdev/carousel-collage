@@ -4,12 +4,14 @@ import { coverScale } from "../model/photoFit";
 import type { PhotoFill, Template } from "../model/types";
 import { db } from "../storage/db";
 import {
-  canvasToBlob, photoIdsOnSlide, releaseCanvas, renderSlide, type SlideImages,
+  canvasToBlob, isOnSlide, photoIdsOnSlide, releaseCanvas, renderSlide, type SlideImages,
 } from "../render/renderSlide";
 
 export type ExportOptions = {
   doc: Template;
   fills: Record<string, PhotoFill>;
+  /** Which slides (0-based), in order. All of them if left out. */
+  slides?: number[];
   /** Output width of one slide: 2160 (2×, default) or 1080 (1×). */
   slideWidthPx: number;
   quality?: number;
@@ -27,8 +29,11 @@ export type ExportResult = {
   missingFonts: string[];
 };
 
+/** Every slide of a document, by index. */
+export const allSlides = (doc: Template) => Array.from({ length: doc.slideCount }, (_, i) => i);
+
 /**
- * Render every slide to a JPEG, one slide at a time (PLAN.md §6.1, §7.5):
+ * Render the chosen slides to JPEGs, one slide at a time (PLAN.md §6.1, §7.5):
  * - only photos on the current slide are decoded, at the size that slide needs,
  *   and freed once no later slide needs them;
  * - each slide's canvas is released before the next one;
@@ -37,22 +42,22 @@ export type ExportResult = {
  * A missing photo or font doesn't stop the export; the result says so.
  */
 export async function exportSlides(opts: ExportOptions): Promise<ExportResult> {
-  const { doc, fills, slideWidthPx, quality = 0.92, onProgress, signal } = opts;
+  const { doc, fills, slides = allSlides(opts.doc), slideWidthPx, quality = 0.92, onProgress, signal } = opts;
   const pxPerRpx = slideWidthPx / SLIDE_W;
   const out: ExportedSlide[] = [];
   const slidesMissingPhotos: number[] = [];
   performance.mark("export:start");
-  onProgress?.(0, doc.slideCount);
+  onProgress?.(0, slides.length);
   const missingFonts = [...new Set((await ensureFonts(fontsIn(doc))).map((f) => f.family))];
 
   // Decoded photos carried over to the next slide (photos that cross a seam).
   let carried = new Map<string, ImageBitmap>();
   try {
-    for (let i = 0; i < doc.slideCount; i++) {
+    for (const [n, i] of slides.entries()) {
       signal?.throwIfAborted();
       const { images, missing } = await decodeForSlide(doc, fills, i, pxPerRpx, carried);
       if (missing) slidesMissingPhotos.push(i);
-      const next = new Set(i + 1 < doc.slideCount ? photoIdsOnSlide(doc, fills, i + 1) : []);
+      const next = new Set(n + 1 < slides.length ? photoIdsOnSlide(doc, fills, slides[n + 1]) : []);
       const canvas = await renderSlide({ doc, fills, images, slide: i, slideWidthPx });
       try {
         out.push({ index: i, blob: await canvasToBlob(canvas, "image/jpeg", quality) });
@@ -65,7 +70,7 @@ export async function exportSlides(opts: ExportOptions): Promise<ExportResult> {
         if (next.has(id)) carried.set(id, bitmap as ImageBitmap);
         else (bitmap as ImageBitmap).close();
       }
-      onProgress?.(i + 1, doc.slideCount);
+      onProgress?.(n + 1, slides.length);
       await yieldToBrowser();
     }
   } finally {
@@ -177,7 +182,9 @@ export function slug(name: string) {
   );
 }
 
-/** Photo frames with no photo: worth a warning before export. */
-export function emptyFrameCount(doc: Template, fills: Record<string, PhotoFill>) {
-  return doc.elements.filter((el) => el.kind === "photoFrame" && !fills[el.id]).length;
+/** Photo frames with no photo on these slides: worth a warning before export. */
+export function emptyFrameCount(doc: Template, fills: Record<string, PhotoFill>, slides = allSlides(doc)) {
+  return doc.elements.filter(
+    (el) => el.kind === "photoFrame" && !fills[el.id] && slides.some((i) => isOnSlide(el, i)),
+  ).length;
 }

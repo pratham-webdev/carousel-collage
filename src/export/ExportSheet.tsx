@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { downloadBlob, timeStamp } from "../lib/download";
 import { useEditorStore } from "../store/editorStore";
-import { emptyFrameCount, exportSlides, exportWarnings, slideFileName, slug, type ExportedSlide } from "./exportSlides";
+import { allSlides, emptyFrameCount, exportSlides, exportWarnings, slideFileName, slug, type ExportedSlide } from "./exportSlides";
 import { plural } from "../lib/plural";
 import { tick } from "../ui/haptics";
+import { SlideChooser } from "./SlideChooser";
 
 type Props = { onClose: () => void };
 
@@ -14,7 +15,7 @@ type Phase =
   | { kind: "error"; message: string };
 
 /**
- * Export in two steps (PLAN.md §5.5): Render first, then Download or Share.
+ * Export in two steps (PLAN.md §5.5): choose slides and Render, then Download or Share.
  * Web Share needs a fresh tap, so it can't run at the end of a long render.
  */
 export function ExportSheet({ onClose }: Props) {
@@ -24,7 +25,8 @@ export function ExportSheet({ onClose }: Props) {
   const meta = useEditorStore((s) => s.meta);
   const doc = useEditorStore((s) => s.doc);
   const fills = useEditorStore((s) => s.fills);
-  const empty = emptyFrameCount(doc, fills);
+  const [chosen, setChosen] = useState(() => allSlides(doc));
+  const empty = emptyFrameCount(doc, fills, chosen);
 
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -39,9 +41,9 @@ export function ExportSheet({ onClose }: Props) {
     if (phase.kind !== "ready") return [];
     const stamp = timeStamp();
     return phase.slides.map(
-      (s) => new File([s.blob], slideFileName(meta.name, stamp, s.index, phase.slides.length), { type: "image/jpeg" }),
+      (s) => new File([s.blob], slideFileName(meta.name, stamp, s.index, doc.slideCount), { type: "image/jpeg" }),
     );
-  }, [phase, meta.name]);
+  }, [phase, meta.name, doc.slideCount]);
 
   const canShareFiles = files.length > 0 && typeof navigator.canShare === "function" && navigator.canShare({ files });
 
@@ -49,11 +51,12 @@ export function ExportSheet({ onClose }: Props) {
     const ctrl = new AbortController();
     abort.current = ctrl;
     const start = performance.now();
-    setPhase({ kind: "rendering", done: 0, total: doc.slideCount });
+    setPhase({ kind: "rendering", done: 0, total: chosen.length });
     try {
       const result = await exportSlides({
         doc,
         fills,
+        slides: chosen,
         slideWidthPx: 1080 * scale,
         signal: ctrl.signal,
         onProgress: (done, total) => setPhase({ kind: "rendering", done, total }),
@@ -67,10 +70,11 @@ export function ExportSheet({ onClose }: Props) {
   };
 
   const downloadAll = async () => {
+    if (phase.kind !== "ready") return;
     // Named again on each tap, so downloading the same export twice works too.
     const stamp = timeStamp();
     for (const [i, f] of files.entries()) {
-      downloadBlob(f, slideFileName(meta.name, stamp, i, files.length));
+      downloadBlob(f, slideFileName(meta.name, stamp, phase.slides[i].index, doc.slideCount));
       // A short gap so Chrome treats them as separate downloads.
       await new Promise((r) => setTimeout(r, 250));
     }
@@ -128,25 +132,22 @@ export function ExportSheet({ onClose }: Props) {
 
       {phase.kind === "setup" && (
         <>
-          <div className="seg" role="radiogroup" aria-label="Resolution">
-            <button role="radio" aria-checked={scale === 2} className={scale === 2 ? "on" : ""} onClick={() => setScale(2)}>
-              2× ({2160} px) <small>recommended</small>
-            </button>
-            <button role="radio" aria-checked={scale === 1} className={scale === 1 ? "on" : ""} onClick={() => setScale(1)}>
-              1× ({1080} px)
-            </button>
+          {doc.slideCount > 1 && <SlideChooser chosen={chosen} onChange={setChosen} />}
+          <div className="seg" role="radiogroup" aria-label="Width of each slide">
+            {([2, 1] as const).map((s) => (
+              <button key={s} role="radio" aria-checked={scale === s} className={scale === s ? "on" : ""} onClick={() => setScale(s)}>
+                {1080 * s} px
+              </button>
+            ))}
           </div>
-          <p className="muted small">
-            {plural(doc.slideCount, "slide")} as JPEG. Instagram shrinks uploads to about 1080 px wide; 2× stays sharper after
-            its compression.
-          </p>
+          <p className="muted small">2160 px stays sharper after Instagram's compression.</p>
           {empty > 0 && (
             <p className="warn small">
               {empty} frame{empty === 1 ? " is" : "s are"} still empty and will export as a plain box.
             </p>
           )}
-          <button className="btn btn-primary wide" onClick={render}>
-            Render {plural(doc.slideCount, "slide")}
+          <button className="btn btn-primary wide" onClick={render} disabled={chosen.length === 0}>
+            {renderLabel(chosen, doc.slideCount)}
           </button>
         </>
       )}
@@ -154,7 +155,7 @@ export function ExportSheet({ onClose }: Props) {
       {phase.kind === "rendering" && (
         <>
           <p>
-            Rendering slide {Math.min(phase.done + 1, phase.total)} of {phase.total}…
+            Rendering {Math.min(phase.done + 1, phase.total)} of {phase.total}…
           </p>
           <progress value={phase.done} max={phase.total} className="wide" />
           <button className="btn wide" onClick={() => abort.current?.abort()}>
@@ -182,11 +183,11 @@ export function ExportSheet({ onClose }: Props) {
           </div>
           {canShareFiles && (
             <button className="btn btn-primary wide" onClick={batch === null ? share : shareBatch}>
-              {batch === null ? "Share…" : `Share slides ${batch * 10 + 1}–${Math.min(files.length, batch * 10 + 10)}`}
+              {batch === null ? "Share…" : `Share ${batch * 10 + 1}–${Math.min(files.length, batch * 10 + 10)} of ${files.length}`}
             </button>
           )}
           <button className={`btn wide${canShareFiles ? "" : " btn-primary"}`} onClick={downloadAll}>
-            Download all ({plural(files.length, "file")})
+            {files.length === 1 ? "Download" : `Download all (${files.length} files)`}
           </button>
           <button className="btn wide" onClick={downloadZip}>
             Download as .zip
@@ -208,6 +209,13 @@ export function ExportSheet({ onClose }: Props) {
       )}
     </dialog>
   );
+}
+
+/** Names the slide when only one of several is chosen. */
+function renderLabel(chosen: number[], slideCount: number) {
+  if (chosen.length === 0) return "Choose a slide";
+  if (chosen.length === 1 && slideCount > 1) return `Render slide ${chosen[0] + 1}`;
+  return `Render ${plural(chosen.length, "slide")}`;
 }
 
 function SlidePreview({ file, index }: { file: File; index: number }) {

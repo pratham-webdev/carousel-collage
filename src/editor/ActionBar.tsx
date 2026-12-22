@@ -9,18 +9,14 @@ import { newTextElement } from "../canvas/textLayout";
 import { newFill, newFit } from "../model/photoFit";
 import type { Background, Element, ShapeElement, TextElement } from "../model/types";
 import { emptyFrameIds, uid, useEditorStore } from "../store/editorStore";
-import { ColourInput } from "./ColourInput";
 import { ColourPanel } from "./ColourPanel";
+import { ColourPicker } from "./ColourPicker";
 import { CropPanel } from "./CropPanel";
 import { DropUp } from "./DropUp";
 import { FontPicker } from "./FontPicker";
+import { redo, undo } from "./liveEdit";
 import { TextStylePanel } from "./TextStylePanel";
 import { Tool } from "./Tool";
-
-export const SWATCHES = [
-  "#000000", "#ffffff", "#f4f1ea", "#1d1b18", "#e0457b",
-  "#ff8a3d", "#ffd23f", "#3ddc97", "#3d7eff", "#8a5cff",
-];
 
 export const BACKGROUNDS: { label: string; bg: Background }[] = [
   { label: "Black", bg: { type: "solid", color: "#000000" } },
@@ -51,7 +47,6 @@ type Props = {
 function Bar({ children, menu, className = "" }: { children: React.ReactNode; menu?: React.ReactNode; className?: string }) {
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
-  const { undo, redo } = useEditorStore.temporal.getState();
   const viewSlide = useEditorStore((s) => s.viewSlide);
   const slideCount = useEditorStore((s) => s.doc.slideCount);
   return (
@@ -370,7 +365,18 @@ function ShapeMenu({ onDone, visibleCentre }: { onDone: () => void; visibleCentr
 function BackgroundMenu({ onDone }: { onDone: () => void }) {
   const bg = useEditorStore((s) => s.doc.background);
   const setBackground = useEditorStore((s) => s.setBackground);
-  const currentColor = bg.type === "solid" ? bg.color : "#000000";
+  const [custom, setCustom] = useState(false);
+  if (custom) {
+    return (
+      <DropUp title="Background colour" onClose={onDone}>
+        <ColourPicker
+          value={bg.type === "solid" ? bg.color : "#000000"}
+          onPick={(color) => setBackground({ type: "solid", color })}
+          onDone={() => setCustom(false)}
+        />
+      </DropUp>
+    );
+  }
   return (
     <div className="ab-menu" role="menu">
       {BACKGROUNDS.map((b) => (
@@ -387,10 +393,9 @@ function BackgroundMenu({ onDone }: { onDone: () => void }) {
           <span>{b.label}</span>
         </button>
       ))}
-      <label className="bg-chip bg-custom">
+      <button className="bg-chip bg-custom" role="menuitem" onClick={() => setCustom(true)}>
         <span>Custom</span>
-        <ColourInput value={currentColor} onPick={(color) => setBackground({ type: "solid", color })} />
-      </label>
+      </button>
     </div>
   );
 }

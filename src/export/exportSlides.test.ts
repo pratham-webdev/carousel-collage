@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { timeStamp } from "../lib/download";
-import { exportWarnings, slideFileName, slug } from "./exportSlides";
+import type { Element, Template } from "../model/types";
+import { allSlides, emptyFrameCount, exportWarnings, slideFileName, slug } from "./exportSlides";
 
 describe("file names", () => {
   it("are zero-padded so they sort in slide order", () => {
@@ -28,5 +29,20 @@ describe("exportWarnings", () => {
     const [photos, fonts] = exportWarnings({ slidesMissingPhotos: [0, 2], missingFonts: ["Lora"] });
     expect(photos).toContain("slides 1 and 3");
     expect(fonts).toContain("Lora couldn't be loaded");
+  });
+});
+
+describe("emptyFrameCount", () => {
+  const frame = (id: string, x: number, w = 500) =>
+    ({ kind: "photoFrame", id, box: { x, y: 0, w, h: 500, rotation: 0 } }) as Element;
+  // One frame on slide 1, one across slides 1 and 2, one on slide 3.
+  const doc = { slideCount: 3, elements: [frame("a", 100), frame("b", 900), frame("c", 2300)] } as Template;
+
+  it("counts only frames on the chosen slides, once each", () => {
+    expect(emptyFrameCount(doc, {}, [1])).toBe(1);
+    expect(emptyFrameCount(doc, {}, [0, 1])).toBe(2);
+    expect(emptyFrameCount(doc, {}, [])).toBe(0);
+    expect(emptyFrameCount(doc, {})).toBe(3);
+    expect(allSlides(doc)).toEqual([0, 1, 2]);
   });
 });

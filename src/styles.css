@@ -291,8 +291,8 @@ progress { height: 6px; accent-color: var(--accent); }
 }
 .swatch:active { transform: scale(0.9); }
 .swatch.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
-.swatch-custom { background: conic-gradient(#ff6b5e, #ffd23f, #3ddc97, #3d7eff, #8a5cff, #ff6b5e); position: relative; overflow: hidden; }
-.swatch-custom input, .bg-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.swatch-custom { background: conic-gradient(#ff6b5e, #ffd23f, #3ddc97, #3d7eff, #8a5cff, #ff6b5e); }
+.bg-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 .bg-chip {
   position: relative; min-width: 86px; height: 58px; padding: 0 8px; border-radius: var(--r-control); cursor: pointer;
   border: 0; box-shadow: inset 0 0 0 1px var(--swatch-edge);
@@ -323,6 +323,33 @@ progress { height: 6px; accent-color: var(--accent); }
 /* 40px swatches, seven to a row, the picker last. */
 .swatch-grid { display: grid; grid-template-columns: repeat(7, 40px); justify-content: space-between; gap: 12px 0; justify-items: center; padding: 4px 0; }
 .swatch-grid .swatch, .swatch-row .swatch { width: 40px; height: 40px; }
+
+/* The picker for any colour: a square of shades of one hue, then the hue itself */
+.shade {
+  position: relative; height: 104px; border-radius: var(--r-control); cursor: crosshair; touch-action: none; forced-color-adjust: none;
+  background: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, transparent), var(--hue);
+}
+.shade::after {
+  content: ""; position: absolute; left: clamp(12px, var(--x), 100% - 12px); top: clamp(12px, var(--y), 100% - 12px); width: 26px; height: 26px; margin: -13px;
+  border: 3px solid #fff; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.shade input { position: absolute; inset: 0; margin: 0; opacity: 0; pointer-events: none; }
+.shade:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hue { appearance: none; width: 100%; height: 36px; margin: -4px 0; background: transparent; cursor: pointer; forced-color-adjust: none; }
+.hue::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.hue::-moz-range-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.hue::-webkit-slider-thumb {
+  appearance: none; width: 28px; height: 28px; margin-top: -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.hue::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 1px 4px rgba(0, 0, 0, 0.35); }
+.picker-row { display: flex; align-items: center; gap: 8px; }
+.picker-row .btn { min-height: 44px; }
+.picker-row .btn-primary { margin-left: auto; }
+.hex {
+  width: 7rem; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-control);
+  background: var(--well); color: var(--ink); font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums;
+}
+.dropup:has(.shade) { max-height: min(42dvh, 310px); }
 
 /* Sliders: thin track filled with the accent, white thumb ringed in it */
 .slider { display: grid; grid-template-columns: 96px 1fr 64px; align-items: center; gap: 12px; min-height: 44px; }
@@ -368,6 +395,25 @@ progress { height: 6px; accent-color: var(--accent); }
 .font-row small { color: var(--muted); font-size: 0.75rem; }
 .font-row.on { background: var(--accent-soft); color: var(--accent); }
 .font-style .chips { flex: 1; min-width: 0; }
+
+/* Export: tick the slides to render */
+.pick-head { display: flex; align-items: center; justify-content: space-between; }
+.pick-head p { margin: 0; }
+.link-btn { min-height: 44px; margin: -10px 0; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.picks { display: flex; gap: 12px; overflow-x: auto; margin: 0 -18px; padding: 4px 18px; flex: none; }
+.pick { position: relative; flex: none; display: grid; gap: 6px; justify-items: center; font-size: 0.8125rem; cursor: pointer; }
+.pick-slide { display: block; width: calc(min(96px, 128px * var(--ratio))); aspect-ratio: var(--ratio); border-radius: 8px; background: var(--well); overflow: hidden; }
+.pick img { display: block; width: 100%; height: 100%; opacity: 0.4; transition: opacity 0.15s; }
+.pick:has(:checked) img { opacity: 1; }
+.pick:has(:checked) .pick-slide { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.pick input {
+  appearance: none; position: absolute; z-index: 1; top: 6px; right: 6px; width: 26px; height: 26px; margin: 0; display: grid; place-content: center;
+  border: 2px solid #fff; border-radius: 50%; background: rgba(0, 0, 0, 0.45); cursor: pointer;
+}
+.pick input:checked { background: var(--accent); }
+.pick input:checked::before {
+  content: ""; width: 11px; height: 6px; border: solid var(--on-accent); border-width: 0 0 2.5px 2.5px; transform: translateY(-2px) rotate(-45deg);
+}
 
 /* Export: the slides fan out once, the way they will swipe on Instagram */
 .export-strip { display: flex; gap: 3px; overflow-x: auto; padding: 6px 2px 10px; scrollbar-width: none; }
@@ -423,5 +469,7 @@ progress { height: 6px; accent-color: var(--accent); }
 /* High contrast mode drops shadows and backgrounds, which mark what's chosen here. */
 @media (forced-colors: active) {
   .swatch, .bg-chip { forced-color-adjust: none; }
+  .pick input:checked { forced-color-adjust: none; }
+  .pick:has(:checked) .pick-slide { outline: 2px solid Highlight; outline-offset: 2px; }
   .swatch.on, .bg-chip.on, .chip.on, .seg button.on, .font-row.on, .italic-toggle.on { outline: 2px solid Highlight; outline-offset: 2px; }
 }

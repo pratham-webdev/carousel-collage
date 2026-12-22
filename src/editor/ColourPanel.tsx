@@ -1,35 +1,18 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { DropUp } from "./DropUp";
+import { HEX } from "../lib/colour";
 import { photoColours } from "../photos/photoColours";
 import { useEditorStore } from "../store/editorStore";
-import { ColourInput } from "./ColourInput";
+import { ColourPicker } from "./ColourPicker";
+import { DropUp } from "./DropUp";
+import { Swatch } from "./Swatch";
 
-/** Two rows by the thumb: neutrals, then one strong shade per hue. Anything else: the picker at the end. */
-export const PALETTE = [
-  "#000000", "#ffffff", "#f4f1ea", "#1d1b18", "#8c8577", "#e0457b", "#b0204f",
-  "#ff8a3d", "#ffd23f", "#3ddc97", "#1b7f5a", "#3d7eff", "#8a5cff",
+/** The same in every project: seven true greys, then six solid colours with the picker after them. */
+const PALETTE: [color: string, name: string][] = [
+  ["#000000", "Black"], ["#333333", "Charcoal"], ["#666666", "Dark grey"], ["#999999", "Grey"],
+  ["#cccccc", "Light grey"], ["#eeeeee", "Pale grey"], ["#ffffff", "White"],
+  ["#e5342b", "Red"], ["#ff8a1f", "Orange"], ["#ffd21f", "Yellow"], ["#1f9d55", "Green"], ["#2563eb", "Blue"], ["#8b3fd9", "Purple"],
 ];
-
-const RECENT_KEY = "recent-colours";
-const HEX = /^#[0-9a-f]{6}$/i;
-
-function readRecent(): string[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
-    return Array.isArray(v) ? v.filter((c) => typeof c === "string" && HEX.test(c)).slice(0, 8) : [];
-  } catch {
-    return [];
-  }
-}
-
-function remember(c: string) {
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([c, ...readRecent().filter((x) => x !== c)].slice(0, 8)));
-  } catch {
-    // ignore
-  }
-}
 
 /** Colours taken from the photos in this project, for text and shapes that match them. */
 function usePhotoColours() {
@@ -42,58 +25,38 @@ function usePhotoColours() {
   return useState(() => photoColours(ids))[0];
 }
 
-/** The Colour menu: two rows of colours and a picker for any other, then colours from your photos, then recent ones. */
-export function ColourPanel({ title = "Colour", current, onPick, onClose }: {
+/** The Colour menu: the standard colours, then colours from your photos. + swaps them for a picker with every colour. */
+export function ColourPanel({ title = "Colour", current = "#000000", onPick, onClose }: {
   title?: string; current?: string; onPick: (color: string) => void; onClose: () => void;
 }) {
-  const [recent, setRecent] = useState(readRecent);
+  const [custom, setCustom] = useState(false);
   const fromPhotos = usePhotoColours();
-  const pick = (c: string) => {
-    onPick(c);
-    remember(c);
-    setRecent(readRecent());
-  };
-  const swatch = (c: string) => (
-    <button
-      key={c}
-      role="radio"
-      aria-checked={current?.toLowerCase() === c.toLowerCase()}
-      aria-label={c}
-      className={`swatch${current?.toLowerCase() === c.toLowerCase() ? " on" : ""}`}
-      style={{ background: c }}
-      onClick={() => pick(c)}
-    />
-  );
+  const now = current.toLowerCase();
+  const listed = PALETTE.some(([c]) => c === now) || fromPhotos.includes(now);
   return (
     <DropUp title={title} onClose={onClose}>
-      <div className="swatch-grid" role="radiogroup" aria-label="Palette">
-        {PALETTE.map(swatch)}
-        <label className="swatch swatch-custom" aria-label="Pick any colour" title="Pick any colour">
-          <Plus size={18} strokeWidth={2.6} aria-hidden />
-          <ColourInput
-            value={current && HEX.test(current) ? current : "#000000"}
-            onPick={onPick}
-            onDone={(c) => {
-              remember(c);
-              setRecent(readRecent());
-            }}
-          />
-        </label>
-      </div>
-      {fromPhotos.length > 0 && (
+      {custom ? (
+        <ColourPicker value={HEX.test(current) ? current : "#000000"} onPick={onPick} onDone={() => setCustom(false)} />
+      ) : (
         <>
-          <div className="dropup-label">From your photos</div>
-          <div className="swatch-row" role="radiogroup" aria-label="Colours from your photos">
-            {fromPhotos.map(swatch)}
+          <div className="swatch-grid" role="radiogroup" aria-label="Standard colours">
+            {PALETTE.map(([c, name]) => (
+              <Swatch key={c} color={c} name={name} on={c === now} onPick={onPick} />
+            ))}
+            <button className={`swatch swatch-custom${listed ? "" : " on"}`} aria-label="Pick any colour" title="Pick any colour" onClick={() => setCustom(true)}>
+              <Plus size={18} strokeWidth={2.6} aria-hidden />
+            </button>
           </div>
-        </>
-      )}
-      {recent.length > 0 && (
-        <>
-          <div className="dropup-label">Recent</div>
-          <div className="swatch-row" role="radiogroup" aria-label="Recent colours">
-            {recent.map(swatch)}
-          </div>
+          {fromPhotos.length > 0 && (
+            <>
+              <div className="dropup-label">From your photos</div>
+              <div className="swatch-row" role="radiogroup" aria-label="Colours from your photos">
+                {fromPhotos.map((c) => (
+                  <Swatch key={c} color={c} on={c === now} onPick={onPick} />
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
     </DropUp>

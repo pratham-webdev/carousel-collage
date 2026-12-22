@@ -38,6 +38,25 @@ export function endLiveEdit(owner?: unknown) {
   useEditorStore.setState({ doc, fills });
 }
 
+/** Drop the owner's live edit: the project goes back to how it was, with nothing to undo. */
+export function cancelLiveEdit(owner: unknown) {
+  if (!session || session.owner !== owner) return;
+  const start = session;
+  session = null;
+  if (useEditorStore.getState().meta === start.meta) useEditorStore.setState({ doc: start.doc, fills: start.fills });
+  useEditorStore.temporal.getState().resume();
+}
+
+/** Undo and redo. An edit still open (the colour picker) is closed first, so it is the step undone. */
+export function undo() {
+  endLiveEdit();
+  useEditorStore.temporal.getState().undo();
+}
+export function redo() {
+  endLiveEdit();
+  useEditorStore.temporal.getState().redo();
+}
+
 /** Props for an <input type="range"> that edits live as one undo step. */
 export function liveRangeProps() {
   const begin = (e: { currentTarget: EventTarget }) => beginLiveEdit(e.currentTarget);

@@ -49,9 +49,9 @@ Tap some text to select it, then use the tools at the bottom:
 - **Edit** opens the keyboard. A double tap on the text does the same.
 - **Font** has 23 Google Fonts, their weights and italics.
 - **Style** has size, line height, spacing and alignment. Drag a slider, or tap the number and type one.
-- **Colour** has a palette, colours taken from your own photos, and any colour you like.
+- **Colour** has greys from black to white, six solid colours, and colours taken from your own photos. Tap **+** for any other colour, and watch the text change as you drag.
 
-![The colour menu, with a palette and colours from the photos](docs/colour-*.webp "560x1141")
+![The colour menu, with the standard colours and colours from the photos](docs/colour-*.webp "560x1141")
 
 Changes show on the canvas as you make them. Tap the tool again, or swipe the menu down, to close it.
 
@@ -67,11 +67,12 @@ The **⋯** button at the top has the number of slides, light or dark mode, and 
 
 ## Export and post
 
-1. Tap **Export** and choose a size. 2× is the sharper one.
-2. Tap **Render**, then **Share** to send the slides straight to Instagram, or download them.
-3. In Instagram, pick the slides in order. The files are numbered.
+1. Tap **Export**. Every slide is ticked, so untick any you don't want, or tap **Clear all** and pick just one.
+2. Choose a width. 2160 px is the sharper one.
+3. Tap **Render**, then **Share** to send the slides straight to Instagram, or download them.
+4. In Instagram, pick the slides in order. Each file has its slide's number.
 
-![The finished slides in the export sheet, ready to share](docs/export-*.webp "560x1141")
+![The export sheet, with two of the three slides ticked](docs/export-*.webp "560x1141")
 
 ## Keep a backup
 
