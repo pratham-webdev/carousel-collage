@@ -202,7 +202,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
   2. Then pick one:
      - **"Download all":** saves `name-01.jpg … name-NN.jpg` to Downloads, where they appear in Google Photos and Gallery. On desktop, a single .zip.
      - **"Share":** `navigator.share({ files })` opens the Android share sheet, for example to Instagram. Check that `navigator.canShare({ files })` is true first. If one share fails, send batches of up to 10.
-- Files are zero-padded and numbered, so they sort in slide order when picked in Instagram.
+- File names carry the project name and the time of the download, so they never repeat (Chrome on Android stops on a repeated name). They are zero-padded and numbered, so they sort in slide order when picked in Instagram.
 - Optional (not built yet): the full panorama as one PNG.
 
 ### 5.6 Fonts (Google Fonts)

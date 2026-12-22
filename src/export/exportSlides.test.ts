@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { timeStamp } from "../lib/download";
 import { exportWarnings, slideFileName, slug } from "./exportSlides";
 
 describe("file names", () => {
   it("are zero-padded so they sort in slide order", () => {
-    expect(slideFileName("Summer notes", 0, 3)).toBe("summer-notes-01.jpg");
-    expect(slideFileName("Summer notes", 9, 20)).toBe("summer-notes-10.jpg");
+    expect(slideFileName("Summer notes", "2026-12-22-143507", 0, 3)).toBe("summer-notes-2026-12-22-143507-01.jpg");
+    expect(slideFileName("Summer notes", "2026-12-22-143507", 9, 20)).toBe("summer-notes-2026-12-22-143507-10.jpg");
+  });
+
+  it("change every second, so a later download never reuses a name", () => {
+    expect(timeStamp(new Date(2026, 0, 2, 3, 4, 5))).toBe("2026-01-02-030405");
+    expect(timeStamp(new Date(2026, 0, 2, 3, 4, 6))).toBe("2026-01-02-030406");
   });
 
   it("slug strips accents and symbols", () => {

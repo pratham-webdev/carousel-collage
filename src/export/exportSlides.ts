@@ -160,9 +160,10 @@ function yieldToBrowser(): Promise<void> {
   return new Promise((r) => setTimeout(r, 0));
 }
 
-export function slideFileName(projectName: string, index: number, total: number) {
+/** `summer-notes-2026-12-22-143507-01.jpg`: new for each `stamp`, and in slide order when sorted. */
+export function slideFileName(projectName: string, stamp: string, index: number, total: number) {
   const digits = Math.max(2, String(total).length);
-  return `${slug(projectName)}-${String(index + 1).padStart(digits, "0")}.jpg`;
+  return `${slug(projectName)}-${stamp}-${String(index + 1).padStart(digits, "0")}.jpg`;
 }
 
 export function slug(name: string) {

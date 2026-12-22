@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { dateStamp, downloadBlob } from "../lib/download";
+import { downloadBlob, timeStamp } from "../lib/download";
 import { useEditorStore } from "../store/editorStore";
 import { emptyFrameCount, exportSlides, exportWarnings, slideFileName, slug, type ExportedSlide } from "./exportSlides";
 import { tick } from "../ui/haptics";
@@ -29,8 +29,9 @@ export function ExportSheet({ onClose }: Props) {
 
   const files = useMemo(() => {
     if (phase.kind !== "ready") return [];
+    const stamp = timeStamp();
     return phase.slides.map(
-      (s) => new File([s.blob], slideFileName(meta.name, s.index, phase.slides.length), { type: "image/jpeg" }),
+      (s) => new File([s.blob], slideFileName(meta.name, stamp, s.index, phase.slides.length), { type: "image/jpeg" }),
     );
   }, [phase, meta.name]);
 
@@ -58,8 +59,10 @@ export function ExportSheet({ onClose }: Props) {
   };
 
   const downloadAll = async () => {
-    for (const f of files) {
-      downloadBlob(f, f.name);
+    // Named again on each tap, so downloading the same export twice works too.
+    const stamp = timeStamp();
+    for (const [i, f] of files.entries()) {
+      downloadBlob(f, slideFileName(meta.name, stamp, i, files.length));
       // A short gap so Chrome treats them as separate downloads.
       await new Promise((r) => setTimeout(r, 250));
     }
@@ -67,7 +70,7 @@ export function ExportSheet({ onClose }: Props) {
 
   const downloadZip = async () => {
     const { zipFiles } = await import("./zipFiles");
-    downloadBlob(await zipFiles(files), `${slug(meta.name)}-${dateStamp()}.zip`);
+    downloadBlob(await zipFiles(files), `${slug(meta.name)}-${timeStamp()}.zip`);
   };
 
   const share = async () => {

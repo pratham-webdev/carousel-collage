@@ -1,7 +1,7 @@
 import { BookOpen, DatabaseBackup, FolderInput, LayoutTemplate, ScrollText, SquarePlus, Workflow, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { dateStamp, downloadBlob } from "../lib/download";
+import { downloadBlob, timeStamp } from "../lib/download";
 import { cleanUpPhotos } from "../storage/photoLock";
 import { deleteProject, listProjects, type ProjectListItem } from "../storage/projects";
 
@@ -38,7 +38,7 @@ export default function HomePage() {
     try {
       // fflate loads only when a backup is made (PLAN.md §7.2).
       const { createBackup } = await import("../storage/backup");
-      downloadBlob(await createBackup(), `carousel-collage-backup-${dateStamp()}.zip`);
+      downloadBlob(await createBackup(), `carousel-collage-backup-${timeStamp()}.zip`);
     } catch (e) {
       window.alert(`Backup failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
