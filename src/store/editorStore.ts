@@ -52,6 +52,9 @@ export type EditorState = {
   /** The slide in the middle of the screen, 0-based. UI state, set by the canvas as it pans. */
   viewSlide: number;
   setViewSlide: (i: number) => void;
+  /** How far the canvas is zoomed in; 1 fits the slide. UI state, reset when a project opens. */
+  viewZoom: number;
+  setViewZoom: (zoom: number) => void;
   /** The text element being typed into (HTML overlay). UI state. */
   editingTextId: string | null;
   setEditingText: (id: string | null) => void;
@@ -95,6 +98,10 @@ export const useEditorStore = create<EditorState>()(
       setViewSlide: (i) => {
         if (get().viewSlide !== i) set({ viewSlide: i });
       },
+      viewZoom: 1,
+      setViewZoom: (zoom) => {
+        if (get().viewZoom !== zoom) set({ viewZoom: zoom });
+      },
       setPanelFocus: (id) => {
         if (get().panelFocusId !== id) set({ panelFocusId: id });
       },
@@ -117,6 +124,7 @@ export const useEditorStore = create<EditorState>()(
           selectedId: null,
           cropId: null,
           editingTextId: null,
+          viewZoom: 1,
         });
         const history = useEditorStore.temporal.getState();
         history.clear();

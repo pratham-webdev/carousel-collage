@@ -43,3 +43,54 @@ export function visibleRange(stageX: number, containerW: number, scale: number, 
   const pad = (x1 - x0) * overscan;
   return { x0: x0 - pad, x1: x1 + pad };
 }
+
+/** Zoom is a multiplier on the fitted view: 1 fits the slide. 3× shows about as much detail as the largest export. */
+export const MAX_ZOOM = 3;
+
+/** Where the stage sits: its position in screen px, and screen px per rpx. */
+export type View = { x: number; y: number; scale: number };
+/** The space the canvas is shown in: the stage, minus what the top bar and the tray cover. */
+export type Frame = { width: number; height: number; insetTop: number; insetBottom: number };
+type Size = { width: number; height: number };
+
+const bandHeight = (f: Frame) => Math.max(120, f.height - f.insetTop - f.insetBottom);
+
+/** The middle of the visible canvas, in screen px. */
+export function frameCentre(f: Frame): { x: number; y: number } {
+  return { x: f.width / 2, y: f.insetTop + bandHeight(f) / 2 };
+}
+
+/** Keep the canvas on screen. Up and down, it is centred until it is taller than the space it has. */
+export function clampView(view: View, f: Frame, canvas: Size): View {
+  const band = bandHeight(f);
+  const h = canvas.height * view.scale;
+  const top = f.insetTop + VIEW_MARGIN.top;
+  const lowest = f.insetTop + band - VIEW_MARGIN.bottom - h;
+  return {
+    scale: view.scale,
+    x: clampStageX(view.x, f.width, canvas.width * view.scale),
+    y: lowest >= top ? f.insetTop + stageY(band, h) : clamp(view.y, lowest, top),
+  };
+}
+
+/** Change the scale and keep the canvas point that was at `from` under `to` (screen px). */
+export function zoomAround(view: View, scale: number, from: { x: number; y: number }, to = from): View {
+  const k = scale / view.scale;
+  return { scale, x: to.x - (from.x - view.x) * k, y: to.y - (from.y - view.y) * k };
+}
+
+/** The canvas point (rpx) in the middle of the visible area, and the view that puts a point there. */
+export function viewCentre(view: View, f: Frame): { x: number; y: number } {
+  const c = frameCentre(f);
+  return { x: (c.x - view.x) / view.scale, y: (c.y - view.y) / view.scale };
+}
+export function viewAt(point: { x: number; y: number }, scale: number, f: Frame): View {
+  const c = frameCentre(f);
+  return { scale, x: c.x - point.x * scale, y: c.y - point.y * scale };
+}
+
+/** How far to zoom in for one element: big enough to work on, with its surroundings still in view. */
+export function zoomForBox(w: number, h: number, fit: number, f: Frame): number {
+  const z = Math.min((f.width * 0.6) / (w * fit), (bandHeight(f) * 0.5) / (h * fit));
+  return clamp(z, 1.5, MAX_ZOOM);
+}

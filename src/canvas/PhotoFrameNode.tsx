@@ -177,6 +177,8 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const wheelTimer = useRef(0);
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
     if (!active || !live.current) return;
+    // Ctrl + scroll zooms the canvas, except while cropping, when the view is held on the photo.
+    if ((e.evt.ctrlKey || e.evt.metaKey) && !handlers?.movable) return;
     e.cancelBubble = true;
     e.evt.preventDefault();
     live.current = clamp({ ...live.current, zoom: live.current.zoom * Math.exp(-e.evt.deltaY * 0.0015) });

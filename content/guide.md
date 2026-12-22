@@ -42,6 +42,14 @@ In a template, tap a photo, then **Adjust** to move, zoom and straighten it insi
 
 Drag an empty part of the canvas to move along the slides.
 
+## Zoom in for detail
+
+- Tap **Zoom** at the bottom to go in on whatever is selected. It turns into **Fit**, which brings the whole slide back.
+- With nothing selected, **pinch** the canvas to zoom, up to 300%, and drag to look around.
+- With something selected, a pinch resizes that instead, or zooms the photo in a template. Tap **Done** to let go of it first.
+
+On a computer, hold Ctrl and scroll. Photos can look a little soft up close. Your exports still use the originals.
+
 ## Change the text
 
 Tap some text to select it, then use the tools at the bottom:

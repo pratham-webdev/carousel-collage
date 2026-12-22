@@ -1,8 +1,8 @@
 import "./konvaSetup";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Group, Layer, Line, Stage, Transformer } from "react-konva";
 import Konva from "konva";
-import { SLIDE_W, boxBounds, canvasSize } from "../model/geometry";
+import { SLIDE_W, boxBounds, canvasSize, clamp } from "../model/geometry";
 import type { Element, PhotoFill, PhotoFit } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
 import { EditorHandlersProvider, type EditorHandlers } from "./editorContext";
@@ -13,7 +13,16 @@ import { snapBox } from "./snapping";
 import { withMeasuredHeight } from "./textLayout";
 import { tick } from "../ui/haptics";
 import { SELECT } from "./colors";
-import { VIEW_MARGIN, clampStageX, fitScale, stageY, visibleRange } from "./viewport";
+import {
+  MAX_ZOOM, VIEW_MARGIN, clampView, fitScale, frameCentre, viewAt, viewCentre, visibleRange, zoomAround, zoomForBox,
+  type Frame, type View,
+} from "./viewport";
+
+/** What the tray can ask of the canvas. */
+export type StageApi = {
+  /** Zoom to the selected element, or into the middle of the screen; when zoomed in, fit the slide again. */
+  toggleZoom: () => void;
+};
 
 type Props = {
   width: number;
@@ -23,12 +32,17 @@ type Props = {
   /** Screen px covered by the floating dock below the canvas. */
   insetBottom?: number;
   stageRef: React.RefObject<Konva.Stage | null>;
+  apiRef: React.RefObject<StageApi | null>;
   /** Tap on a photo frame (open the picker if it's empty). */
   onFrameTap: (frameId: string) => void;
 };
 
 const SNAP_PX = 8;
 const CROP_PANEL_PX = 300;
+/** Zoom below this counts as fitted, so a pinch back out ends exactly on the slide. */
+const ZOOM_SNAP = 1.05;
+/** A second finger this soon after the first means a pinch, even if the first already moved something. */
+const PINCH_GRACE_MS = 300;
 
 /**
  * The editor canvas, using the "large stage" pattern (PLAN.md §5.3 / §7.4):
@@ -39,7 +53,7 @@ const CROP_PANEL_PX = 300;
  *  - content: photos, text, shapes (culled to the visible range), plus the transformer
  *  - ui: slide guides, snap guides and selection, never exported
  */
-export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stageRef, onFrameTap }: Props) {
+export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stageRef, apiRef, onFrameTap }: Props) {
   const doc = useEditorStore((s) => s.doc);
   const fills = useEditorStore((s) => s.fills);
   const mode = useEditorStore((s) => s.meta.mode);
@@ -64,8 +78,10 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
   // The canvas fits in the band between the floating toolbar and dock.
   const bandH = Math.max(120, height - insetTop - insetBottom);
   const fit = fitScale(width, bandH, canvasW, canvasH);
-  const canvasScreenW = canvasW * fit;
-  const y = insetTop + stageY(bandH, canvasH * fit);
+  const zoom = useEditorStore((s) => s.viewZoom);
+  const setViewZoom = useEditorStore((s) => s.setViewZoom);
+  const frame = useMemo<Frame>(() => ({ width, height, insetTop, insetBottom }), [width, height, insetTop, insetBottom]);
+  const canvas = useMemo(() => ({ width: canvasW, height: canvasH }), [canvasW, canvasH]);
 
   // While typing, zoom to the text so it stays big and visible above the phone keyboard.
   // While cropping, zoom to the photo in the space above the crop panel.
@@ -82,19 +98,20 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     const bh = b.maxY - b.minY;
     if (cropping) {
       // The drop-up covers roughly the bottom 300 px of the canvas area. Cropping zooms
-      // to the photo; style panels only pan, so size changes still look like size changes.
+      // to the photo; style panels only pan, so size changes still look like size changes
+      // and your own zoom is kept.
       const avail = Math.max(160, height - insetTop - insetBottom - CROP_PANEL_PX);
       const s = panelOnly
-        ? fit
+        ? fit * zoom
         : Math.min(fit * 3, Math.max(fit * 0.6, Math.min((width * 0.78) / bw, (avail * 0.7) / bh)));
       return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: insetTop + avail / 2 - (b.minY + bh / 2) * s };
     }
     const s = Math.min(fit * 3, Math.max(fit, Math.min((width - 32) / bw, (height * 0.6) / bh)));
     const top = Math.max(insetTop, Math.min(height * 0.3, height - bh * s - 12));
     return { scale: s, x: width / 2 - (b.minX + bw / 2) * s, y: top - b.minY * s };
-  }, [focusBox, cropping, panelOnly, fit, width, height, insetTop, insetBottom]);
-  /** The scale on screen: the fitted view, or the zoomed-in typing view. */
-  const scale = focus?.scale ?? fit;
+  }, [focusBox, cropping, panelOnly, fit, zoom, width, height, insetTop, insetBottom]);
+  /** The scale on screen: your own zoom, or the view held on one element. A gesture runs ahead of it. */
+  const scale = focus?.scale ?? fit * zoom;
   // The first positioning of a document starts at the left margin.
   const positionedDoc = useRef<string | null>(null);
 
@@ -110,10 +127,11 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     const stage = stageRef.current;
     const layer = contentRef.current;
     if (!stage || !layer) return;
-    const { x0, x1 } = visibleRange(stage.x(), width, scale);
+    const live = stage.scaleX();
+    const { x0, x1 } = visibleRange(stage.x(), width, live);
     // Which slide sits in the middle of the screen, for the tray's "Slide 2 of 4".
     const st = useEditorStore.getState();
-    const mid = Math.floor((width / 2 - stage.x()) / scale / SLIDE_W);
+    const mid = Math.floor((width / 2 - stage.x()) / live / SLIDE_W);
     st.setViewSlide(Math.min(st.doc.slideCount - 1, Math.max(0, mid)));
     for (const node of layer.getChildren()) {
       const b = bounds.get(node.id());
@@ -121,7 +139,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
       const keep = node.isDragging() || node.id() === selectedId;
       node.visible(keep || overlapsRange(b.minX, b.maxX, x0, x1));
     }
-  }, [bounds, scale, width, stageRef, selectedId]);
+  }, [bounds, width, stageRef, selectedId]);
 
   const cullFrame = useRef(0);
   const scheduleCull = useCallback(() => {
@@ -135,11 +153,93 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
 
   useEffect(() => () => cancelAnimationFrame(cullFrame.current), []);
 
-  // Keep the stage position valid when the screen size, scale or slide count changes.
+  // ----- the view: where the canvas sits and how far it is zoomed -----
+  const viewNow = useCallback((): View | null => {
+    const stage = stageRef.current;
+    return stage && { x: stage.x(), y: stage.y(), scale: stage.scaleX() };
+  }, [stageRef]);
+  /** The canvas point in the middle of the screen while zoomed in, to come back to after a resize or a panel. */
+  const centre = useRef({ x: 0, y: 0 });
+  /** Move the stage straight away, without a React render. */
+  const applyView = useCallback(
+    (next: View) => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      const v = clampView(next, frame, canvas);
+      stage.scale({ x: v.scale, y: v.scale });
+      stage.position({ x: v.x, y: v.y });
+      centre.current = viewCentre(v, frame);
+      scheduleCull();
+      stage.batchDraw();
+    },
+    [stageRef, frame, canvas, scheduleCull],
+  );
+  /** Tell React how a gesture ended, so handles, guides and the zoom button match. */
+  const settleView = useCallback(() => {
+    const v = viewNow();
+    if (!v) return;
+    const z = v.scale / fit;
+    if (z < ZOOM_SNAP) {
+      applyView(zoomAround(v, fit, frameCentre(frame)));
+      setViewZoom(1);
+    } else setViewZoom(z);
+  }, [viewNow, applyView, fit, frame, setViewZoom]);
+
+  /** A pinch or a zoom animation is moving the stage: renders must leave the view alone. */
+  const moving = useRef(false);
+  const glideFrame = useRef(0);
+  const glideTo = (target: View) => {
+    const from = viewNow();
+    if (!from) return;
+    cancelAnimationFrame(glideFrame.current);
+    const a = viewCentre(from, frame);
+    const b = viewCentre(target, frame);
+    const ms = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240;
+    const start = performance.now();
+    moving.current = true;
+    const step = (now: number) => {
+      const t = ms ? clamp((now - start) / ms, 0, 1) : 1;
+      const e = 1 - (1 - t) ** 3;
+      const s = from.scale * (target.scale / from.scale) ** e;
+      applyView(viewAt({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }, s, frame));
+      if (t < 1) glideFrame.current = requestAnimationFrame(step);
+      else endGlide();
+    };
+    glideFrame.current = requestAnimationFrame(step);
+  };
+  const endGlide = useCallback(() => {
+    cancelAnimationFrame(glideFrame.current);
+    if (!moving.current) return;
+    moving.current = false;
+    settleView();
+  }, [settleView]);
+  useEffect(() => () => cancelAnimationFrame(glideFrame.current), []);
+
+  useImperativeHandle(apiRef, () => ({
+    toggleZoom: () => {
+      const v = viewNow();
+      if (!v || moving.current) return;
+      const b = selectedId ? doc.elements.find((e) => e.id === selectedId)?.box : undefined;
+      const mid = b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : viewCentre(v, frame);
+      const next = zoom > 1 ? 1 : b ? zoomForBox(b.w, b.h, fit, frame) : 2;
+      if (focus) {
+        // A panel holds the view on the element: change the scale and let it stay there.
+        centre.current = mid;
+        setViewZoom(next);
+      } else glideTo(clampView(viewAt(zoom > 1 ? viewCentre(v, frame) : mid, fit * next, frame), frame, canvas));
+    },
+  }));
+
+  // Keep the view valid when the screen size, scale or slide count changes.
   const savedX = useRef<number | null>(null);
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
+    if (moving.current) {
+      // React may just have put its own, older scale back.
+      cull();
+      return;
+    }
     if (focus) {
       savedX.current ??= stage.x();
       stage.position({ x: focus.x, y: focus.y });
@@ -148,18 +248,18 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
       stage.batchDraw();
       return;
     }
-    if (savedX.current !== null) {
-      stage.x(savedX.current);
-      savedX.current = null;
-    }
     const fresh = positionedDoc.current !== doc.id;
     positionedDoc.current = doc.id;
-    const x = fresh ? VIEW_MARGIN.side : stage.x();
-    stage.position({ x: clampStageX(x, width, canvasScreenW), y });
+    const x = fresh ? VIEW_MARGIN.side : (savedX.current ?? stage.x());
+    savedX.current = null;
+    // Fitted, the place along the slides is kept; zoomed in, the point in the middle.
+    const next = zoom > 1 && !fresh ? viewAt(centre.current, scale, frame) : { x, y: 0, scale };
+    const v = clampView(next, frame, canvas);
+    stage.position({ x: v.x, y: v.y });
     cull();
     transformerRef.current?.forceUpdate();
     stage.batchDraw();
-  }, [width, canvasScreenW, y, doc.id, cull, stageRef, focus]);
+  }, [frame, canvas, scale, zoom, doc.id, cull, stageRef, focus]);
 
   // Re-cull after every document change (elements moved, slides added).
   useEffect(() => {
@@ -168,19 +268,33 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
   }, [cull]);
 
   const dragBound = useCallback(
-    (pos: Konva.Vector2d) => ({ x: clampStageX(pos.x, width, canvasScreenW), y }),
-    [width, canvasScreenW, y],
+    (pos: Konva.Vector2d) => {
+      const v = clampView({ ...pos, scale }, frame, canvas);
+      return { x: v.x, y: v.y };
+    },
+    [scale, frame, canvas],
   );
 
+  const wheelEnd = useRef(0);
   const handleWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
-    const stage = stageRef.current;
-    if (!stage) return;
+    const v = viewNow();
+    if (!v) return;
     e.evt.preventDefault();
-    const delta = Math.abs(e.evt.deltaX) > Math.abs(e.evt.deltaY) ? e.evt.deltaX : e.evt.deltaY;
-    stage.x(clampStageX(stage.x() - delta, width, canvasScreenW));
-    cull();
-    stage.batchDraw();
+    if (focus || moving.current) return;
+    const { deltaX, deltaY } = e.evt;
+    if (e.evt.ctrlKey || e.evt.metaKey) {
+      const at = stageRef.current?.getPointerPosition() ?? frameCentre(frame);
+      // A mouse wheel moves in steps of about 100, a trackpad pinch in steps of a few.
+      const by = Math.exp(-clamp(deltaY, -50, 50) * 0.006);
+      applyView(zoomAround(v, clamp(v.scale * by, fit, fit * MAX_ZOOM), at));
+      window.clearTimeout(wheelEnd.current);
+      wheelEnd.current = window.setTimeout(settleView, 150);
+      return;
+    }
+    if (zoom > 1) applyView({ ...v, x: v.x - deltaX, y: v.y - deltaY });
+    else applyView({ ...v, x: v.x - (Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY) });
   };
+  useEffect(() => () => window.clearTimeout(wheelEnd.current), []);
 
   // ----- snapping guides (drawn imperatively during a drag) -----
   const showGuides = useCallback(
@@ -216,6 +330,8 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     [freeform, doc, scale, showGuides],
   );
 
+  /** Set while a drag that turned out to be a pinch is taken back. */
+  const undoDrag = useRef(false);
   const onSelect = useCallback((id: string) => select(id), [select]);
   const onDragBegin = useCallback(
     (id: string) => {
@@ -228,7 +344,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
     (id: string, x: number, y: number) => {
       setDraggingId(null);
       showGuides([], []);
-      commitBox(id, { x, y });
+      if (!undoDrag.current) commitBox(id, { x, y });
     },
     [commitBox, showGuides],
   );
@@ -326,69 +442,142 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
   const isLine = selected?.kind === "shape" && selected.shape === "line";
   const isText = selected?.kind === "text";
 
-  // ----- two-finger pinch on the selected element: resize (keeping its ratio) and rotate -----
+  // ----- two fingers: resize and rotate what is selected, or zoom and move the canvas -----
+  // What is selected decides, wherever the fingers are, so small things stay easy to pinch.
   const pinch = useRef<{
     pointers: Map<number, { x: number; y: number }>;
-    start?: { dist: number; angle: number; scale: number; rotation: number };
-  }>({ pointers: new Map() });
+    /** The two fingers of the pinch; a third is ignored. */
+    ids?: [number, number];
+    element?: { node: Konva.Node; dist: number; angle: number; scale: number; rotation: number };
+    canvas?: { dist: number; mid: { x: number; y: number }; view: View };
+    /** What was selected, and whether the canvas could be pinched, when the first finger landed. */
+    first: { at: number; selectedId: string | null; canZoom: boolean };
+  }>({ pointers: new Map(), first: { at: 0, selectedId: null, canZoom: false } });
   const transformEndRef = useRef<() => void>(() => {});
   const isLineRef = useRef(false);
   isLineRef.current = isLine;
   /** The canvas swipes, except while the view is held on one element. */
   const pannable = !focus;
-  const pannableRef = useRef(pannable);
-  pannableRef.current = pannable;
+  // A selected photo in a template takes the pinch itself (PhotoFrameNode).
+  const pinchesItself = !!selectedId && (freeform || !!fills[selectedId]);
+  /** What the gesture listeners below need from the latest render. */
+  const now = useRef({ pannable, canZoom: false, fit, applyView, settleView, endGlide, select, doc });
+  now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc };
+  /** The fingers of a canvas pinch are still down, or just lifted: ignore the taps they cause. */
+  const ignoreTaps = useRef(false);
 
   useEffect(() => {
     const stage = stageRef.current;
     const el = stage?.container();
     if (!stage || !el) return;
     const p = pinch.current;
+    let wakeTimer = 0;
     const node = () => transformerRef.current?.nodes()[0];
     const geometry = () => {
-      const [a, b] = [...p.pointers.values()];
-      return { dist: Math.hypot(b.x - a.x, b.y - a.y), angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI };
+      const [a, b] = (p.ids ?? []).map((id) => p.pointers.get(id)!);
+      const box = el.getBoundingClientRect();
+      return {
+        dist: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+        angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI,
+        mid: { x: (a.x + b.x) / 2 - box.left, y: (a.y + b.y) / 2 - box.top },
+      };
+    };
+    const wake = () => {
+      window.clearTimeout(wakeTimer);
+      if (!ignoreTaps.current) return;
+      ignoreTaps.current = false;
+      stage.listening(true);
+      stage.draggable(now.current.pannable);
+      stage.batchDraw();
+    };
+    /** The first finger may have begun to move something before the second landed: put it back. */
+    const takeBackDrag = () => {
+      undoDrag.current = true;
+      for (const n of contentRef.current?.getChildren((c) => c.draggable()) ?? []) {
+        const moved = n.isDragging();
+        // Switching it off also drops a drag that is waiting for the finger to move.
+        n.draggable(false);
+        n.draggable(true);
+        const box = moved && now.current.doc.elements.find((e) => e.id === n.id())?.box;
+        if (box) n.position({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
+      }
+      undoDrag.current = false;
+      if (useEditorStore.getState().selectedId !== p.first.selectedId) now.current.select(p.first.selectedId);
     };
     const onDown = (e: PointerEvent) => {
+      now.current.endGlide();
       if (e.pointerType !== "touch") return;
+      if (p.pointers.size === 0) {
+        wake();
+        p.first = { at: e.timeStamp, selectedId: useEditorStore.getState().selectedId, canZoom: now.current.canZoom };
+      }
       p.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const n = node();
-      if (p.pointers.size === 2 && n) {
-        // The first finger may have started dragging the element or the stage: stop both.
-        n.stopDrag();
-        stage.stopDrag();
-        stage.draggable(false);
-        const g = geometry();
-        p.start = { ...g, scale: n.scaleX(), rotation: n.rotation() };
+      if (p.pointers.size !== 2) return;
+      p.ids = [...p.pointers.keys()] as [number, number];
+      const g = geometry();
+      const early = e.timeStamp - p.first.at < PINCH_GRACE_MS;
+      const movingItem = !!contentRef.current?.getChildren((n) => n.isDragging()).length;
+      const canvasPinch = p.first.canZoom && (early || !movingItem);
+      const n = early && p.first.selectedId ? contentRef.current?.findOne(`#${p.first.selectedId}`) : node();
+      // Nothing to pinch, or a template photo, which handles its own.
+      if (!canvasPinch && (!n || !node())) return;
+      if (canvasPinch || early) takeBackDrag();
+      else n?.stopDrag();
+      stage.stopDrag();
+      stage.draggable(false);
+      // Nothing else on the canvas should react to these fingers until they are all up.
+      stage.listening(false);
+      ignoreTaps.current = true;
+      if (canvasPinch) {
+        moving.current = true;
+        p.canvas = { dist: g.dist, mid: g.mid, view: { x: stage.x(), y: stage.y(), scale: stage.scaleX() } };
+      } else if (n) {
+        p.element = { node: n, dist: g.dist, angle: g.angle, scale: n.scaleX(), rotation: n.rotation() };
       }
     };
     const onMove = (e: PointerEvent) => {
       if (!p.pointers.has(e.pointerId)) return;
       p.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const n = node();
-      if (!p.start || p.pointers.size !== 2 || !n) return;
+      if (!p.ids?.includes(e.pointerId) || (!p.canvas && !p.element)) return;
       e.preventDefault();
       const g = geometry();
-      const k = Math.max(0.05, (p.start.scale * g.dist) / Math.max(1, p.start.dist));
+      if (p.canvas) {
+        const { fit, applyView } = now.current;
+        const s = clamp((p.canvas.view.scale * g.dist) / p.canvas.dist, fit, fit * MAX_ZOOM);
+        applyView(zoomAround(p.canvas.view, s, p.canvas.mid, g.mid));
+        return;
+      }
+      if (!p.element) return;
+      const n = p.element.node;
+      const k = Math.max(0.05, (p.element.scale * g.dist) / p.element.dist);
       // Lines only get longer or shorter; everything else scales evenly.
       n.scale({ x: k, y: isLineRef.current ? 1 : k });
-      n.rotation(p.start.rotation + g.angle - p.start.angle);
+      n.rotation(p.element.rotation + g.angle - p.element.angle);
       transformerRef.current?.forceUpdate();
       n.getLayer()?.batchDraw();
     };
     const onUp = (e: PointerEvent) => {
       if (!p.pointers.delete(e.pointerId)) return;
-      if (p.start && p.pointers.size < 2) {
-        p.start = undefined;
-        stage.draggable(pannableRef.current);
-        transformEndRef.current();
+      if (p.ids?.includes(e.pointerId)) {
+        p.ids = undefined;
+        if (p.canvas) {
+          p.canvas = undefined;
+          moving.current = false;
+          now.current.settleView();
+        } else if (p.element) {
+          p.element = undefined;
+          transformEndRef.current();
+        }
       }
+      // After the canvas has seen this finger lift, so it doesn't count as a tap.
+      if (p.pointers.size === 0 && ignoreTaps.current) wakeTimer = window.setTimeout(wake, 60);
     };
     el.addEventListener("pointerdown", onDown, { capture: true });
     window.addEventListener("pointermove", onMove, { passive: false });
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     return () => {
+      window.clearTimeout(wakeTimer);
       el.removeEventListener("pointerdown", onDown, { capture: true });
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -410,11 +599,14 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, stag
       draggable={pannable}
       dragBoundFunc={dragBound}
       onDragMove={(e) => {
-        if (e.target === e.target.getStage()) scheduleCull();
+        if (e.target !== e.target.getStage()) return;
+        const v = viewNow();
+        if (v) centre.current = viewCentre(v, frame);
+        scheduleCull();
       }}
       onWheel={handleWheel}
       onPointerClick={(e) => {
-        if (e.target === e.target.getStage()) select(null);
+        if (e.target === e.target.getStage() && !ignoreTaps.current) select(null);
       }}
       style={{ touchAction: "none" }}
     >

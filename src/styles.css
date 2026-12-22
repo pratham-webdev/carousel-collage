@@ -234,6 +234,10 @@ progress { height: 6px; accent-color: var(--accent); }
 .tray-row { display: flex; align-items: center; gap: 2px; min-height: 48px; padding: 4px max(8px, env(safe-area-inset-right)) 2px max(6px, env(safe-area-inset-left)); }
 .tray-row .tb-btn { height: 40px; }
 .tray-where { margin-left: auto; padding-right: 8px; font-size: 0.8125rem; color: var(--muted); }
+.tray-zoom, .tray-done { min-height: 40px; border: 0; cursor: pointer; color: var(--accent); font-size: 0.875rem; font-weight: 600; }
+.tray-zoom { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding: 0 14px; border-radius: 999px; background: var(--accent-soft); }
+.tray-done { margin-left: auto; min-width: 44px; padding: 0 12px; border-radius: var(--r-control); background: transparent; }
+.tray-zoom:active, .tray-done:active { background: var(--fill-2); }
 .dock {
   display: flex; align-items: stretch; gap: 2px;
   padding: 0 max(6px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
