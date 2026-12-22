@@ -37,6 +37,7 @@ src/
   app/        routes (Home is eager, the editor is lazy-loaded)
   canvas/     Konva stage, element rendering, slide guides, viewport math
   editor/     editor page (toolbar, shortcuts)
+  diagram/    "How this app works": the app's flows, drawn with React Flow
   model/      types (rpx units), geometry, schema migration
   store/      Zustand store with undo/redo (zundo)
   storage/    IndexedDB (Dexie): projects, photos, backup/restore

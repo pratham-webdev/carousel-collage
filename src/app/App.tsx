@@ -7,6 +7,7 @@ const EditorPage = lazy(() => import("../editor/EditorPage"));
 const NewProjectPage = lazy(() => import("./NewProjectPage"));
 const MakePage = lazy(() => import("./MakePage"));
 const TemplatesPage = lazy(() => import("./TemplatesPage"));
+const HowItWorksPage = lazy(() => import("../diagram/HowItWorksPage"));
 
 export function App() {
   return (
@@ -19,6 +20,7 @@ export function App() {
           <Route path="/make" element={<MakePage />} />
           <Route path="/templates" element={<TemplatesPage />} />
           <Route path="/p/:projectId" element={<EditorPage />} />
+          <Route path="/how-it-works" element={<HowItWorksPage />} />
           <Route path="*" element={<HomePage />} />
         </Routes>
       </Suspense>

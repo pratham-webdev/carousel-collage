@@ -19,6 +19,7 @@ import { ActionBar } from "./ActionBar";
 import { layoutNewPhotos } from "./freeformLayout";
 import { useAutosave, type SaveStatus } from "./useAutosave";
 import { setTheme, useTheme } from "../ui/theme";
+import { useElementSize } from "../ui/useElementSize";
 
 const PERF_KEY = "perf-overlay";
 
@@ -381,25 +382,4 @@ function useChromeInsets(toolbarRef: React.RefObject<HTMLElement | null>, size: 
     setInsets((prev) => (prev.top === top && prev.bottom === Math.min(bottom, 180) ? prev : { top, bottom: Math.min(bottom, 180) }));
   }, [toolbarRef, size]);
   return insets;
-}
-
-function useElementSize(ref: React.RefObject<HTMLElement | null>) {
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const update = () => {
-      const r = el.getBoundingClientRect();
-      setSize((prev) =>
-        prev && prev.width === Math.round(r.width) && prev.height === Math.round(r.height)
-          ? prev
-          : { width: Math.round(r.width), height: Math.round(r.height) },
-      );
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
-  return size;
 }

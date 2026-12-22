@@ -1,4 +1,4 @@
-import { DatabaseBackup, FolderInput, LayoutTemplate, SquarePlus, X } from "lucide-react";
+import { DatabaseBackup, FolderInput, LayoutTemplate, SquarePlus, Workflow, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { dateStamp, downloadBlob } from "../lib/download";
@@ -111,6 +111,11 @@ export default function HomePage() {
         </div>
         <input ref={restoreRef} type="file" accept=".zip,application/zip" hidden onChange={onRestore} />
       </section>
+
+      <Link className="home-how" to="/how-it-works">
+        <Workflow size={18} aria-hidden />
+        How this app works
+      </Link>
     </main>
   );
 }
