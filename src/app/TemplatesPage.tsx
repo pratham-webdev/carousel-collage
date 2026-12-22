@@ -13,11 +13,25 @@ const PREVIEW_H = 200;
 /** Template picker (PLAN.md §5.2): filter by slide count, aspect and tag. */
 export default function TemplatesPage() {
   const [entries, setEntries] = useState<TemplateEntry[] | null>(null);
+  const [damaged, setDamaged] = useState<string[]>([]);
+  const [failed, setFailed] = useState(false);
   const [count, setCount] = useState<(typeof COUNTS)[number]>("Any");
   const [aspect, setAspect] = useState<"Any" | Aspect>("Any");
   const [query, setQuery] = useState("");
 
-  const refresh = () => void listAllTemplates().then(setEntries);
+  const refresh = () => {
+    listAllTemplates().then(
+      (list) => {
+        setEntries(list.entries);
+        setDamaged(list.damaged);
+        setFailed(false);
+      },
+      (err: unknown) => {
+        console.error("Couldn't list templates", err);
+        setFailed(true);
+      },
+    );
+  };
   useEffect(refresh, []);
 
   const shown = useMemo(() => {
@@ -34,6 +48,12 @@ export default function TemplatesPage() {
     if (!window.confirm(`Delete the template “${e.template.name}”? Projects made from it stay.`)) return;
     await deleteUserTemplate(e.template.id);
     forgetTemplateThumbnail(e.template.id);
+    refresh();
+  };
+
+  const onDeleteDamaged = async () => {
+    if (!window.confirm("Delete the templates that can't be opened? Your projects stay.")) return;
+    await Promise.all(damaged.map(deleteUserTemplate));
     refresh();
   };
 
@@ -73,7 +93,18 @@ export default function TemplatesPage() {
         </div>
       </div>
 
-      {entries === null ? (
+      {damaged.length > 0 && (
+        <div className="row templates-damaged">
+          <p className="warn small">
+            {damaged.length === 1 ? "One of your saved templates is" : `${damaged.length} of your saved templates are`} damaged and can't be opened.
+          </p>
+          <button className="btn" onClick={onDeleteDamaged}>Delete</button>
+        </div>
+      )}
+
+      {failed ? (
+        <p className="warn">Templates couldn't be loaded. Close other tabs of this app and reload the page.</p>
+      ) : entries === null ? (
         <p className="muted">Loading…</p>
       ) : shown.length === 0 ? (
         <p className="muted">No templates match. Try clearing a filter.</p>

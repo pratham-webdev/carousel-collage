@@ -21,6 +21,26 @@ describe("migrateTemplate", () => {
   });
 });
 
+describe("damaged templates", () => {
+  const box = { x: 0, y: 0, w: 1, h: 1, rotation: 0 };
+
+  it("treats missing or odd tags as none", () => {
+    expect(migrateTemplate({ ...valid, tags: undefined }).tags).toEqual([]);
+    expect(migrateTemplate({ ...valid, tags: ["a", 1, null] }).tags).toEqual(["a"]);
+  });
+
+  it.each([
+    ["no background", { background: undefined }],
+    ["a gradient without stops", { background: { type: "gradient", angle: 0 } }],
+    ["an empty element", { elements: [null] }],
+    ["a box without numbers", { elements: [{ kind: "shape", id: "a", shape: "rect", box: {} }] }],
+    ["text without a font", { elements: [{ kind: "text", id: "a", box, text: "x", size: 10 }] }],
+    ["a photo without a fit", { elements: [{ kind: "photo", id: "a", box, blobId: "b" }] }],
+  ])("rejects %s", (_name, patch) => {
+    expect(() => migrateTemplate({ ...valid, ...patch })).toThrow();
+  });
+});
+
 describe("bundled templates", () => {
   it.each(bundledTemplateIds())("%s loads and fits its canvas", (id) => {
     const t = loadBundledTemplate(id)!;

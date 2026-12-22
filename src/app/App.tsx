@@ -1,5 +1,6 @@
 import { Suspense, lazy } from "react";
-import { HashRouter, Route, Routes } from "react-router-dom";
+import { HashRouter, Route, Routes, useLocation } from "react-router-dom";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import HomePage from "./HomePage";
 
 // Route-level code splitting (PLAN.md §7.2): Konva and the editor load only when needed.
@@ -14,6 +15,15 @@ export function App() {
   return (
     // Hash routing works on static hosting (GitHub Pages) without server rewrites.
     <HashRouter>
+      <Pages />
+    </HashRouter>
+  );
+}
+
+function Pages() {
+  const { pathname } = useLocation();
+  return (
+    <ErrorBoundary resetKey={pathname}>
       <Suspense fallback={<div className="loading">Loading…</div>}>
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -26,6 +36,6 @@ export function App() {
           <Route path="*" element={<HomePage />} />
         </Routes>
       </Suspense>
-    </HashRouter>
+    </ErrorBoundary>
   );
 }

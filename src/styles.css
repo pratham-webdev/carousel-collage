@@ -176,6 +176,7 @@ progress { height: 6px; accent-color: var(--accent); }
 .editor { position: relative; height: 100%; overflow: hidden; background: var(--table); }
 .canvas-area { position: absolute; inset: 0; overflow: hidden; background: var(--table); }
 .editor-error { padding: 32px 20px; }
+.templates-damaged { justify-content: space-between; flex-wrap: nowrap; margin-bottom: 16px; }
 
 /* The top bar holds once-a-session actions only: back, the project menu, Export. */
 .toolbar {

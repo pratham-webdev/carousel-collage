@@ -51,7 +51,8 @@ export async function createBackup(): Promise<Blob> {
   return new Blob([data as BlobPart], { type: "application/zip" });
 }
 
-export type RestoreResult = { projects: number; photos: number; templates: number };
+/** `damaged` counts projects and templates that were left out because they can't be used. */
+export type RestoreResult = { projects: number; photos: number; templates: number; damaged: number };
 
 /**
  * Restore a backup. Projects and photos with the same id are replaced;
@@ -84,13 +85,24 @@ export async function restoreBackup(file: Blob): Promise<RestoreResult> {
       thumb: new Blob([get("thumb") as BlobPart], { type: "image/webp" }),
     };
   });
-  const projects: StoredProject[] = manifest.projects.map((p) => migrateProject(p));
+  let damaged = 0;
+  const readable = <T, R>(items: T[], read: (item: T) => R): R[] =>
+    items.flatMap((item) => {
+      try {
+        return [read(item)];
+      } catch (err) {
+        console.warn("Left out a damaged item", err);
+        damaged++;
+        return [];
+      }
+    });
+  const projects: StoredProject[] = readable(manifest.projects, migrateProject);
   const thumbs = projects.flatMap((p) => {
     const data = files[`thumbs/${p.id}`];
     return data ? [{ id: p.id, thumb: new Blob([data as BlobPart], { type: "image/jpeg" }) }] : [];
   });
 
-  const templates: StoredTemplate[] = (manifest.templates ?? []).map((t) => ({
+  const templates: StoredTemplate[] = readable(manifest.templates ?? [], (t) => ({
     ...migrateTemplate(t),
     createdAt: typeof t.createdAt === "number" ? t.createdAt : Date.now(),
   }));
@@ -101,7 +113,7 @@ export async function restoreBackup(file: Blob): Promise<RestoreResult> {
     await db.thumbs.bulkPut(thumbs);
     await db.templates.bulkPut(templates);
   });
-  return { projects: projects.length, photos: photos.length, templates: templates.length };
+  return { projects: projects.length, photos: photos.length, templates: templates.length, damaged };
 }
 
 async function bytes(blob: Blob): Promise<Uint8Array> {

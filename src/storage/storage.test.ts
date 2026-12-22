@@ -99,7 +99,7 @@ describe("backup", () => {
     await db.photos.clear();
     await db.thumbs.clear();
 
-    expect(await restoreBackup(backup)).toEqual({ projects: 1, photos: 1, templates: 0 });
+    expect(await restoreBackup(backup)).toEqual({ projects: 1, photos: 1, templates: 0, damaged: 0 });
     const restored = await getProject(p.id);
     expect(restored?.fills.hero).toEqual(p.fills.hero);
     expect(await (await getThumbnail(p.id))?.text()).toBe("thumb-bytes");
@@ -132,10 +132,22 @@ describe("user templates", () => {
     expect(JSON.stringify(t)).not.toContain("blob-1");
   });
 
+  it("lists the others when one is damaged, and backs up and restores without it", async () => {
+    await saveUserTemplate(templateFromDoc(template(), "Good", "u-good"));
+    const { tags: _t, ...noTags } = templateFromDoc(template(), "No tags", "u-tags");
+    await db.templates.put({ ...noTags, createdAt: 1 } as never);
+    await db.templates.put({ ...noTags, id: "u-bad", elements: [{ kind: "text", id: "x" }], createdAt: 2 } as never);
+    const { entries, damaged } = await listAllTemplates();
+    expect(entries.filter((e) => e.source === "mine").map((e) => [e.template.id, e.template.tags.length > 0])).toEqual([["u-good", true], ["u-tags", false]]);
+    expect(damaged).toEqual(["u-bad"]);
+    await expect(findTemplate("u-bad")).rejects.toThrow();
+    expect(await restoreBackup(await createBackup())).toMatchObject({ templates: 2, damaged: 1 });
+  });
+
   it("saves, lists after the bundled ones, finds, and survives a backup", async () => {
     const t = templateFromDoc(template(), "Mine", "u-1");
     await saveUserTemplate(t);
-    const all = await listAllTemplates();
+    const { entries: all } = await listAllTemplates();
     expect(all.at(-1)).toMatchObject({ source: "mine", template: { id: "u-1", name: "Mine" } });
     expect(all[0].source).toBe("bundled");
     expect((await findTemplate("u-1"))?.name).toBe("Mine");

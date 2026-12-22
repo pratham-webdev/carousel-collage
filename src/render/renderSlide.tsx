@@ -54,13 +54,16 @@ export async function renderRegion(opts: RenderRegionOptions): Promise<HTMLCanva
   if (document.fonts?.ready) await document.fonts.ready;
 
   const container = document.createElement("div");
-  const root = createRoot(container);
+  // React reports a crash in here instead of throwing it, so pass it on or this never ends.
+  let fail: (err: unknown) => void = () => {};
+  const root = createRoot(container, { onUncaughtError: (err) => fail(err) });
   const previousRatio = Konva.pixelRatio;
   // Layer canvases are sized by the global pixel ratio when created: use 1:1 for export.
   Konva.pixelRatio = 1;
   try {
     let stage: Konva.Stage | null = null;
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
+      fail = reject;
       flushSync(() => {
         root.render(
           <Stage

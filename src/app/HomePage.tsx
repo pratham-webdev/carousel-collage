@@ -56,7 +56,8 @@ export default function HomePage() {
       const r = await restoreBackup(file);
       await refresh();
       window.alert(
-        `Restored ${r.projects} project${r.projects === 1 ? "" : "s"}, ${r.photos} photo${r.photos === 1 ? "" : "s"} and ${r.templates} template${r.templates === 1 ? "" : "s"}.`,
+        `Restored ${r.projects} project${r.projects === 1 ? "" : "s"}, ${r.photos} photo${r.photos === 1 ? "" : "s"} and ${r.templates} template${r.templates === 1 ? "" : "s"}.` +
+          (r.damaged ? ` ${r.damaged} damaged item${r.damaged === 1 ? " was" : "s were"} left out.` : ""),
       );
     } catch (err) {
       window.alert(`Restore failed: ${err instanceof Error ? err.message : String(err)}`);
