@@ -57,10 +57,10 @@ Drag an empty part of the canvas to move along the slides.
 
 In any template you can add your own things on top. With nothing selected:
 
-- **Photos** fills the empty frames, in reading order; the number says how many are left. Any extra photos go on top.
+- **Photos** fills the empty frames, in reading order; the number says how many are left. Any extra photos go on top of the slide you are looking at, a little apart, ready to move.
 - **Text** and **Shape** add words and shapes. **Background** changes the colour behind.
 
-What the template came with stays where it is. What you added can be moved, resized, turned, copied and deleted. Tap it first, then drag: a swipe over anything you haven't selected still moves along the slides.
+What the template came with stays where it is. What you added can be moved, resized, turned, copied and deleted. Tap it first, then drag: a swipe over anything you haven't selected still moves along the slides. Once it is selected you can drag it even where a part of the template covers it.
 
 **Shapes hold photos**, in templates and in your own layouts. Add a rectangle, rounded corners, an oval or an arch, then tap **Photo**. **Crop**, **Film** and **Border** follow the outline. Under **More**, **Remove** takes the photo out and gives you the shape back. A line stays a line.
 
@@ -74,7 +74,7 @@ In your own layout you can also change the order: drag the dots on the right of 
 
 - Tap the magnifying glass at the bottom to go in on whatever is selected. It turns into **Fit**, which brings the whole slide back.
 - With nothing selected, **pinch** the canvas to zoom, up to 300%, and drag to look around.
-- With something selected, a pinch resizes that instead, or zooms the photo in a template's own frame. Tap **Done** to let go of it first.
+- With something selected, a pinch resizes that instead, or zooms the photo in a template's own frame. Tap **Done** to let go of it first. In a template, something you added is resized only if a finger starts on it; a pinch elsewhere still zooms.
 
 On a computer, hold Ctrl and scroll. Photos can look a little soft up close. Your exports still use the originals.
 
