@@ -52,6 +52,12 @@ In a template, tap a photo, then **Adjust** to move, zoom and straighten it insi
 
 Drag an empty part of the canvas to move along the slides.
 
+## See and reorder the layers
+
+**Layers**, beside the magnifying glass, lists what is on the slide you are looking at, with the front item at the top. Tap a row to select it, even one that is completely hidden behind something else. Swipe the canvas and the list follows to that slide.
+
+In your own layout you can also change the order: drag the dots on the right of a row, or tap the arrows on the selected row. An item that crosses onto another slide has one place in the order, so it moves there too. In a template the order is fixed: the list shows its frames and text, to select them.
+
 ## Zoom in for detail
 
 - Tap the magnifying glass at the bottom to go in on whatever is selected. It turns into **Fit**, which brings the whole slide back.

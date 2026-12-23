@@ -11,6 +11,7 @@ Make one wide picture, split it into slides, and post it as a seamless Instagram
 - **Templates:** 12 layouts for one or several slides. Fill the frames with photos and change the words. You can save your own layouts too.
 - **Make your own:** 1 to 20 blank slides for photos, text and shapes, with snapping to edges and centres.
 - **Film look:** teal shadows, warm highlights, grain and dust, on or off for each photo.
+- **Layers:** everything on a slide in one list, to pick what is hidden and, in your own layouts, to change the order.
 - **Text:** 26 fonts that work offline, and colours picked from your photos.
 - **Export:** all the slides or just some, as JPEGs 2160 or 1080 px wide: separate files, a .zip, or straight to the share sheet.
 - **On your device:** projects save by themselves and work without a connection. Back up everything as one .zip.
@@ -43,6 +44,7 @@ These need the preview server running and Playwright with Chromium:
 | --- | --- |
 | `node scripts/check-tray.cjs` | Checks the editor's menus and their reach |
 | `node scripts/check-editing.cjs` | Checks saving, undo, swapping, projects and the picker |
+| `node scripts/check-layers.cjs` | Checks the Layers list: selecting, reordering and scrolling by touch |
 | `node scripts/check-film.cjs` | Checks the film look, on screen and in exports |
 | `node scripts/check-export.cjs` | Checks the export preview, sharing, saving and the edge warnings |
 | `node scripts/check-zoom.cjs` | Checks zooming the canvas |

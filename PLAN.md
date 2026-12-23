@@ -266,7 +266,7 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 [‹ Film reel                       ]   top: Back and the title only
 [          live canvas             ]   lifts so the selection stays above an open menu
 [ menu (only when open)            ]   no title, no X; ≤ 30 % of the screen
-[ ↶ ↷ ⌕                     ✓ Done ]   history, zoom (Layers next), and Done while something is selected
+[ ↶ ↷ ⌕                     ✓ Done ]   history, zoom, Layers, and Done while something is selected
 [ Edit  Font [Style] Colour  More  ]   the dock: never more than 5 tools, never scrolls
 [ Slides 1/3  |  Settings  | Export]   the project: always the same, always here
 ```
@@ -277,7 +277,10 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 - Photos: Crop, Film, Ratio, Border, More. Shapes: Colour, Ratio, More. More holds the rarer actions in one row: Shadow and Rounded (photos), Forward, Back, Duplicate, Delete.
 - **Slides** has small pictures of every slide: tap one to go to it, add one at the end, or remove the last. **Settings** has light or dark, Save as template and the performance overlay. Both, and Export, wait while you type, crop or swap; while typing on a phone the bar makes room for the keyboard, and the canvas keeps its place.
 - **Done** is one button in one corner. It ends typing, then the crop, then the selection. It is a quiet tint, at least 8 px clear of the tools below it (Remove is one of them). Only Back and the title are at the top.
-- Next: **Layers**, an icon beside Zoom. It lists what is on the slide in view, front first; tap to select, drag to reorder in your own layouts.
+- **Layers** (`src/editor/LayersPanel.tsx`), an icon beside Zoom: a drop-up listing what is on one slide, front first, with a small picture and a name. Tap a row to select, even an item hidden under another. In your own layouts, drag a row's grip, or use the arrows on the selected row (or the arrow keys on a grip); a move is one undo step. There is no hide, lock or duplicate. Templates list their frames and text, not their shapes, and the order is fixed (`canReorder` in `src/editor/layers.ts` decides it).
+  - The slide listed is pinned when the panel opens and changes only when you swipe the canvas. The canvas moves only to bring a chosen item out from under the panel, and a fitted view goes back when it closes.
+  - The order is one list for the whole canvas, so only the moved item changes place: just in front of the row it passed going forward, just behind going back. No other pair changes, on any slide.
+  - The panel sits beside the tray rather than in it, so it survives the tray changing with the selection. Opening a dock menu closes it, and the reverse; it steps aside while typing, cropping or swapping. `scripts/check-layers.cjs` checks it with real touches.
 - **Back and Escape** close the open menu, crop or typing before anything else (`src/ui/useCloseRequest.ts`, CloseWatcher).
 - Reach is tested: `scripts/check-tray.cjs` asserts in a real browser that every control in every menu, and the bottom bar, sit in the bottom 45 % of a Pixel 7 screen, in both themes, along with undo, the Slides menu, the slide indicator, Done and the theme switch.
 
