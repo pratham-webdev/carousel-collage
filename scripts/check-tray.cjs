@@ -116,11 +116,12 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     await page.keyboard.press('Escape'); await page.waitForTimeout(100); // closes the menu
     await page.keyboard.press('Escape'); // then clears the selection
     ok(JSON.stringify(await corner()) === JSON.stringify(picked) && await trayTop() === pickedTop, 'the bottom bar and the tray stay put when nothing is selected');
-    // The fullest row: Film on all beside Done, zoomed in, down to a 384 px phone
+    // The fullest row: zoomed in beside Done, with the Film menu over it, down to a 384 px phone
     await page.evaluate(() => { const { doc, addElements, select, setLook } = window.__collage.store.getState(); const p = doc.elements.find(e => e.kind === 'photo'); addElements(Array.from({ length: 11 }, (_, i) => ({ ...p, id: 'many' + i }))); select(p.id); setLook([p.id], 'film'); });
-    await page.getByRole('button', { name: /^Film on all/ }).waitFor();
+    await page.getByRole('button', { name: 'Film', exact: true }).click(); await page.waitForSelector('.look-row');
     await page.getByRole('button', { name: 'Zoom in' }).click(); await page.waitForTimeout(400);
-    for (const width of [412, 390, 384]) { await page.setViewportSize({ width, height: vh }); await page.waitForTimeout(150); ok(await row(), `the row fits with Film on all 12 at ${width} px`); if (width !== 390) await shot(page, `t-${scheme}-film-${width}`); }
+    for (const width of [412, 390, 384]) { await page.setViewportSize({ width, height: vh }); await page.waitForTimeout(150); ok(await row() && await page.locator('.dropup button').evaluateAll((els, h) => els.every((e) => e.getBoundingClientRect().top > h * 0.55), vh), `the row fits and Film is in thumb reach, 12 photos, at ${width} px`);
+      ok((await page.locator('.look-all').textContent()).trim() === 'Use on all 12', `Film offers all 12 at ${width} px`); if (width !== 390) await shot(page, `t-${scheme}-film-${width}`); }
     await page.setViewportSize({ width: 412, height: vh });
     await page.getByRole('button', { name: /^Fit the slide/ }).click(); await page.waitForTimeout(400);
     await page.locator('.tray [aria-label="Undo"]').click(); await page.locator('.tray [aria-label="Undo"]').click();

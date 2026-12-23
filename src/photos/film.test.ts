@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filmId, filmPixels, isFilmId, photoIdOf } from "./film";
+import { filmPixels } from "./film";
 
 /** A w×h image from a grey level per column. */
 const image = (w: number, h: number, grey: (x: number) => number) =>
@@ -34,9 +34,12 @@ describe("film look", () => {
     expect([...src]).toEqual([10, 20, 30, 40]);
   });
 
-  it("gives the film version its own id", () => {
-    expect(photoIdOf(filmId("abc"))).toBe("abc");
-    expect(photoIdOf("abc")).toBe("abc");
-    expect([isFilmId(filmId("abc")), isFilmId("abc")]).toEqual([true, false]);
+  it("renders byte for byte as it did before there were other looks", async () => {
+    let r = 7;
+    const random = () => (r = (r * 48271) % 2147483647) % 256;
+    const [src, soft] = [0, 1].map(() => Uint8ClampedArray.from({ length: 97 * 61 * 4 }, random));
+    const hash = await crypto.subtle.digest("SHA-256", filmPixels(src, soft, 97, 61));
+    const hex = [...new Uint8Array(hash)].map((v) => v.toString(16).padStart(2, "0")).join("");
+    expect(hex).toBe("24513eb606766edb81be8d973b316395c63a5424c27f63ef961321176a230053");
   });
 });

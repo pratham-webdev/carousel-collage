@@ -1,7 +1,7 @@
 import { transfer } from "comlink";
 import { canvasSize, slideHeight } from "../model/geometry";
 import type { Template } from "../model/types";
-import { isFilmId, photoIdOf } from "../photos/film";
+import { lookOfId, photoIdOf } from "../photos/looks";
 import { imageWorker } from "../photos/imageWorker";
 import { canvasToBlob, imageIdOf, releaseCanvas, renderRegion, type SlideImages } from "./renderSlide";
 import { loadSample, sampleFills } from "./samplePhotos";
@@ -33,7 +33,8 @@ async function sampleImages(ids: Set<string>): Promise<SlideImages> {
     [...ids].map(async (id) => {
       try {
         const photo = await loadSample(photoIdOf(id));
-        images.set(id, isFilmId(id) ? await imageWorker().film(transfer(photo, [photo])) : photo);
+        const look = lookOfId(id);
+        images.set(id, look ? await imageWorker().look(transfer(photo, [photo]), look) : photo);
       } catch (err) {
         console.warn(`No sample photo ${id}`, err);
       }

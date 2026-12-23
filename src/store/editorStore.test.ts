@@ -217,6 +217,45 @@ describe("film look", () => {
     expect(looks().full).toBeUndefined();
   });
 
+  const photo = (id: string) => store().doc.elements.find((e) => e.id === id) as { look?: string; stamp?: boolean; leak?: number };
+
+  it("switches the date stamp on and off, one undo step each", () => {
+    load();
+    store().setStamp("full", true);
+    store().setStamp("full", true);
+    expect([photo("full").stamp, history().pastStates.length]).toEqual([true, 1]);
+    store().setStamp("full", false);
+    expect([photo("full").stamp, history().pastStates.length]).toEqual([undefined, 2]);
+  });
+
+  it("changes the light leak one undo step at a time", () => {
+    load();
+    store().newLeak("full");
+    store().newLeak("full");
+    expect([photo("full").leak, history().pastStates.length]).toEqual([2, 2]);
+    history().undo();
+    expect(photo("full").leak).toBe(1);
+  });
+
+  it("uses one photo's look and stamp on all, in one step, keeping each leak", () => {
+    load();
+    store().newLeak("free");
+    store().setLook(["full"], "sunburn");
+    store().setStamp("full", true);
+    const steps = history().pastStates.length;
+    store().useOnAll("full");
+    expect(photo("free")).toMatchObject({ look: "sunburn", stamp: true, leak: 1 });
+    expect(photo("empty").look).toBeUndefined();
+    expect(history().pastStates).toHaveLength(steps + 1);
+    store().useOnAll("full");
+    expect(history().pastStates).toHaveLength(steps + 1);
+    // Off is a choice too.
+    store().setLook(["full"]);
+    store().setStamp("full", false);
+    store().useOnAll("full");
+    expect([photo("free").look, photo("free").stamp, photo("free").leak]).toEqual([undefined, undefined, 1]);
+  });
+
   it("does nothing when nothing would change", () => {
     load();
     store().setLook(["full"], undefined);
@@ -232,7 +271,7 @@ describe("film look", () => {
 });
 
 describe("swapping photos", () => {
-  const frame = (id: string, w: number, look?: "film") => ({ kind: "photoFrame" as const, id, shape: "rect" as const, look, box: { x: 0, y: 0, w, h: 100, rotation: 0 } });
+  const frame = (id: string, w: number, look?: "film" | "sunburn") => ({ kind: "photoFrame" as const, id, shape: "rect" as const, look, box: { x: 0, y: 0, w, h: 100, rotation: 0 } });
   const fill = (blobId: string) => ({ blobId, zoom: 2, offsetX: 0.1, offsetY: 0, rotation: 0 });
   beforeEach(() =>
     store().loadProject({ ...project(), doc: { ...doc(), elements: [frame("a", 100, "film"), frame("b", 100), frame("wide", 300)] }, fills: { a: fill("p1"), b: fill("p2") } }),
@@ -252,11 +291,12 @@ describe("swapping photos", () => {
     expect(store().fills.wide).toMatchObject({ blobId: "p1", zoom: 1, offsetX: 0 });
   });
 
-  it("remembers which photo film was just taken off, until another is selected", () => {
-    store().select("a");
-    store().setLook(["a"]);
-    expect(store().filmOffId).toBe("a");
-    store().select("b");
-    expect(store().filmOffId).toBeNull();
+  it("takes the date stamp and leak along, and the date with the photo", () => {
+    store().setStamp("a", true);
+    store().newLeak("a");
+    store().commitFill("a", { ...fill("p1"), takenAt: 1234 });
+    store().swapPhotos("a", "wide");
+    expect(store().doc.elements.find((e) => e.id === "wide")).toMatchObject({ look: "film", stamp: true, leak: 1 });
+    expect(store().fills.wide).toMatchObject({ blobId: "p1", zoom: 1, takenAt: 1234 });
   });
 });

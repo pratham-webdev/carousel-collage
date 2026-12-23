@@ -24,6 +24,8 @@ export type StoredPhoto = {
   width: number;
   height: number;
   createdAt: number;
+  /** When it was taken: its EXIF date, else the file's. Absent on photos added before the date stamp. */
+  takenAt?: number;
 };
 
 /** A template the user saved from a project ("Save as template"). */

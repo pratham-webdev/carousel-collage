@@ -27,6 +27,8 @@ export function templateFromDoc(doc: Template, name: string, id = USER_TEMPLATE_
       ...(el.border ? { border: { ...el.border } } : {}),
       ...(el.shadow ? { shadow: { ...el.shadow } } : {}),
       ...(el.look ? { look: el.look } : {}),
+      ...(el.stamp ? { stamp: true } : {}),
+      ...(el.leak ? { leak: el.leak } : {}),
     };
     return frame;
   });

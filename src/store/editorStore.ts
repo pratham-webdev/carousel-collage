@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
 import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside } from "../model/geometry";
-import { newFill } from "../model/photoFit";
+import { resetFill } from "../model/photoFit";
 import type { Background, Box, Element, PhotoElement, PhotoFrameElement, PhotoFill, PhotoFit, PhotoLook, Project, ProjectMode, Template } from "../model/types";
 
 export type RemoveSlideResult =
@@ -48,10 +48,8 @@ export type EditorState = {
   /** Template photo waiting for another to swap with. UI state. */
   swapId: string | null;
   setSwapId: (id: string | null) => void;
-  /** Exchange the photos of two frames, or move one to an empty frame, looks included. One undo step. */
+  /** Exchange the photos of two frames, or move one to an empty frame, looks and stamps included. One undo step. */
   swapPhotos: (a: string, b: string) => void;
-  /** The photo the film look was just taken off, to offer the same for the rest. UI state. */
-  filmOffId: string | null;
   /** Freeform: the photo whose crop (pan/zoom) is being adjusted. UI state. */
   cropId: string | null;
   setCropId: (id: string | null) => void;
@@ -76,6 +74,12 @@ export type EditorState = {
   updateElement: (id: string, patch: Partial<Element>) => void;
   /** Give photos a look, or take it off. One undo step however many there are. */
   setLook: (ids: string[], look?: PhotoLook) => void;
+  /** Stamp a photo with the date it was taken, or take the stamp off. */
+  setStamp: (id: string, on: boolean) => void;
+  /** Show a different light leak on a photo. */
+  newLeak: (id: string) => void;
+  /** Give every photo this one's look and date stamp, in one undo step. Each keeps its own leak and date. */
+  useOnAll: (id: string) => void;
   /** Set a freeform photo's pan/zoom. One undo step. */
   commitFit: (id: string, fit: PhotoFit) => void;
   removeElement: (id: string) => void;
@@ -107,7 +111,6 @@ export const useEditorStore = create<EditorState>()(
       selectedId: null,
       cropId: null,
       swapId: null,
-      filmOffId: null,
       editingTextId: null,
       panelFocusId: null,
       viewSlide: 0,
@@ -140,7 +143,6 @@ export const useEditorStore = create<EditorState>()(
           selectedId: null,
           cropId: null,
           swapId: null,
-          filmOffId: null,
           editingTextId: null,
           viewZoom: 1,
         });
@@ -199,7 +201,6 @@ export const useEditorStore = create<EditorState>()(
           selectedId: id,
           cropId: id === s.cropId ? s.cropId : null,
           swapId: null,
-          filmOffId: id === s.filmOffId ? id : null,
           editingTextId: id === s.editingTextId ? s.editingTextId : null,
         })),
 
@@ -214,14 +215,14 @@ export const useEditorStore = create<EditorState>()(
         const same = Math.abs(fa.box.w / fa.box.h - fb.box.w / fb.box.h) < 0.01;
         const next = { ...fills };
         const put = (id: string, fill?: PhotoFill) => {
-          if (fill) next[id] = same ? fill : newFill(fill.blobId);
+          if (fill) next[id] = same ? fill : resetFill(fill);
           else delete next[id];
         };
         put(a, fills[b]);
         put(b, fills[a]);
-        const looks = new Map([[a, fb.look], [b, fa.look]]);
-        const elements =
-          fa.look === fb.look ? doc.elements : doc.elements.map((e) => (looks.has(e.id) ? ({ ...e, look: looks.get(e.id) } as Element) : e));
+        const looks = new Map([[a, looked(fb)], [b, looked(fa)]]);
+        const alike = fa.look === fb.look && fa.stamp === fb.stamp && fa.leak === fb.leak;
+        const elements = alike ? doc.elements : doc.elements.map((e) => (looks.has(e.id) ? ({ ...e, ...looks.get(e.id) } as Element) : e));
         set({ fills: next, doc: elements === doc.elements ? doc : { ...doc, elements } });
       },
 
@@ -243,9 +244,30 @@ export const useEditorStore = create<EditorState>()(
 
       setLook: (ids, look) => {
         const { doc } = get();
-        const change = (el: Element) => (el.kind === "photo" || el.kind === "photoFrame") && ids.includes(el.id) && el.look !== look;
-        if (!doc.elements.some(change)) return;
-        set({ doc: { ...doc, elements: doc.elements.map((el) => (change(el) ? ({ ...el, look } as Element) : el)) }, filmOffId: !look && ids.length === 1 ? ids[0] : null });
+        const next = changePhotos(doc, (el) => ids.includes(el.id), () => ({ look }));
+        if (next !== doc) set({ doc: next });
+      },
+
+      setStamp: (id, on) => {
+        const { doc } = get();
+        const next = changePhotos(doc, (el) => el.id === id, () => ({ stamp: on || undefined }));
+        if (next !== doc) set({ doc: next });
+      },
+
+      newLeak: (id) => {
+        const { doc } = get();
+        const next = changePhotos(doc, (el) => el.id === id, (el) => ({ leak: (el.leak ?? 0) + 1 }));
+        if (next !== doc) set({ doc: next });
+      },
+
+      useOnAll: (id) => {
+        const state = get();
+        const photos = photoElements(state);
+        const from = photos.find((p) => p.id === id);
+        if (!from) return;
+        const ids = new Set(photos.map((p) => p.id));
+        const next = changePhotos(state.doc, (el) => ids.has(el.id), () => ({ look: from.look, stamp: from.stamp }));
+        if (next !== state.doc) set({ doc: next });
       },
 
       commitFit: (id, fit) => {
@@ -336,10 +358,28 @@ export function uid(): string {
   return globalThis.crypto?.randomUUID?.().slice(0, 8) ?? Math.random().toString(36).slice(2, 10);
 }
 
+type Photo = PhotoElement | PhotoFrameElement;
+
+/** The look, stamp and leak of a photo, each listed even when unset, to copy onto another. */
+const looked = ({ look, stamp, leak }: Photo) => ({ look, stamp, leak });
+
+/** The document with the chosen photos changed, or the same document when nothing would be. */
+function changePhotos(doc: Template, chosen: (el: Photo) => boolean, change: (el: Photo) => Partial<Photo>): Template {
+  let changed = false;
+  const elements = doc.elements.map((el) => {
+    if ((el.kind !== "photo" && el.kind !== "photoFrame") || !chosen(el)) return el;
+    const patch = change(el);
+    if (Object.entries(patch).every(([key, value]) => el[key as keyof Photo] === value)) return el;
+    changed = true;
+    return { ...el, ...patch } as Element;
+  });
+  return changed ? { ...doc, elements } : doc;
+}
+
 function sameFill(a: PhotoFill, b: PhotoFill) {
   return (
     a.blobId === b.blobId && a.zoom === b.zoom && a.offsetX === b.offsetX &&
-    a.offsetY === b.offsetY && a.rotation === b.rotation
+    a.offsetY === b.offsetY && a.rotation === b.rotation && a.takenAt === b.takenAt
   );
 }
 

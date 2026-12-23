@@ -1,5 +1,21 @@
-import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
+import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react";
+import { SLIDE_W } from "../model/geometry";
+import { photoIdOf } from "../photos/looks";
+import { useEditorStore } from "../store/editorStore";
 import * as cache from "../photos/photoCache";
+
+// Photos on the slide in view are made first, then the ones nearest to it.
+cache.setRank((id) => {
+  const { doc, fills, viewSlide } = useEditorStore.getState();
+  const blobId = photoIdOf(id);
+  let nearest = Infinity;
+  for (const el of doc.elements) {
+    if (el.kind !== "photo" && el.kind !== "photoFrame") continue;
+    if ((el.kind === "photo" ? el.blobId : fills[el.id]?.blobId) !== blobId) continue;
+    nearest = Math.min(nearest, Math.abs(Math.floor((el.box.x + el.box.w / 2) / SLIDE_W) - viewSlide));
+  }
+  return nearest;
+});
 
 /**
  * Where photo pixels come from. The editor reads decoded previews from the
@@ -18,7 +34,8 @@ export function usePhotoImage(blobId: string | undefined) {
     cache.subscribe,
     () => (source.kind === "cache" && blobId ? cache.getPreview(blobId) : null),
   );
-  useEffect(() => {
+  // In the same step as the drawing, so it can't be freed in between.
+  useLayoutEffect(() => {
     if (source.kind !== "cache" || !blobId) return;
     cache.retain(blobId);
     return () => cache.release(blobId);

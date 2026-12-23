@@ -84,6 +84,9 @@ export function newFit(): PhotoFit {
   return { zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
 }
 
-export function newFill(blobId: string): PhotoFill {
-  return { blobId, ...newFit() };
+export function newFill(blobId: string, takenAt?: number): PhotoFill {
+  return { blobId, ...(takenAt !== undefined && { takenAt }), ...newFit() };
 }
+
+/** The same photo, placed afresh. */
+export const resetFill = (fill: PhotoFill): PhotoFill => newFill(fill.blobId, fill.takenAt);

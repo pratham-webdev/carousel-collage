@@ -4,7 +4,7 @@ import { ensureFonts, fontsIn } from "../fonts/loadFonts";
 import { SLIDE_W } from "../model/geometry";
 import { coverScale } from "../model/photoFit";
 import type { PhotoFill, Template } from "../model/types";
-import { isFilmId, photoIdOf } from "../photos/film";
+import { lookOfId, photoIdOf } from "../photos/looks";
 import { imageWorker } from "../photos/imageWorker";
 import { db } from "../storage/db";
 import {
@@ -153,7 +153,8 @@ async function decodeForSlide(
     }
     try {
       const bitmap = await createImageBitmap(source, options);
-      images.set(id, isFilmId(id) ? await imageWorker().film(transfer(bitmap, [bitmap])) : bitmap);
+      const look = lookOfId(id);
+      images.set(id, look ? await imageWorker().look(transfer(bitmap, [bitmap]), look) : bitmap);
     } catch (err) {
       console.error(`Photo ${id} couldn't be decoded`, err);
       missing = true;

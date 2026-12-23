@@ -118,14 +118,14 @@ type Element =
       cornerRadius?: number; svgPath?: string;            // rpx
       border?: { width: number; color: string };
       shadow?: { blur: number; offsetY: number; color: string };
-      look?: "film" }                                     // §5.7
+      look?: PhotoLook, stamp?: true, leak?: number }      // §5.7
   | { kind: "photo"; id: string; box: Box;                // freeform photo, placed directly
       blobId: string;
       fit: { zoom: number; offsetX: number; offsetY: number; rotation: number }; // same as a frame fill: the box is the crop window
       cornerRadius?: number;
       border?: { width: number; color: string };
       shadow?: { blur: number; offsetY: number; color: string };
-      look?: "film" }
+      look?: PhotoLook, stamp?: true, leak?: number, takenAt?: number }
   | { kind: "text"; id: string; box: Box; text: string;
       font: FontRef; size: number;                        // rpx
       color: string; align: "left" | "center" | "right";
@@ -272,7 +272,7 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 ```
 
 - Three bars with one job each, on one surface with thin inset lines between them, about 160 px in all. The dock button whose menu is open keeps a grey background. Tap it again, or swipe the handle down, to close.
-- Template photos: Adjust (with Reset), Film, Replace, Swap, Remove. After taking film off one photo, the row above offers it for the rest.
+- Template photos: Adjust (with Reset), Film, Replace, Swap, Remove. Film opens the looks, the date stamp and "Use on all".
 - Text: Edit, Font, Style, Colour, More. Font has the list with a check on the chosen face, and the weights as a segmented control plus italic. Style has size, line height, spacing and alignment. Colour has two rows of colours ending in a picker for any other, then colours taken from the project's photos, then recent ones.
 - Photos: Crop, Film, Ratio, Border, More. Shapes: Colour, Ratio, More. More holds the rarer actions in one row: Shadow and Rounded (photos), Forward, Back, Duplicate, Delete.
 - **Slides** has small pictures of every slide: tap one to go to it, add one at the end, or remove the last. **Settings** has light or dark, Save as template and the performance overlay. Both, and Export, wait while you type, crop or swap; while typing on a phone the bar makes room for the keyboard, and the canvas keeps its place.
@@ -283,7 +283,15 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 
 **Motion and feel.** Menus rise on a short spring and follow the finger when dragged down. A light haptic tick on every dock tap and when an element snaps to a guide. Everything respects `prefers-reduced-motion`.
 
-**One look, not an editor.** Photos have a single on/off film look: teal shadows, cream highlights, crisp edges, a slight red and blue fringe, grain, dust and soft corners. It is a property of the frame (`look: "film"`), so resetting or replacing a photo keeps it and the stored photo never changes. The colour part runs in the image worker, once per photo, and is cached beside the preview. Grain, dust and corners are drawn in rpx, so preview and export match. `scripts/check-film.cjs` checks the switch, the exports and the template previews in a real browser.
+**Looks, not an editor.** A photo has one of five looks or none, chosen from live thumbnails in the Film drop-up: Reel (stored `film`, unchanged since the first look), Flash, Sunburn, Home movie (`movie`) and Strip. The names are listed once, in `src/photos/looks.ts`. A look belongs to the frame, so resetting or replacing a photo keeps it, and the stored photo never changes. **Date stamp** is a separate switch (`stamp: true`) in our own segment digits; **Use on all** copies the look and stamp to every photo in one undo step. There are no sliders.
+
+- **Pixels** (image worker, once per photo and look, cached beside the preview): sharpen or soften and a slight fringe; then, for the four newer looks, halation worked out in linear light from the bright parts only and added mostly beside them, in red much more than green; then the look's colour step, one function from a colour to a colour (`src/photos/grade.ts`), with a toe and a shoulder per channel. A 3D table could replace those functions later.
+- **Over the frame** (`src/canvas/overlays.ts`, in rpx, so preview and export match): grain in soft coloured clumps with the "overlay" blend, which weights the mid tones and leaves pure black and white alone; Flash's oval fall-off with "soft light"; light leaks seeded by element id, photo id and `leak`; the gate and strip edges (not on circles or drawn outlines); and the stamp. The stamp never crosses a cut between slides: it takes the nearest free spot on either side, then gets smaller, and is left off a frame with no room for readable digits (under 18 rpx). On circles and drawn outlines it sits inside the shape near the lower edge.
+- **The date** (`takenAt`) is the EXIF capture date, else the file's date, else today. `src/photos/exifDate.ts` is a small bounds-checked reader of that one field; nothing else in EXIF is read or kept. It holds clock time as if it were UTC, so the date never moves with the time zone.
+- **Panning:** a frame with one of the newer looks or a stamp is kept as one bitmap while nothing about it changes, on the slide in view and its neighbours (`src/canvas/useFrameCache.ts`), and made again when the stage's scale settles. Reel frames aren't kept: a kept bitmap is resampled and would not be identical at rest.
+- **Making looks** (`src/photos/photoCache.ts`): one at a time, the slide in view first; one that nothing shows any more is dropped, and a failed one is tried again when tapped. Previews are freed only after the step that stopped using them.
+
+`scripts/check-film.cjs` checks the drop-up, undo, the date, that the editor and the export match across a seam, and the template previews in a real browser.
 
 **Other photo editing is out of scope.** Instagram's own editor and its Edits app already cover filters, adjustments and colour grading for carousels, for free. This app does the part they don't: layouts that run across the seams, templates, and text, with no ads and the photos never leaving the phone.
 
@@ -370,7 +378,7 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 - **No React re-render per pointer move.** Gestures update Konva nodes directly. The result is committed to the Zustand store **once, at gesture end**, which is also the single undo step. Components subscribe with narrow selectors (per element), so editing one element doesn't re-render the rest.
 - **Cheap drawing settings:** `listening(false)` on non-interactive nodes (guides, backgrounds), `perfectDrawEnabled(false)`, `shadowForStrokeEnabled(false)`, `batchDraw()` instead of `draw()`.
 - **Caching:** nodes with shadows or complex clip paths are `cache()`d into a bitmap and re-cached only when they change.
-- **The film look** is coloured once per photo in the image worker and cached, so drawing it costs no more than any other photo (§5.7).
+- **Film looks** are coloured once per photo in the image worker and cached. The blend modes drawn over them are slow to repeat on every step of a swipe, so finished frames are kept as bitmaps (§5.7).
 - **Pixel ratio:** capped at 2 (§5.3). A canvas pinch moves the stage directly and tells React once, when it ends; hit testing is off meanwhile.
 
 ### 7.5 Export

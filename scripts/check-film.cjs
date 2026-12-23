@@ -1,5 +1,5 @@
-// Browser check for the film look and the template previews (PLAN.md §5.7), on
-// a Pixel 7 screen and on a narrow one.
+// Browser check for the film looks, the date stamp and the template previews
+// (PLAN.md §5.7), on a Pixel 7 screen and on a narrow one.
 //   npm run build && npm run preview   (in another terminal)
 //   node scripts/check-film.cjs        (needs Playwright with Chromium)
 // BASE sets the app URL; SHOTS=dir saves a screenshot of each state.
@@ -45,39 +45,343 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   });
   const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 
-  // The switch, in a template
+  // The drop-up, in a template
+  const LOOKS = ['Off', 'Reel', 'Flash', 'Sunburn', 'Home movie', 'Strip'];
+  const tool = (page) => page.getByRole('button', { name: 'Film', exact: true });
+  const look = (page, name) => page.locator('.dropup').getByRole('radio', { name, exact: true });
+  const stamp = (page) => page.locator('.dropup').getByRole('button', { name: 'Date stamp' });
+  const pick = async (page, name) => { await look(page, name).tap(); await page.waitForTimeout(900); };
+  const first = (page) => page.evaluate(() => { const g = window.__collage.store.getState(); const e = g.doc.elements.find((x) => x.kind === 'photo' || g.fills[x.id]); return { look: e.look, stamp: e.stamp, leak: e.leak, takenAt: (g.fills[e.id] ?? e).takenAt }; });
+  /** Every thumbnail as it is drawn now. */
+  const thumbs = (page) => page.locator('.look canvas').evaluateAll((all) => all.map((c) => c.toDataURL()));
+
   let page = await open();
   await fill(page, 'good-things-3', 4); await selectFirst(page); await page.waitForTimeout(300);
-  const film = page.getByRole('button', { name: 'Film', exact: true }), all = page.getByRole('button', { name: /^Film on all/ });
   const plain = await colour(page), s0 = await S(page);
-  ok((await film.textContent()) === 'Film: Off' && await film.getAttribute('aria-pressed') === 'false' && await all.count() === 0, 'starts off, with no "Film on all"');
-  await film.tap(); await page.waitForTimeout(1200);
+  ok(await page.locator('.tray-row button', { hasText: /^Film/ }).count() === 0, 'no "Film on all" beside Done');
+  await tool(page).tap(); await page.locator('.look-row').waitFor(); await page.waitForTimeout(1500);
+  ok((await page.locator('.look').allTextContents()).join() === LOOKS.join() && await look(page, 'Off').getAttribute('aria-checked') === 'true', 'Film opens the six looks, Off chosen');
+  const small = await thumbs(page);
+  ok(new Set(small).size === 6, `six different thumbnails of this photo (${new Set(small).size})`);
+  ok(await page.getByText('Tap Sunburn again').count() === 0, 'no leak hint yet');
+  await shot(page, 'film-menu');
+  await pick(page, 'Reel');
   const filmed = await colour(page);
-  ok((await film.textContent()) === 'Film: On' && far(plain, filmed) > 6, `one tap changes the photo (${plain.map(Math.round)} → ${filmed.map(Math.round)})`);
-  ok((await all.textContent()).trim() === 'Film on all 4', 'then offers the other photos');
-  await shot(page, 'film-on');
+  ok((await first(page)).look === 'film' && far(plain, filmed) > 6, `one tap changes the photo (${plain.map(Math.round)} → ${filmed.map(Math.round)})`);
+  const all = page.locator('.look-all');
+  ok((await all.textContent()).trim() === 'Use on all 4', 'then offers the other photos');
   await all.tap(); await page.waitForTimeout(1500);
   let s = await S(page);
-  ok(s.photos.every((l) => l === 'film') && s.past === s0.past + 2 && await all.count() === 0, 'Film on all is one undo step, then goes away');
+  ok(s.photos.every((l) => l === 'film') && s.past === s0.past + 2 && (await all.textContent()).trim() === 'On all 4 photos' && await all.isDisabled(), 'Use on all is one undo step, and says it is done');
   await shot(page, 'film-all');
   await page.getByRole('button', { name: 'Undo' }).tap(); s = await S(page);
   ok(s.photos.filter((l) => l === 'film').length === 1, 'undo takes it off the others');
-  await film.tap(); await page.waitForTimeout(500);
-  ok(far(plain, await colour(page)) < 1, 'a second tap brings the original back exactly');
-  await page.getByRole('button', { name: 'Adjust photo' }).tap(); await page.getByRole('button', { name: 'Reset crop' }).tap(); await page.keyboard.press('Escape'); await page.waitForTimeout(100); await film.tap(); await page.getByRole('button', { name: 'Adjust photo' }).tap(); await page.getByRole('button', { name: 'Reset crop' }).tap(); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
-  ok((await S(page)).photos[0] === 'film', 'Reset keeps the film look');
+  await pick(page, 'Off');
+  ok(far(plain, await colour(page)) < 1, 'Off brings the original back exactly');
+
+  // Sunburn, and another leak
+  await pick(page, 'Sunburn');
+  ok(await page.getByText('Tap Sunburn again for a new leak').count() === 1, 'the leak hint shows while Sunburn is on');
+  const picture = () => page.evaluate(() => { const c = window.Konva.stages.at(-1).getLayers()[1].getCanvas()._canvas; return c.toDataURL(); });
+  const leak0 = await picture(), thumb0 = (await thumbs(page))[3], steps = (await S(page)).past;
+  await pick(page, 'Sunburn');
+  ok((await first(page)).leak === 1 && (await S(page)).past === steps + 1 && (await picture()) !== leak0 && (await thumbs(page))[3] !== thumb0, 'tapping it again gives another leak, one undo step');
+  await shot(page, 'film-sunburn');
+  await page.getByRole('button', { name: 'Undo' }).tap(); await page.waitForTimeout(600);
+  ok(!(await first(page)).leak && (await picture()) === leak0, 'undo brings the first leak back');
+
+  // The date stamp
+  const orange = () => page.evaluate(() => { const c = window.Konva.stages.at(-1).getLayers()[1].getCanvas()._canvas; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 240 && d[i + 1] > 120 && d[i + 1] < 185 && d[i + 2] < 90) n++; return n; });
+  await pick(page, 'Off');
+  const before = await orange();
+  await stamp(page).tap(); await page.waitForTimeout(600);
+  ok((await first(page)).stamp === true && (await stamp(page).textContent()) === 'Date stamp on' && await stamp(page).getAttribute('aria-pressed') === 'true' && (await orange()) > before + 100, 'Date stamp works with no look');
+  await shot(page, 'film-stamp');
+  await pick(page, 'Flash'); await all.tap(); await page.waitForTimeout(1200);
+  const state = await page.evaluate(() => { const g = window.__collage.store.getState(); return g.doc.elements.filter((e) => g.fills[e.id]).map((e) => `${e.look} ${e.stamp}`); });
+  ok(state.every((x) => x === 'flash true'), `Use on all takes the look and the stamp (${state})`);
+  await page.getByRole('button', { name: 'Undo' }).tap(); await stamp(page).tap(); await page.waitForTimeout(400);
+  // A finished frame is kept as one bitmap: it must still take a tap.
+  await page.evaluate(() => window.__collage.store.getState().select(null)); await page.waitForTimeout(600);
+  const spot = await page.evaluate(() => { const st = window.Konva.stages.at(-1), g = window.__collage.store.getState(), b = g.doc.elements.find((e) => g.fills[e.id]).box, r = st.container().getBoundingClientRect(); return [r.x + st.x() + (b.x + b.w / 2) * st.scaleX(), r.y + st.y() + (b.y + b.h / 4) * st.scaleX()]; });
+  const cached = await page.evaluate(() => window.Konva.stages.at(-1).find((n) => n.getClassName() === 'Group' && n.isCached()).length);
+  await page.touchscreen.tap(...spot); await page.waitForTimeout(400);
+  ok(cached > 0 && await tool(page).count() === 1, `frames with a new look are cached (${cached}) and still take a tap`);
+  if (await page.locator('.look-row').count() === 0) await tool(page).tap(); // reselecting brings its menu back
+  await page.locator('.look-row').waitFor();
+
+  // Reset and reopening keep the look
+  await pick(page, 'Reel'); await tool(page).tap();
+  const reset = async () => { await page.getByRole('button', { name: 'Adjust photo' }).tap(); await page.getByRole('button', { name: 'Reset crop' }).tap(); await page.keyboard.press('Escape'); await page.waitForTimeout(100); };
+  await reset();
+  ok((await first(page)).look === 'film' && !!(await first(page)).takenAt, 'Reset keeps the look and the photo\'s date');
   await page.waitForTimeout(1500); await page.reload(); await page.waitForSelector('canvas'); await page.waitForTimeout(1500);
-  ok((await S(page)).photos[0] === 'film' && far(filmed, await colour(page)) < 1, 'it is still there after reopening');
+  ok((await first(page)).look === 'film' && far(filmed, await colour(page)) < 1, 'it is still there after reopening');
+  await page.context().close();
+
+  // The date comes from the photo itself; a project from before the stamp gets one too
+  page = await open();
+  await page.goto(at('?debug#/new/good-things-3')); await page.waitForURL(/#\/p\//); await page.waitForSelector('canvas');
+  const jpeg = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 800; c.height = 1000; const g = c.getContext('2d'); g.fillStyle = '#456'; g.fillRect(0, 0, 800, 1000);
+    const t = new DataView(new ArrayBuffer(64)); const u16 = (a, v) => t.setUint16(a, v, true), u32 = (a, v) => t.setUint32(a, v, true);
+    u16(0, 0x4949); u16(2, 42); u32(4, 8); u16(8, 1); u16(10, 0x8769); u16(12, 4); u32(14, 1); u32(18, 26); u16(26, 1); u16(28, 0x9003); u16(30, 2); u32(32, 20); u32(36, 44);
+    [...'2019:07:04 10:00:00'].forEach((ch, i) => t.setUint8(44 + i, ch.charCodeAt(0)));
+    const app1 = [0xff, 0xe1, 0, 72, 69, 120, 105, 102, 0, 0, ...new Uint8Array(t.buffer)];
+    const bytes = [...atob(c.toDataURL('image/jpeg').split(',')[1])].map((ch) => ch.charCodeAt(0));
+    return btoa(String.fromCharCode(...bytes.slice(0, 2), ...app1, ...bytes.slice(2)));
+  });
+  await page.setInputFiles('[data-testid="photo-input"]', [{ name: 'dated.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') }]);
+  await page.waitForFunction(() => Object.keys(window.__collage.store.getState().fills).length === 1);
+  const day = () => page.evaluate(() => new Date(Object.values(window.__collage.store.getState().fills)[0].takenAt).toLocaleDateString('en-CA'));
+  ok((await day()) === '2019-07-04', `the capture date is read from the photo (${await day()})`);
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => new Promise((done) => {
+    const open = indexedDB.open('carousel-collage');
+    open.onsuccess = () => {
+      const tx = open.result.transaction(['projects', 'photos'], 'readwrite');
+      tx.objectStore('projects').openCursor().onsuccess = (e) => { const c = e.target.result; if (!c) return; for (const f of Object.values(c.value.fills)) delete f.takenAt; c.update(c.value); c.continue(); };
+      tx.objectStore('photos').openCursor().onsuccess = (e) => { const c = e.target.result; if (!c) return; delete c.value.takenAt; c.update(c.value); c.continue(); };
+      tx.oncomplete = () => done();
+    };
+  }));
+  await page.reload(); await page.waitForSelector('canvas'); await page.waitForTimeout(1200);
+  ok((await day()) === '2019-07-04', 'a project from before the stamp takes the date from the stored original');
   await page.context().close();
 
   // Make your own
   page = await open({ colorScheme: 'dark' });
   await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
   await page.setInputFiles('[data-testid="photo-input"]', photos(2)); await page.waitForTimeout(1500); await selectFirst(page); await page.waitForTimeout(200);
-  await page.getByRole('button', { name: 'Film', exact: true }).tap();
-  await page.waitForTimeout(900);
-  ok((await S(page)).photos.filter((l) => l === 'film').length === 1 && await page.locator('.dock .tool').count() === 5, 'works in Make your own, with five tools');
+  await tool(page).tap(); await pick(page, 'Home movie');
+  ok((await S(page)).photos.filter((l) => l === 'movie').length === 1 && await page.locator('.dock .tool').count() === 5, 'works in Make your own, with five tools');
   await shot(page, 'film-make');
+  // One photo left: nothing to give the look to
+  await page.evaluate(() => { const g = window.__collage.store.getState(); g.removeElement(g.doc.elements.filter((e) => e.kind === 'photo')[1].id); });
+  ok(await page.locator('.look-all').count() === 0, 'with one photo there is no "Use on all"');
+  await page.context().close();
+
+  // The panel at two widths, in both themes: in thumb reach, nothing cut
+  for (const colorScheme of ['light', 'dark']) {
+    page = await open({ colorScheme });
+    await fill(page, 'good-things-3', 4); await selectFirst(page); await tool(page).tap(); await pick(page, 'Sunburn');
+    for (const width of [412, 384]) {
+      await page.setViewportSize({ width, height: 839 }); await page.waitForTimeout(700);
+      const fit = await page.evaluate(() => {
+        const panel = document.querySelector('.dropup'), body = panel.querySelector('.dropup-body');
+        const controls = [...panel.querySelectorAll('button')];
+        return { top: Math.round(panel.getBoundingClientRect().top / innerHeight * 100), scrolls: body.scrollHeight > body.clientHeight + 1,
+          low: Math.min(...controls.map((b) => b.getBoundingClientRect().top)) > innerHeight * 0.55,
+          small: controls.filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent),
+          cut: [...panel.querySelectorAll('.look span, .look-acts button')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent) };
+      });
+      ok(fit.low && !fit.scrolls && !fit.small.length && !fit.cut.length, `${colorScheme} ${width} px: the panel fits in thumb reach (${JSON.stringify(fit)})`);
+      await shot(page, `film-panel-${colorScheme}-${width}`);
+    }
+    await page.context().close();
+  }
+
+  // What you see is what you export, on a photo turned and lying across two slides
+  page = await open();
+  await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
+  await page.evaluate(() => { const g = window.__collage.store.getState(); if (g.doc.slideCount < 2) g.addSlide(); });
+  await page.setInputFiles('[data-testid="photo-input"]', photos(1)); await page.waitForTimeout(1500);
+  await page.evaluate(() => { const g = window.__collage.store.getState(); const p = g.doc.elements[0]; g.commitBox(p.id, { x: 580, y: 150, w: 920, h: 1000, rotation: 6 }); g.select(null); });
+  await page.evaluate(() => { const el = window.Konva.stages.at(-1).container().querySelector('canvas').parentElement; const st = window.Konva.stages.at(-1); el.dispatchEvent(new WheelEvent('wheel', { deltaY: 550 * st.scaleX(), bubbles: true, cancelable: true })); });
+  for (const [name, set] of [['none'], ['film'], ['flash'], ['sunburn'], ['movie'], ['strip'], ['film', true], ['movie', true]]) {
+    await page.evaluate(([name, on]) => { const g = window.__collage.store.getState(); const id = g.doc.elements[0].id; g.setLook([id], name === 'none' ? undefined : name); g.setStamp(id, on); }, [name, !!set]);
+    await page.waitForTimeout(1500);
+    const diff = await page.evaluate(async () => {
+      const c = window.__collage, { doc, fills } = c.store.getState(), st = window.Konva.stages.at(-1), screen = st.getLayers()[1].getCanvas();
+      const ratio = screen.getPixelRatio(), k = st.scaleX() * ratio;
+      const out = await c.exportSlides({ doc, fills, slideWidthPx: Math.round(1080 * k), slides: [0, 1] });
+      const slides = await Promise.all(out.slides.map((x) => createImageBitmap(x.blob)));
+      const both = new OffscreenCanvas(slides[0].width * 2, slides[0].height), bg = both.getContext('2d');
+      slides.forEach((b, i) => bg.drawImage(b, i * slides[0].width, 0));
+      // The middle of the frame, across the cut between the slides, on screen and in the export.
+      const area = { x: 700, y: 280, w: 700, h: 740 };
+      const at = [st.x() * ratio + area.x * k, st.y() * ratio + area.y * k, area.w * k, area.h * k];
+      const read = (source, from) => { const s = new OffscreenCanvas(175, 185), g = s.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(source, ...from, 0, 0, 175, 185); return g.getImageData(0, 0, 175, 185).data; };
+      const a = read(screen._canvas, at), b = read(both, [area.x * k, area.y * k, area.w * k, area.h * k]);
+            let worst = 0, sum = 0; for (let i = 0; i < a.length; i++) if (i % 4 < 3) { const d = Math.abs(a[i] - b[i]); sum += d; worst = Math.max(worst, d); }
+      return { mean: sum / (a.length * 0.75), worst, visible: at[0] >= 0 && at[0] + at[2] <= screen._canvas.width };
+    });
+    ok(diff.visible && diff.mean < 4, `${name}${set ? ' + stamp' : ''}: editor and export match across the seam (mean ${diff.mean.toFixed(2)}, worst ${diff.worst} of 255)`);
+    if (name === 'movie' && set) await shot(page, 'film-seam');
+    if (!set) continue;
+    // The stamp is a sliver of the picture, so compare the pixels it alone changes.
+    const grab = () => page.evaluate(async () => {
+      const c = window.__collage, { doc, fills } = c.store.getState(), st = window.Konva.stages.at(-1), screen = st.getLayers()[1].getCanvas();
+      const ratio = screen.getPixelRatio(), k = st.scaleX() * ratio, { box } = doc.elements[0];
+      const out = await c.exportSlides({ doc, fills, slideWidthPx: Math.round(1080 * k), slides: [0, 1] });
+      const slides = await Promise.all(out.slides.map((x) => createImageBitmap(x.blob)));
+      const both = new OffscreenCanvas(slides[0].width * 2, slides[0].height), bg = both.getContext('2d');
+      slides.forEach((b, i) => bg.drawImage(b, i * slides[0].width, 0));
+      // The lower half of the frame, where the stamp is.
+      const area = { x: box.x, y: box.y + box.h * 0.6, w: box.w, h: box.h * 0.5 };
+      const w = Math.round(area.w * k), h = Math.round(area.h * k);
+      const read = (source, x, y) => { const s = new OffscreenCanvas(w, h), g = s.getContext('2d', { willReadFrequently: true }); g.drawImage(source, x, y, w, h, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
+      const left = st.x() * ratio + area.x * k;
+      (window.__grabs ??= []).push({ w, h, visible: left + w <= screen._canvas.width && left >= 0, screen: read(screen._canvas, left, st.y() * ratio + area.y * k), file: read(both, area.x * k, area.y * k) });
+    });
+    await grab();
+    await page.evaluate(() => { const g = window.__collage.store.getState(); g.setStamp(g.doc.elements[0].id, false); });
+    await page.waitForTimeout(1200);
+    await grab();
+    const stamped = await page.evaluate(() => {
+      const [on, off] = window.__grabs.splice(0), { w, h } = on;
+      // Where the stamp's orange is: what turning it on reddened.
+      const mask = (key) => Uint8Array.from({ length: w * h }, (_, i) => {
+        const a = on[key], b = off[key], j = i * 4;
+        return a[j] > 200 && a[j] - a[j + 2] > 110 && Math.abs(a[j + 2] - b[j + 2]) + Math.abs(a[j + 1] - b[j + 1]) > 40 ? 1 : 0;
+      });
+      const file = mask('file'), seen = mask('screen');
+      const columns = [...Array(w).keys()].filter((x) => { for (let y = 0; y < h; y++) if (file[y * w + x]) return true; return false; });
+      if (!columns.length) return { visible: on.visible, size: 0, score: 0, controls: [] };
+      const from = columns[0], wide = columns.at(-1) - from + 1;
+      // Ten strips along the digits, each with less than a character: the worst decides.
+      const score = (a, b) => Math.min(...[...Array(10).keys()].map((n) => {
+        let both = 0, either = 0;
+        for (let x = from + Math.floor(n * wide / 10); x < from + Math.floor((n + 1) * wide / 10); x++) for (let y = 0; y < h; y++) { const i = y * w + x; both += a[i] & b[i]; either += a[i] | b[i]; }
+        return either ? both / either : 1;
+      }));
+      const spoil = (change) => Uint8Array.from(seen, (v, i) => change(v, i % w, i));
+      // The measure itself has to fail a lost character and a shifted stamp.
+      const controls = [spoil((v, x) => (x > from + wide * 0.8 && x < from + wide * 0.9 ? 0 : v)), spoil((v, x, i) => seen[i - Math.ceil(wide * 0.04)] ?? 0)].map((m) => score(file, m));
+      return { visible: on.visible, size: file.reduce((n, v) => n + v, 0), score: score(file, seen), controls };
+    });
+    ok(stamped.visible && stamped.size > 100 && stamped.score > 0.55 && stamped.controls.length === 2 && stamped.controls.every((c) => c < 0.55),
+      `${name}: every character of the stamp is where the export has it (${stamped.score.toFixed(2)}; a lost one ${stamped.controls[0]?.toFixed(2)}, shifted ${stamped.controls[1]?.toFixed(2)}; ${stamped.size} px)`);
+  }
+  await page.context().close();
+
+  // Short screens with large text: both actions stay whole above the tray
+  for (const width of [384, 412]) {
+    page = await open({ viewport: { width, height: 640 } });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Page.enable'); await cdp.send('Page.setFontSizes', { fontSizes: { standard: 20, fixed: 16 } });
+    await fill(page, 'good-things-3', 4); await selectFirst(page); await tool(page).tap(); await pick(page, 'Sunburn');
+    const acts = await page.locator('.look-acts button').evaluateAll((all) => all.map((b) => {
+      const r = b.getBoundingClientRect();
+      // The middle of each edge: the corners are rounded off.
+      return [[r.left + r.width / 2, r.top + 2], [r.left + r.width / 2, r.bottom - 2], [r.left + 2, r.top + r.height / 2], [r.right - 2, r.top + r.height / 2]].every(([x, y]) => b.contains(document.elementFromPoint(x, y))) && r.height >= 44;
+    }));
+    const art = await page.locator('.look canvas').first().evaluate((c) => c.getBoundingClientRect().height);
+    ok(acts.length === 2 && acts.every(Boolean) && art >= 30, `${width}×640, 125% text: Date stamp and Use on all are fully visible (${acts}, thumbnails ${Math.round(art)} px)`);
+    await shot(page, `film-short-${width}`);
+    await page.context().close();
+  }
+
+  // Crop mode zooms the stage: a cached frame is made again as sharp as the screen
+  page = await open();
+  await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
+  await page.setInputFiles('[data-testid="photo-input"]', photos(2)); await page.waitForTimeout(1500);
+  await page.evaluate(() => {
+    const g = () => window.__collage.store.getState(), [a, b] = g().doc.elements;
+    g().commitBox(a.id, { x: 60, y: 100, w: 300, h: 300, rotation: 0 }); g().commitBox(b.id, { x: 200, y: 420, w: 700, h: 700, rotation: 0 });
+    g().setLook([a.id, b.id], 'movie'); g().select(a.id);
+  });
+  await page.waitForTimeout(1500);
+  const sharp = () => page.evaluate(() => { const st = window.Konva.stages.at(-1); return { need: st.scaleX() * window.Konva.pixelRatio, have: st.find((n) => n.getClassName() === 'Group' && n.isCached()).map((n) => n._getCanvasCache().scene.pixelRatio) }; });
+  const was = await sharp();
+  await page.getByRole('button', { name: 'Crop photo' }).tap(); await page.waitForTimeout(1500);
+  const cropped = await sharp();
+  ok(cropped.need > was.need * 1.3 && cropped.have.length > 0 && cropped.have.every((r) => Math.abs(r - cropped.need) < 0.01), `crop mode: cached frames are re-made at the new scale (${was.need.toFixed(2)} → ${cropped.need.toFixed(2)}, cached ${cropped.have.map((r) => r.toFixed(2))})`);
+  await page.context().close();
+
+  // A worker that fails, then works: the same tap tries again
+  page = await open();
+  page.removeAllListeners('console'); // the failure is logged, on purpose
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m, ...rest) { return post.call(this, window.__breakLooks && m?.path?.[0] === 'look' ? { ...m, path: ['broken'] } : m, ...rest); };
+  });
+  await fill(page, 'good-things-3', 4); await selectFirst(page); await tool(page).tap(); await page.locator('.look-row').waitFor(); await page.waitForTimeout(1500);
+  await page.evaluate(() => { window.__breakLooks = true; });
+  await pick(page, 'Flash');
+  const failing = await colour(page);
+  ok(await page.getByText('Couldn\'t make this look').count() === 1 && await page.locator('.dropup').count() === 1, 'a failed look says so');
+  await page.evaluate(() => { window.__breakLooks = false; });
+  await pick(page, 'Flash');
+  ok(await page.getByText('Couldn\'t make this look').count() === 0 && far(failing, await colour(page)) > 3, 'tapping it again makes it');
+  await page.context().close();
+
+  // A look chosen while photos are still coming in
+  page = await open();
+  await page.goto(at('?debug#/new/good-things-3')); await page.waitForURL(/#\/p\//); await page.waitForSelector('canvas');
+  await page.setInputFiles('[data-testid="photo-input"]', photos(4));
+  await page.waitForFunction(() => Object.keys(window.__collage.store.getState().fills).length >= 1);
+  const early = await page.evaluate(() => { const g = window.__collage.store.getState(); const id = Object.keys(g.fills)[0]; g.setLook([id], 'sunburn'); return { id, filled: Object.keys(g.fills).length }; });
+  await page.waitForFunction(() => Object.keys(window.__collage.store.getState().fills).length === 4); await page.waitForTimeout(2000);
+  const after = await page.evaluate((id) => { const g = window.__collage.store.getState(); return { kept: g.doc.elements.find((e) => e.id === id).look, shown: window.Konva.stages.at(-1).find('Image').length }; }, early.id);
+  ok(early.filled < 4 && after.kept === 'sunburn' && after.shown === 4, `a look chosen mid-import stays, and every photo arrives (chosen at ${early.filled} of 4)`);
+
+  // Swap, save as template, duplicate, back up and restore: the look and stamp go along
+  const looks = () => page.evaluate(() => { const g = window.__collage.store.getState(); return g.doc.elements.filter((e) => g.fills[e.id]).map((e) => `${g.fills[e.id].blobId.slice(-4)} ${e.look ?? '-'} ${!!e.stamp} ${e.leak ?? 0} ${g.fills[e.id].takenAt > 0}`); });
+  await page.evaluate((id) => { const g = window.__collage.store.getState(); g.setStamp(id, true); g.newLeak(id);
+    // Two frames within reach of a thumb, on the first slide.
+    g.doc.elements.filter((e) => e.kind === 'photoFrame').slice(0, 2).forEach((e, i) => g.commitBox(e.id, { x: 60 + i * 500, y: 60, w: 460, h: 560, rotation: 0 }));
+    g.select(null); g.select(id); }, early.id);
+  const [a0, b0] = await looks();
+  await page.getByRole('button', { name: 'Swap with another photo' }).tap(); await page.waitForTimeout(600);
+  const other = await page.evaluate(() => { const st = window.Konva.stages.at(-1), g = window.__collage.store.getState(), b = g.doc.elements.filter((e) => g.fills[e.id])[1].box, r = st.container().getBoundingClientRect(); return [r.x + st.x() + (b.x + b.w / 2) * st.scaleX(), r.y + st.y() + (b.y + b.h / 5) * st.scaleX()]; });
+  await page.touchscreen.tap(...other); await page.waitForTimeout(800);
+  const [a1, b1] = await looks();
+  ok(a1 === b0 && b1 === a0 && b1.includes('sunburn true 1 true'), `Swap moves the look, stamp, leak and date with the photo (${a0} ⇄ ${b0} → ${a1} | ${b1})`);
+  await page.evaluate(() => window.__collage.store.getState().select(null));
+  const saved = await looks();
+  const framed = () => page.evaluate(() => window.__collage.store.getState().doc.elements.filter((e) => e.kind === 'photoFrame').map((e) => `${e.look ?? '-'} ${!!e.stamp} ${e.leak ?? 0}`));
+  const frames = await framed();
+  page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'Looks kept' : undefined));
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap(); await page.getByRole('button', { name: 'Save as template' }).tap(); await page.waitForTimeout(1500);
+  await page.waitForTimeout(1000);
+  const template = await page.evaluate(() => new Promise((done) => {
+    const open = indexedDB.open('carousel-collage');
+    open.onsuccess = () => { open.result.transaction('templates').objectStore('templates').getAll().onsuccess = (e) => done(e.target.result.map((t) => (t.doc ?? t).elements.filter((el) => el.kind === 'photoFrame').map((el) => `${el.look ?? '-'} ${!!el.stamp} ${el.leak ?? 0}`))); };
+  }));
+  ok(template.length === 1 && template[0].join() === frames.join(), `Save as template keeps each frame's look and stamp (${template[0]?.join(' / ')})`);
+
+  await page.goto(at('?debug#/')); await page.waitForSelector('text=Back up everything');
+  await page.getByRole('button', { name: /duplicate or delete/ }).first().tap(); await page.getByRole('button', { name: 'Duplicate', exact: true }).tap(); await page.waitForTimeout(1500);
+  const projects = () => page.evaluate(() => new Promise((done) => {
+    const open = indexedDB.open('carousel-collage');
+    open.onsuccess = () => { open.result.transaction('projects').objectStore('projects').getAll().onsuccess = (e) => done(e.target.result.map((p) => ({ id: p.id, state: p.doc.elements.filter((el) => p.fills[el.id]).map((el) => `${p.fills[el.id].blobId.slice(-4)} ${el.look ?? '-'} ${!!el.stamp} ${el.leak ?? 0} ${p.fills[el.id].takenAt > 0}`).join() }))); };
+  }));
+  const copies = await projects();
+  ok(copies.length === 2 && copies.every((p) => p.state === saved.join()), 'Duplicate keeps them');
+  const download = page.waitForEvent('download'); await page.getByRole('button', { name: /Back up everything/ }).tap();
+  const zip = readFileSync(await (await download).path()); // before the context goes
+  await page.context().close();
+  page = await open();
+  page.on('dialog', (d) => d.accept());
+  await page.goto(at('?debug#/')); await page.locator('.home-more input[type=file]').setInputFiles({ name: 'backup.zip', mimeType: 'application/zip', buffer: zip });
+  await page.waitForTimeout(2500);
+  const restored = await projects();
+  ok(restored.length === 2 && restored.every((p) => p.state === saved.join()), 'backup and restore keep them');
+  await page.goto(at(`?debug#/p/${restored[0].id}`)); await page.waitForSelector('canvas'); await page.waitForTimeout(2500);
+  ok((await looks()).join() === saved.join(), 'and the restored project opens with them');
+
+  // The export preview shows the looks and the stamp
+  await page.locator('.project-bar .project-export').click();
+  await page.waitForFunction(() => document.querySelector('.xp-track li .xp-slide img')?.complete);
+  await page.waitForTimeout(1500);
+  const preview = () => page.locator('.xp-track li .xp-slide img').first().evaluate(async (img) => {
+    await img.decode(); const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight), g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    return [...g.getImageData(0, 0, c.width, c.height).data.filter((_, i) => i % 401 === 0)].join();
+  });
+  const withLooks = await preview();
+  await shot(page, 'film-export-preview');
+  const matches = await page.evaluate(async () => {
+    const c = window.__collage, { doc, fills } = c.store.getState();
+    const img = document.querySelector('.xp-track li .xp-slide img');
+    const want = await c.exportSlides({ doc, fills, slideWidthPx: img.naturalWidth, slides: [0] });
+    const bytes = async (b) => new Uint8Array(await b.arrayBuffer()).join();
+    const bare = { ...doc, elements: doc.elements.map((e) => ({ ...e, look: undefined, stamp: undefined })) };
+    const plain = await c.exportSlides({ doc: bare, fills, slideWidthPx: img.naturalWidth, slides: [0] });
+    const shown = await bytes(await (await fetch(img.src)).blob());
+    return { export: shown === await bytes(want.slides[0].blob), plain: shown === await bytes(plain.slides[0].blob) };
+  });
+  ok(withLooks.length > 0 && matches.export && !matches.plain, `the export preview shows the looks and stamp (${JSON.stringify(matches)})`);
   await page.context().close();
 
   // Film templates: on from the start, same in the export, and seamless
@@ -104,7 +408,7 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
 
   // Narrow phone: the tray row still fits
   page = await open({ viewport: { width: 360, height: 740 } });
-  await fill(page, 'that-was-3', 12); await selectFirst(page); await page.getByRole('button', { name: 'Film', exact: true }).tap(); await page.waitForTimeout(300);
+  await fill(page, 'that-was-3', 12); await selectFirst(page); await tool(page).tap(); await pick(page, 'Reel'); await tool(page).tap(); await page.waitForTimeout(300);
   await page.locator('.zoom-btn').tap(); await page.waitForTimeout(500);
   const row = await page.evaluate(() => { const r = document.querySelector('.tray-row'); return { fits: r.scrollWidth <= r.clientWidth, wrapped: [...r.querySelectorAll('.tray-zoom, .tray-done')].filter((e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect().height > 26 || e.scrollWidth > e.clientWidth; }).map((e) => e.textContent), right: Math.round(r.lastElementChild.getBoundingClientRect().right), cut: [...document.querySelectorAll('.dock .tool span')].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent) }; });
   ok(row.fits && row.wrapped.length === 0 && row.right <= 360 && row.cut.length === 0, `360 px screen: nothing wraps or gets cut (${JSON.stringify(row)})`);
