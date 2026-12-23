@@ -33,7 +33,8 @@ const code = (light) => (685 + 300 * Math.log10(0.9892 * light + 0.0108)) / 1023
 const grey = (table, light) => look(table, code(light), code(light), code(light));
 const mean = (c) => (c[0] + c[1] + c[2]) / 3;
 
-function bake(table) {
+/** `curve`: the scene light for each input level, from another film. */
+function bake(table, curve) {
   // Change 1: one level stretch, the same for all three channels. The source stops at about 218.
   const [lo, hi] = [mean(grey(table, 0)), mean(grey(table, 16))];
   const floor = lo > 6 ? 5 : 0;
@@ -53,7 +54,7 @@ function bake(table) {
     if (v < comesOut[0] || j === comesOut.length - 1) return light[j];
     return light[j] + ((v - comesOut[j]) * (light[j + 1] - light[j])) / (comesOut[j + 1] - comesOut[j]);
   };
-  const inputs = Array.from({ length: N }, (_, i) => {
+  const inputs = curve ?? Array.from({ length: N }, (_, i) => {
     let v = (i * 255) / (N - 1);
     if (v < 40) v = black + 1 + (40 - black - 1) * (v / 40) ** (40 / (40 - black - 1));
     if (v > 200) {
@@ -73,19 +74,51 @@ function bake(table) {
       }
     }
   }
-  return out;
+  return { table: out, curve: inputs };
 }
 
 /** Change 4, Sunburn only: a small warm style of our own, not the film's. */
 const warm = (table) => table.map((v, i) => Math.floor(8 + (Math.min(255, v * [1.03, 1, 0.92][i % 3]) * 247) / 255 + 0.5));
 
+/**
+ * Change 6: a look pushed past its film. `push` multiplies what the film does to a
+ * colour, then `colour` and `contrast`; `black` and `white` are where the ends go.
+ */
+const PUSHED = {
+  bold: { push: 1.25 },
+  deep: { push: 1.3, colour: 1.12, contrast: 0.2 },
+  faded: { push: 1.3, colour: 0.85, black: 22, white: 246, cool: [0, 4, 8] },
+};
+const bright = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+const unit = (v) => Math.min(1, Math.max(0, v / 255));
+
+function pushed(table, { push, colour = 1, contrast = 0, black = 0, white = 255, cool = [0, 0, 0] }) {
+  const out = new Uint8Array(table.length);
+  for (let i = 0; i < table.length; i += 3) {
+    const n = i / 3;
+    const was = [n % 17, ((n / 17) | 0) % 17, (n / 289) | 0].map((v) => (v * 255) / 16);
+    let c = was.map((v, k) => v + (table[i + k] - v) * push);
+    const y = bright(c);
+    c = c.map((v) => {
+      const x = unit(y + (v - y) * colour);
+      return black + (x + contrast * (x * x * (3 - 2 * x) - x)) * (white - black);
+    });
+    const dark = 1 - unit(bright(c));
+    c.forEach((v, k) => (out[i + k] = Math.min(255, Math.max(0, v + cool[k] * dark) + 0.5)));
+  }
+  return out;
+}
+
 // The sources are listed once, in the notice: | table | source file | profile | SHA-256 |
 const rows = [...readFileSync(path.join(OUT, "NOTICE.md"), "utf8").matchAll(/^\| `(\w+)\.bin` \| `([\w.]+)` \| `\w+` \| `([0-9a-f]{64})` \|$/gm)];
-if (rows.length !== 4) throw new Error(`NOTICE.md lists ${rows.length} tables, not 4`);
+if (rows.length !== 7) throw new Error(`NOTICE.md lists ${rows.length} tables, not 7`);
+let reelCurve; // Reel is listed first.
 for (const [, name, file, sha] of rows) {
   const source = readFileSync(path.join(from, file));
   if (createHash("sha256").update(source).digest("hex") !== sha) throw new Error(`${file} is not the listed file`);
-  const table = bake(source);
-  writeFileSync(path.join(OUT, `${name}.bin`), name === "sunburn" ? warm(table) : table);
+  // Change 5: Bold and Deep keep their film's own contrast, measured against Reel's.
+  const { table, curve } = bake(source, name === "bold" || name === "deep" ? reelCurve : undefined);
+  if (name === "reel") reelCurve = curve;
+  writeFileSync(path.join(OUT, `${name}.bin`), name === "sunburn" ? warm(table) : name in PUSHED ? pushed(table, PUSHED[name]) : table);
   console.log(`${name}.bin`);
 }

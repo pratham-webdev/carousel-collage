@@ -152,6 +152,15 @@ export default function EditorPage() {
     [select, openPicker],
   );
 
+  /** Said once each time a project is open, not for every piece of text. */
+  const told = useRef("");
+  const onOwnCopy = useCallback(() => {
+    const { id } = useEditorStore.getState().meta;
+    if (told.current === id) return;
+    told.current = id;
+    setNotice("Now your own copy. The template stays as it was.");
+  }, []);
+
   const onFilesPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
     e.target.value = "";
@@ -289,6 +298,7 @@ export default function EditorPage() {
             stageRef={stageRef}
             apiRef={stageApi}
             onFrameTap={onFrameTap}
+            onOwnCopy={onOwnCopy}
           />
         )}
         {loaded && size && <TextEditOverlay stageRef={stageRef} apiRef={stageApi} />}

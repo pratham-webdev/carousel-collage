@@ -1,5 +1,6 @@
 // Browser check for your own touches in templates (PLAN.md §5.3): real touches on a Pixel 7
-// screen. What you add moves once selected, a template's own pieces never do, and shapes hold photos.
+// screen. What you add moves once selected, and so do a template's own words;
+// its other pieces never do. Shapes hold photos.
 //   npm run build && npm run preview     (in another terminal)
 //   node scripts/check-templates.cjs
 // BASE sets the app URL; SHOTS=dir saves screenshots.
@@ -72,6 +73,42 @@ async function open(browser, hash, { colorScheme = 'light', width } = {}) {
   };
   p.on('filechooser', (f) => t.pickers.push(f.isMultiple()));
   return t;
+}
+
+/** A template's own words: a swipe over them scrolls until they are selected, then a drag moves them. */
+async function words(browser) {
+  const t = await open(browser, 'new/good-things-3');
+  const { p, wait, drag, tap, state, at, el, tools } = t;
+  const toast = () => p.locator('.toast').allTextContents().then((l) => l.join());
+  let s = await state();
+  const [title, frame] = [s.doc.elements.find((e) => e.kind === 'text'), s.doc.elements.find((e) => e.kind === 'photoFrame')];
+  let a = await at(title.id, 0.2);
+  await tap(a);
+  s = await state();
+  ok(s.sel === title.id && !s.handles && (await tools()).join() === 'Edit,Font,Style,Colour,More', "a tap selects the template's words, with the same tools as before", [s.sel, s.handles]);
+  await tap(a); await drag(a, [a[0] + 1, a[1]]);
+  ok(!(await el(title.id)).added && !(await toast()), 'nothing changes until they move');
+  await t.shot('words-1');
+  await drag(a, [a[0] + 40, a[1] - 120]);
+  let now = await state(), moved = await el(title.id);
+  ok(moved.added && moved.box.x > title.box.x + 60 && moved.box.y < title.box.y - 200 && now.past === s.past + 1 && Math.abs(now.x - s.x) < 1 && now.handles, 'a drag moves them in one step, not the canvas, and they get handles', [moved.box, now.past - s.past, now.handles]);
+  ok(await toast() === 'Now your own copy. The template stays as it was.', 'and a message says the copy is yours', await toast());
+  await t.shot('words-2');
+  ok(await p.getByRole('button', { name: 'Layers', exact: true }).count() === 1 && (await el(frame.id)).added === undefined, 'they are in Layers; frames stay the template\'s');
+  await t.tool('Undo');
+  ok(JSON.stringify((await state()).doc) === JSON.stringify(s.doc), 'Undo puts everything back');
+  await wait(4200);
+  await p.evaluate((id) => window.__collage.store.getState().select(id), title.id); await wait();
+  a = await at(title.id, 0.2);
+  await drag(a, [a[0] + 30, a[1] - 60]);
+  ok((await el(title.id)).added && !(await toast()), 'the message comes once', await toast());
+  // Kept over a reload, and a new carousel from the template starts as before.
+  const kept = (await el(title.id)).box;
+  await wait(900); await p.reload(); await p.waitForSelector('canvas'); await wait(900);
+  ok(JSON.stringify((await el(title.id)).box) === JSON.stringify(kept) && (await el(title.id)).added, 'the place is kept over a reload');
+  await p.goto(`${BASE}?debug#/new/good-things-3`); await p.waitForURL(/#\/p\//); await wait(900);
+  ok(JSON.stringify((await state()).doc.elements.find((e) => e.id === title.id)) === JSON.stringify(title), 'the template itself is as it was');
+  await t.close();
 }
 
 /** How many pixels of the first slide differ between the canvas and a fresh export render at the same scale. */
@@ -439,7 +476,7 @@ async function narrow(browser) {
 
 (async () => {
   const browser = await chromium.launch();
-  for (const f of [reel, own, narrow]) await f(browser).catch((e) => { ok(false, `${f.name} stopped: ${e.message.split('\n').slice(0, 3).join(' ')}`); });
+  for (const f of [reel, words, own, narrow]) await f(browser).catch((e) => { ok(false, `${f.name} stopped: ${e.message.split('\n').slice(0, 3).join(' ')}`); });
   await browser.close();
   console.log(failed ? `\n${failed} failed` : '\nAll passed');
   process.exit(failed ? 1 : 0);

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TABLE_BYTES, tablePixels, type TableLook } from "./tableLook";
 
 const table = (name: string) => new Uint8Array(readFileSync(new URL(`./tables/${name}.bin`, import.meta.url)));
-const LOOKS: TableLook[] = ["reel", "flash", "sunburn", "movie"];
+const LOOKS: TableLook[] = ["reel", "bold", "deep", "faded", "flash", "sunburn", "movie"];
 
 /** One flat colour, so sharpening and fringe change nothing. */
 const flat = (r: number, g: number, b: number) => Uint8ClampedArray.from({ length: 16 * 4 }, (_, i) => [r, g, b, 200][i % 4]);
@@ -42,6 +42,33 @@ describe("colour tables", () => {
       expect(Math.max(...colour(look, 0).slice(0, 3))).toBeLessThan(16);
       expect(Math.min(...colour(look, 255).slice(0, 3))).toBeGreaterThan(232);
     }
+  });
+});
+
+describe("the looks pushed past their film", () => {
+  const spread = (c: number[]) => Math.max(...c.slice(0, 3)) - Math.min(...c.slice(0, 3));
+  // Sand, sky, leaf and brick, as a phone takes them.
+  const COLOURS = [[196, 148, 96], [108, 160, 208], [92, 130, 60], [170, 84, 62]] as const;
+
+  it("Bold has more colour than Deep, Deep more than Reel, and Faded less than the photo", () => {
+    const total = (look: TableLook) => COLOURS.reduce((n, [r, g, b]) => n + spread(colour(look, r, g, b)), 0);
+    const plain = COLOURS.reduce((n, c) => n + spread([...c]), 0);
+    expect(total("bold")).toBeGreaterThan(total("deep"));
+    expect(total("deep")).toBeGreaterThan(total("reel"));
+    expect(total("faded")).toBeLessThan(plain * 0.9);
+  });
+
+  it("Deep and Bold darken shadows and lift lights; Faded never reaches black or white", () => {
+    for (const look of ["bold", "deep"] as const) {
+      expect(colour(look, 60)[1]).toBeLessThan(57);
+      expect(colour(look, 200)[1]).toBeGreaterThan(203);
+    }
+    expect(Math.min(...colour("faded", 0).slice(0, 3))).toBeGreaterThan(18);
+    expect(Math.max(...colour("faded", 255).slice(0, 3))).toBeLessThan(248);
+  });
+
+  it("keep greys near grey", () => {
+    for (const look of ["bold", "deep", "faded"] as const) for (const v of [60, 128, 200]) expect(spread(colour(look, v))).toBeLessThan(16);
   });
 });
 

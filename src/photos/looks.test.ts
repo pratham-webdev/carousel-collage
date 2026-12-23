@@ -10,16 +10,16 @@ describe("look ids", () => {
     expect([photoIdOf("abc"), lookOfId("abc")]).toEqual(["abc", undefined]);
   });
 
-  it("knows the five stored names, and ignores any other", () => {
-    expect(PHOTO_LOOKS).toEqual(["film", "reel", "flash", "sunburn", "movie"]);
+  it("knows the stored names, in the order they came, and ignores any other", () => {
+    expect(PHOTO_LOOKS).toEqual(["film", "reel", "flash", "sunburn", "movie", "bold", "deep", "faded"]);
     expect([isPhotoLook("film"), isPhotoLook("reel"), isPhotoLook("strip"), isPhotoLook(undefined)]).toEqual([true, true, false, false]);
     expect(lookOfId("strip:abc")).toBeUndefined();
   });
 });
 
 describe("the menu", () => {
-  it("offers four looks, under the names people know", () => {
-    expect(MENU_LOOKS.map((look) => LOOK_LABELS[look])).toEqual(["Reel", "Flash", "Sunburn", "Home movie"]);
+  it("offers seven looks, under the names people know", () => {
+    expect(MENU_LOOKS.map((look) => LOOK_LABELS[look])).toEqual(["Reel", "Bold", "Deep", "Faded", "Flash", "Sunburn", "Home movie"]);
   });
 
   it("shows film, the first Reel, as Reel", () => {

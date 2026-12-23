@@ -61,6 +61,9 @@ async function encode(bitmap: ImageBitmap, quality: number): Promise<Blob> {
 // Each look's colour table (photos/tables/NOTICE.md) is fetched the first time it is used.
 const TABLES: Record<TableLook, URL> = {
   reel: new URL("../photos/tables/reel.bin", import.meta.url),
+  bold: new URL("../photos/tables/bold.bin", import.meta.url),
+  deep: new URL("../photos/tables/deep.bin", import.meta.url),
+  faded: new URL("../photos/tables/faded.bin", import.meta.url),
   flash: new URL("../photos/tables/flash.bin", import.meta.url),
   sunburn: new URL("../photos/tables/sunburn.bin", import.meta.url),
   movie: new URL("../photos/tables/movie.bin", import.meta.url),

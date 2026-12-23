@@ -183,7 +183,7 @@ export const useEditorStore = create<EditorState>()(
       acceptEdge: (key) => set((s) => ({ meta: { ...s.meta, okEdges: [...(s.meta.okEdges ?? []), key] } })),
 
       commitBox: (id, patch) => {
-        const { doc } = get();
+        const { doc, meta } = get();
         let changed = false;
         const elements = doc.elements.map((el) => {
           if (el.id !== id) return el;
@@ -197,7 +197,9 @@ export const useEditorStore = create<EditorState>()(
             return el;
           }
           changed = true;
-          return reshape({ ...el, box } as Element);
+          // A template's own words, moved: from now on they are yours, like what you add.
+          const loose = meta.mode === "template" && el.kind === "text" && !el.added;
+          return reshape({ ...el, box, ...(loose && { added: true }) } as Element);
         });
         if (changed) set({ doc: { ...doc, elements } });
       },
