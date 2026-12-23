@@ -65,6 +65,7 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
       ok(await btn.getAttribute('aria-expanded') === 'true' && (await btn.getAttribute('class')).includes('tool-open'), `${file}: its dock button is marked as open`);
       const sel = (await S()).selectedId; const el = (await S()).doc.elements.find(e => e.id === sel);
       await shot(page, `t-${scheme}-${file}`);
+      ok(await page.locator('.project-bar').isHidden(), `${file}: the bottom bar is hidden while the menu is open`);
       if (file === 'colour') ok(await page.getByText('From your photos').count() === 1, 'colour: shows colours from your photos');
       if (file === 'style') {
         const h0 = await hist();
@@ -78,6 +79,21 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
         ok((await S()).doc.elements.find(e => e.kind === 'text').align === 'center', 'style: alignment is in Style');
       }
       if (file === 'font') {
+        const inView = () => page.locator('.font-row').evaluateAll(els => els.filter(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }).length);
+        const rows = await page.locator('.font-rows > div').count(), seen = await inView();
+        ok(rows === 2 && seen >= 5, `font: two rows, ${seen} names fully in view`);
+        const widths = () => page.locator('.font-row').evaluateAll(els => els.map(e => e.offsetWidth).join());
+        const w0 = await widths(), asked = () => page.evaluate(() => [...document.fonts].filter(f => f.status === 'loaded').length);
+        const early = await asked();
+        await page.locator('.font-rows').evaluate(async (s) => { for (let x = 0; x <= s.scrollWidth; x += 200) { s.scrollLeft = x; await new Promise(r => setTimeout(r, 50)); } });
+        await page.waitForTimeout(600);
+        ok(await asked() > early, `font: files load as names come near (${early}, then ${await asked()})`);
+        ok(await widths() === w0, 'font: no tile changes width when its font arrives');
+        const over = await page.locator('.font-row').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent));
+        ok(over.length === 0, `font: every name fits its tile (${over})`);
+        await page.getByRole('tab', { name: 'Serif' }).click();
+        ok(await page.locator('.font-rows').evaluate(s => s.scrollLeft) === 0, 'font: another kind starts at its beginning');
+        await page.getByRole('tab', { name: 'All' }).click();
         await page.locator('.font-row').nth(3).click();
         ok(true, `font: picked ${(await S()).doc.elements.find(e => e.kind === 'text').font.family}`);
       }
@@ -119,7 +135,8 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     // The fullest row: zoomed in beside Done, with the Film menu over it, down to a 384 px phone
     await page.evaluate(() => { const { doc, addElements, select, setLook } = window.__collage.store.getState(); const p = doc.elements.find(e => e.kind === 'photo'); addElements(Array.from({ length: 11 }, (_, i) => ({ ...p, id: 'many' + i }))); select(p.id); setLook([p.id], 'film'); });
     await page.getByRole('button', { name: 'Film', exact: true }).click(); await page.waitForSelector('.look-row');
-    await page.getByRole('button', { name: 'Zoom in' }).click(); await page.waitForTimeout(400);
+    // Zoom now sits where Film was: a tap this soon on the same spot is taken for a double tap and ignored.
+    await page.waitForTimeout(450); await page.getByRole('button', { name: 'Zoom in' }).click(); await page.waitForTimeout(400);
     for (const width of [412, 390, 384]) { await page.setViewportSize({ width, height: vh }); await page.waitForTimeout(150); ok(await row() && await page.locator('.dropup button').evaluateAll((els, h) => els.every((e) => e.getBoundingClientRect().top > h * 0.55), vh), `the row fits and Film is in thumb reach, 12 photos, at ${width} px`);
       ok((await page.locator('.look-all').textContent()).trim() === 'Use on all 12', `Film offers all 12 at ${width} px`); if (width !== 390) await shot(page, `t-${scheme}-film-${width}`); }
     await page.setViewportSize({ width: 412, height: vh });
@@ -159,12 +176,127 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     const pid = (await S()).doc.elements.find(e => e.kind === 'photo').id;
     await page.evaluate(id => window.__collage.store.getState().select(id), pid); await page.waitForTimeout(150); const d0 = await done();
     await page.getByRole('button', { name: 'Crop photo' }).click(); await page.waitForTimeout(300);
-    ok(await done() === d0 && await page.locator('.project-bar button:disabled').count() === 3 && await page.getByRole('button', { name: 'Done' }).count() === 1, 'cropping: Done in the same corner, the bottom bar waits');
+    const d1 = await done();
+    ok(d1.split(',')[0] === d0.split(',')[0] && await page.locator('.project-bar').isHidden() && await page.getByRole('button', { name: 'Done' }).count() === 1, 'cropping: one Done on the same side, the bottom bar is gone');
+    ok(await page.getByText(/pinch to zoom/).count() === 1, 'cropping: one hint');
     await shot(page, `t-${scheme}-crop`);
     await page.getByRole('button', { name: 'Done' }).click(); ok((await S()).cropId === null && (await S()).selectedId === pid, 'cropping: Done ends the crop only');
     await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(100);
+    // The bars move as a menu opens and closes: a quick second tap must not press what slid under it
+    const tap = async (loc) => { const b = await loc.boundingBox(); const at = [b.x + b.width / 2, b.y + b.height / 2]; await page.touchscreen.tap(...at); return at; };
+    const again = async (at) => { await page.waitForTimeout(80); await page.touchscreen.tap(...at); await page.waitForTimeout(500); };
+    const look = () => page.evaluate(() => { const s = window.__collage.store.getState(); return JSON.stringify([s.selectedId, s.viewZoom, s.layersSlide, window.__collage.store.temporal.getState().pastStates.length, document.querySelector('.dropup')?.getAttribute('aria-label') ?? null, !!document.querySelector('dialog[open]')]); });
+    const textNow = (await S()).doc.elements.find(e => e.kind === 'text').id;
+    await page.evaluate(id => window.__collage.store.getState().select(id), textNow); await page.waitForTimeout(500);
+    for (const name of ['Text colour', 'Text style', /^Font:/]) {
+      const at = await tap(page.getByRole('button', { name })); await again(at);
+      const now = JSON.parse(await look());
+      ok(now[0] === textNow && now[1] === 1 && now[2] === null && now[4] !== null, `double tap on ${name} opens its menu and presses nothing else (${now})`);
+      const off = await tap(page.getByRole('button', { name })); await again(off);
+      const shut = JSON.parse(await look());
+      ok(shut[0] === textNow && shut[4] === null && !shut[5] && await page.locator('.project-bar').isVisible(), `double tap closing ${name} presses nothing in the bottom bar (${shut})`);
+    }
+    await tap(page.getByRole('button', { name: 'Text style' })); await page.waitForTimeout(500);
+    const off = await tap(page.locator('.tray-done')); await again(off);
+    const done2 = JSON.parse(await look());
+    ok(done2[0] === null && done2[4] === null, `double tap on Done presses nothing else (${done2})`);
+    // The canvas stays exactly where it is when the bar hides
+    const view = async () => (await page.screenshot({ clip: { x: 0, y: 70, width: 412, height: 420 } })).toString('base64');
+    await page.waitForTimeout(500); const v0 = await view();
+    await page.getByRole('button', { name: 'Add shape' }).click(); await page.waitForTimeout(500);
+    ok(await page.locator('.project-bar').isHidden() && await view() === v0, 'the canvas does not move or resize when the bottom bar hides');
+    await page.getByRole('button', { name: 'Add shape' }).click(); await page.waitForTimeout(500);
+    ok(await view() === v0, 'nor when it returns');
+    // The bottom bar stays for Slides, Settings and Layers
+    for (const name of [/^Slides,/, 'Settings', 'Layers']) {
+      await page.getByRole('button', { name }).click(); await page.waitForTimeout(350);
+      ok(await page.locator('.project-bar').isVisible(), `the bottom bar stays for ${name}`);
+      await page.getByRole('button', { name }).click(); await page.waitForTimeout(350);
+    }
+    // A custom colour: only the bar's Done, which keeps it; Cancel puts the old one back
+    const colour = async () => (await S()).doc.elements.find(e => e.kind === 'text').color;
+    const openPicker = async () => {
+      await page.evaluate(id => window.__collage.store.getState().select(id), textNow); await page.waitForTimeout(500);
+      await page.getByRole('button', { name: 'Text colour' }).click();
+      await page.getByRole('button', { name: 'Pick any colour' }).click();
+    };
+    await openPicker();
+    ok(await page.getByRole('button', { name: 'Done' }).count() === 1, 'picker: one Done');
+    await page.getByLabel('Colour code').fill('#123456');
+    ok(await page.locator('.dropup [aria-label="Back to swatches"]').count() === 0, 'picker: only the code and Cancel');
+    await page.getByRole('button', { name: 'Text colour' }).click();
+    ok(await page.locator('.swatch-grid').count() === 1 && await colour() === '#123456', 'picker: its tool again goes back to the swatches and keeps the colour');
+    await page.getByRole('button', { name: 'Pick any colour' }).click();
+    await page.getByLabel('Colour code').fill('#654321');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    ok(await colour() === '#123456', 'picker: Cancel puts the old colour back');
+    await page.getByRole('button', { name: 'Pick any colour' }).click();
+    await page.getByLabel('Colour code').fill('#abcdef');
+    await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(500);
+    ok(await colour() === '#abcdef' && await page.locator('.dropup').count() === 0, 'picker: Done keeps the colour');
+    await page.getByRole('button', { name: 'Background' }).click(); await page.getByRole('radio', { name: 'Custom' }).click();
+    await page.getByRole('button', { name: 'Background' }).click();
+    ok(await page.locator('.bg-row').count() === 1, 'background picker: its tool again goes back to the choices');
+    await page.getByRole('radio', { name: 'Custom' }).click();
+    await page.getByLabel('Colour code').fill('#336699');
+    await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(500);
+    ok((await S()).doc.background.color === '#336699' && await page.locator('.dropup').count() === 0 && await page.getByRole('button', { name: 'Done' }).count() === 0, 'background picker: Done keeps the colour and closes');
+    // A menu goes with the selection: selecting again doesn't bring it back
+    const pickText = async (id) => { await page.evaluate(id => window.__collage.store.getState().select(id), id); await page.waitForTimeout(450); };
+    await pickText(textNow); await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(450);
+    await pickText(null); await pickText(textNow);
+    ok(await page.locator('.dropup').count() === 0, 'an old menu does not reopen by itself');
+    // The weight row opens on a whole button, the chosen weight clear of the fade
+    const weights = () => page.locator('.seg-scroll').evaluate(row => { const v = row.getBoundingClientRect(); const b = [...row.children].map(c => ({ on: c.classList.contains('on'), l: c.getBoundingClientRect().left - v.left, r: c.getBoundingClientRect().right - v.left })); const first = b.find(c => c.r > 4.5); const on = b.find(c => c.on); return { whole: first.l > -0.5, on: on.l > -0.5 && on.r <= v.width + 0.5, scroll: row.scrollLeft }; });
+    for (const weight of [300, 400, 600, 900]) {
+      await page.evaluate(([id, w]) => { const s = window.__collage.store.getState(); s.updateElement(id, { font: { family: 'Inter', weight: w, style: 'normal' } }); }, [textNow, weight]);
+      for (const size of [16, 20.8]) {
+        await page.evaluate(px => document.documentElement.style.fontSize = `${px}px`, size);
+        await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(500);
+        const w = await weights();
+        ok(w.whole && w.on, `weight row at ${weight}, ${Math.round(size / 0.16)}% text: whole buttons and the chosen one in view (${JSON.stringify(w)})`);
+        await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(450);
+      }
+    }
+    await page.evaluate(() => document.documentElement.style.fontSize = '');
+    // A mouse wheel turns the rows sideways; with Ctrl it is the browser's zoom
+    await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(450);
+    const wheeled = await page.locator('.font-rows').evaluate(box => { const send = (init) => { const e = new WheelEvent('wheel', { cancelable: true, bubbles: true, ...init }); box.dispatchEvent(e); return [e.defaultPrevented, box.scrollLeft]; }; box.scrollLeft = 0; return [send({ deltaY: 100, ctrlKey: true }), send({ deltaX: 80, deltaY: 10 }), send({ deltaY: 100 })]; });
+    ok(JSON.stringify(wheeled) === '[[false,0],[false,0],[true,100]]', `font: the wheel scrolls sideways, zoom and trackpad left alone (${JSON.stringify(wheeled)})`);
+    // A name still in the stand-in face is whole, not cut through a letter
+    const over = await page.locator('.font-row').evaluateAll(els => els.filter(e => { const n = e.firstElementChild.getBoundingClientRect(), t = e.getBoundingClientRect(); return n.left < t.left - 0.5 || n.right > t.right + 0.5; }).map(e => e.textContent));
+    ok(over.length === 0, `font: every name is inside its tile, loaded or not (${over})`);
+    // A sideways phone: one row, and the weights in full
+    await page.evaluate(id => window.__collage.store.getState().updateElement(id, { font: { family: 'Inter', weight: 900, style: 'normal' } }), textNow); await page.waitForTimeout(300);
+    await page.setViewportSize({ width: 839, height: 412 }); await page.waitForTimeout(500);
+    const low = await page.evaluate(() => { const body = document.querySelector('.dropup-body'), w = document.querySelector('.font-style').getBoundingClientRect(), row = document.querySelector('.tray-row').getBoundingClientRect(); return { rows: document.querySelectorAll('.font-rows > div').length, fits: body.scrollHeight <= body.clientHeight + 1, clear: w.bottom <= row.top + 0.5, top: document.querySelector('.dropup').getBoundingClientRect().top }; });
+    ok(low.rows === 1 && low.fits && low.clear && low.top >= 0, `sideways: one row of fonts and the whole weight row (${JSON.stringify(low)})`);
+    const turned = await weights();
+    ok(turned.whole && turned.on, `sideways: the weight row is placed again (${JSON.stringify(turned)})`);
+    await shot(page, `t-${scheme}-sideways`);
+    await page.setViewportSize({ width: 412, height: vh }); await page.waitForTimeout(400);
+    // The bars drop from where they were
+    await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(500);
+    for (const size of [16, 20.8]) {
+      await page.evaluate(px => document.documentElement.style.fontSize = `${px}px`, size); await page.waitForTimeout(200);
+      const jump = await page.evaluate(async () => { const dock = () => document.querySelector('.dock'); const was = dock().getBoundingClientRect().top; const tool = [...document.querySelectorAll('.dock button')].find(b => b.textContent === 'Style'); tool.click(); await Promise.resolve(); await new Promise(r => setTimeout(r)); const a = dock().getAnimations()[0]; if (!a) return 'no slide'; a.pause(); a.currentTime = 0; const start = dock().getBoundingClientRect().top; a.finish(); tool.click(); await new Promise(r => setTimeout(r, 60)); return start - was; });
+      ok(Math.abs(jump) < 0.5, `the dock starts its slide where it was at ${Math.round(size / 0.16)}% text (${jump})`);
+    }
+    await page.evaluate(() => document.documentElement.style.fontSize = ''); await page.waitForTimeout(450);
+    // Leaving typing moves the bars too: a double tap on Done presses nothing else
+    await page.getByRole('button', { name: 'Edit text' }).click(); await page.waitForSelector('.text-edit'); await page.waitForTimeout(450);
+    const typed = await tap(page.locator('.tray-done')); await again(typed);
+    const after3 = JSON.parse(await look());
+    ok(after3[4] === null && !after3[5] && after3[2] === null && await page.locator('.text-edit').count() === 0, `double tap on Done while typing presses nothing else (${after3})`);
+    // A new, short text box keeps its side and turn handles only
+    await pickText(null); await page.getByRole('button', { name: 'Add text' }).click(); await page.waitForSelector('.text-edit');
+    await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(500);
+    const handles = await page.evaluate(() => { const tr = window.Konva.stages.at(-1).findOne('Transformer'); return tr.find('Rect').filter(a => a.isVisible() && a.name().includes('_anchor')).map(a => a.name().split(' ')[0]).sort(); });
+    ok(handles.join() === 'middle-left,middle-right,rotater', `a new text box has side and turn handles only (${handles})`);
+    await pickText(null);
     // One menu at a time, and Export opens its preview
-    await page.getByRole('button', { name: 'Add shape' }).click(); ok(await page.locator('.dropup').count() === 1 && await page.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded') === 'false', 'opening a tool closes Settings');
+    await page.getByRole('button', { name: 'Settings' }).click(); await page.waitForTimeout(450);
+    await page.getByRole('button', { name: 'Add shape' }).click(); ok(await page.locator('.dropup').count() === 1 && await page.getByRole('dialog', { name: 'Add shape' }).count() === 1 && await page.locator('.project-bar').isHidden(), 'opening a tool closes Settings and hides the bottom bar');
     await page.keyboard.press('Escape');
     await page.locator('.tray').getByRole('button', { name: 'Export' }).click(); await page.waitForSelector('dialog[open]'); ok(true, 'Export opens the export preview');
     ok(errors.length === 0, errors.length ? `console errors: ${errors.join(' | ')}` : 'no console errors');

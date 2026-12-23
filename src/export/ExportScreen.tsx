@@ -38,7 +38,7 @@ type Outcome =
   | { kind: "failed" }
   | { kind: "notSaved" };
 
-type Props = { onClose: () => void; onFix: (id: string) => void };
+type Props = { onClose: () => void; onFix: (id: string, reminder: string) => void };
 
 /**
  * Export (PLAN.md §5.5): the post as it will look, with Share and Save under it.
@@ -250,9 +250,9 @@ export function ExportScreen({ onClose, onFix }: Props) {
           more={issues.length}
           doc={doc}
           slides={render.slides}
-          onFix={() => {
+          onFix={(reminder) => {
             close();
-            onFix(issue.id);
+            onFix(issue.id, reminder);
           }}
           onAccept={() => acceptEdge(issue.key)}
         />

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import {
   ArrowRightLeft, BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, GalleryHorizontal, ImageMinus, ImagePlus,
@@ -20,6 +20,8 @@ import { redo, undo } from "./liveEdit";
 import { useCloseRequest } from "../ui/useCloseRequest";
 import { TextStylePanel } from "./TextStylePanel";
 import { Tool } from "./Tool";
+import { useStrayTapGuard } from "./strayTap";
+import { CLOSED, followSelection, pressTool, type Menu } from "./menuState";
 
 export const BACKGROUNDS: { label: string; bg: Background }[] = [
   { label: "Black", bg: { type: "solid", color: "#000000" } },
@@ -57,9 +59,12 @@ type BarsContext = Pick<Props, "onZoom" | "onExport"> & MenuState & {
   projectMenu: React.ReactNode;
   /** The Layers button. `byKeyboard` moves the focus into the panel. */
   toggleLayers: (byKeyboard: boolean) => void;
+  /** Whether a menu had the bottom bar hidden at the last draw. */
+  barGone: React.RefObject<boolean>;
 };
 const Bars = createContext<BarsContext>({
-  onZoom: () => {}, onExport: null, projectMenu: null, open: null, setMenu: () => {}, closeMenu: () => {}, toggleLayers: () => {},
+  onZoom: () => {}, onExport: null, projectMenu: null, open: null, picker: false, showPicker: () => {}, setMenu: () => {},
+  closeMenu: () => {}, toggleLayers: () => {}, barGone: { current: false },
 });
 
 /**
@@ -67,8 +72,13 @@ const Bars = createContext<BarsContext>({
  * bars with one job each: undo, zoom and Done; the tools for what is selected; and
  * the project's own Slides, Settings and Export, which never change.
  */
-function Bar({ children, menu }: { children: React.ReactNode; menu?: React.ReactNode }) {
-  const { onZoom, projectMenu, toggleLayers } = useContext(Bars);
+function Bar({ children, menu, onDone }: {
+  children: React.ReactNode;
+  menu?: React.ReactNode;
+  /** Shows Done with nothing selected, for a menu that has no other way to finish. */
+  onDone?: () => void;
+}) {
+  const { onZoom, open, projectMenu, toggleLayers, barGone } = useContext(Bars);
   const layers = useEditorStore((s) => s.layersSlide !== null);
   const zoom = useEditorStore((s) => s.viewZoom);
   const selected = useEditorStore((s) => s.selectedId !== null);
@@ -82,12 +92,20 @@ function Bar({ children, menu }: { children: React.ReactNode; menu?: React.React
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
   /** Done ends whatever you are in the middle of. Swapping has Cancel instead. */
   const finish = () => {
-    if (typing) (document.activeElement as HTMLElement | null)?.blur(); // the textarea commits on blur
+    if (onDone) onDone();
+    else if (typing) (document.activeElement as HTMLElement | null)?.blur(); // the textarea commits on blur
     else if (cropping) setCropId(null);
     else select(null);
   };
+  // A tool's menu takes the bottom bar's room. Slides and Settings open from that bar.
+  const toolMenu = !typing && !swapping && (cropping || (!!open && !projectMenu));
+  const footer = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (toolMenu && !barGone.current) slideDown(footer.current!);
+    barGone.current = toolMenu;
+  });
   return (
-    <footer className={`tray actionbar${typing ? " typing" : ""}`}>
+    <footer ref={footer} className={`tray actionbar${typing ? " typing" : ""}${toolMenu ? " tool-menu" : ""}`}>
       {typing || cropping || swapping ? menu : projectMenu || menu}
       <div className="tray-row">
         <button className="tb-btn" onClick={() => undo()} disabled={!canUndo} aria-label="Undo" title="Undo">
@@ -119,7 +137,7 @@ function Bar({ children, menu }: { children: React.ReactNode; menu?: React.React
             <Layers size={20} aria-hidden />
           </button>
         )}
-        {selected && !swapping && (
+        {(selected || onDone) && !swapping && (
           <button className="tray-done" onPointerDown={(e) => typing && e.preventDefault()} onClick={finish}>
             <Check size={17} strokeWidth={2.4} aria-hidden />
             Done
@@ -132,6 +150,21 @@ function Bar({ children, menu }: { children: React.ReactNode; menu?: React.React
       <ProjectBar busy={typing || cropping || swapping} />
     </footer>
   );
+}
+
+/**
+ * The row and the dock have just dropped into the bottom bar's place: they start
+ * from where they were. Measured, as the distance changes with the text size.
+ */
+function slideDown(footer: HTMLElement) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const rows = [...footer.querySelectorAll<HTMLElement>(".tray-row, .dock")];
+  const tops = () => rows.map((r) => r.getBoundingClientRect().top);
+  const after = tops();
+  footer.classList.remove("tool-menu");
+  const before = tops();
+  footer.classList.add("tool-menu");
+  rows.forEach((r, i) => r.animate([{ transform: `translateY(${before[i] - after[i]}px)` }, {}], { duration: 200, easing: "ease-out" }));
 }
 
 /** Slides, Settings and Export: the whole project, whatever is selected. They wait while you type, crop or swap. */
@@ -169,16 +202,25 @@ function FilmTool({ el, open, setMenu }: { el: PhotoElement | PhotoFrameElement;
   return <Tool icon={Film} label="Film" on={!!(el.look || el.stamp)} open={open === "film"} onClick={() => setMenu("film")} />;
 }
 
-type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | "film" | "slides" | "settings" | null;
-
-type MenuState = { open: Menu; setMenu: (m: Menu) => void; closeMenu: () => void };
+type MenuState = {
+  open: Menu;
+  /** The open colour or background menu shows the picker. */
+  picker: boolean;
+  showPicker: () => void;
+  setMenu: (m: Menu) => void;
+  closeMenu: () => void;
+};
 
 /** The bottom bar: tools for whatever is selected. */
 export function ActionBar({ onZoom, onExport, onShow, slidesMenu, settingsMenu, ...props }: Props) {
   const selectedId = useEditorStore((s) => s.selectedId);
-  const [menu, setMenuState] = useState<{ menu: Menu; for: string | null }>({ menu: null, for: null });
-  // A menu belongs to the selection it was opened for.
-  const open = menu.for === (selectedId ?? null) ? menu.menu : null;
+  const [state, setState] = useState(CLOSED);
+  // A menu belongs to the selection it was opened for, and doesn't come back with it.
+  const menu = followSelection(state, selectedId);
+  if (menu !== state) setState(menu);
+  const open = menu.menu;
+  const barGone = useRef(false);
+  useStrayTapGuard();
   const layersSlide = useEditorStore((s) => s.layersSlide);
   const setLayersSlide = useEditorStore((s) => s.setLayersSlide);
   // The list steps aside while you type, crop or swap, and comes back after.
@@ -187,25 +229,27 @@ export function ActionBar({ onZoom, onExport, onShow, slidesMenu, settingsMenu, 
   // One thing open above the tray at a time.
   const setMenu = (m: Menu) => {
     if (m && open !== m) setLayersSlide(null);
-    setMenuState({ menu: open === m ? null : m, for: selectedId ?? null });
+    setState(pressTool(menu, m, selectedId));
   };
   const toggleLayers = (byKeyboard: boolean) => {
     focusLayers.current = byKeyboard;
     closeMenu();
     setLayersSlide(layersSlide === null ? useEditorStore.getState().viewSlide : null);
   };
-  const closeMenu = () => setMenuState({ menu: null, for: null });
+  const closeMenu = () => setState(CLOSED);
+  const picker = menu.picker;
+  const showPicker = () => setState({ ...menu, picker: true });
   const projectMenu = open === "slides" ? slidesMenu(closeMenu) : open === "settings" ? settingsMenu(closeMenu) : null;
   return (
-    <Bars value={{ onZoom, onExport, projectMenu, open, setMenu, closeMenu, toggleLayers }}>
+    <Bars value={{ onZoom, onExport, projectMenu, open, picker, showPicker, setMenu, closeMenu, toggleLayers, barGone }}>
       {/* Beside the tray rather than in it: the tray is rebuilt as the selection changes, and the list stays. */}
       {layersSlide !== null && !busy && <LayersPanel focusOnOpen={focusLayers} onShow={onShow} />}
-      <Tools {...props} open={open} setMenu={setMenu} closeMenu={closeMenu} />
+      <Tools {...props} open={open} picker={picker} showPicker={showPicker} setMenu={setMenu} closeMenu={closeMenu} />
     </Bars>
   );
 }
 
-function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Props, "openPicker" | "visibleCentre"> & MenuState) {
+function Tools({ openPicker, visibleCentre, open, picker, showPicker, setMenu, closeMenu }: Pick<Props, "openPicker" | "visibleCentre"> & MenuState) {
   const mode = useEditorStore((s) => s.meta.mode);
   const doc = useEditorStore((s) => s.doc);
   const selectedId = useEditorStore((s) => s.selectedId);
@@ -233,7 +277,7 @@ function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Pro
         </Bar>
       );
     }
-    return <TemplateBar openPicker={openPicker} open={open} setMenu={setMenu} closeMenu={closeMenu} />;
+    return <TemplateBar openPicker={openPicker} open={open} picker={picker} showPicker={showPicker} setMenu={setMenu} closeMenu={closeMenu} />;
   }
 
   if (!selected) {
@@ -241,8 +285,9 @@ function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Pro
       <Bar
         menu={
           (open === "shape" && <ShapeMenu onDone={closeMenu} visibleCentre={visibleCentre} />) ||
-          (open === "background" && <BackgroundMenu onDone={closeMenu} />)
+          (open === "background" && <BackgroundMenu onDone={closeMenu} picker={picker} showPicker={showPicker} toSwatches={() => setMenu("background")} />)
         }
+        onDone={picker ? closeMenu : undefined}
       >
         <Tool icon={ImagePlus} label="Photos" onClick={() => openPicker(null)} ariaLabel="Add photos" />
         <Tool
@@ -390,19 +435,29 @@ function TextTools({ el, open, setMenu }: { el: TextElement; open: Menu; setMenu
 }
 
 function TextMenus({ el, open, onClose }: { el: TextElement; open: Menu; onClose: () => void }) {
+  const { picker, showPicker, setMenu } = useContext(Bars);
   const update = useEditorStore((s) => s.updateElement);
   if (open === "more") return <MoreMenu el={el} onClose={onClose} />;
   if (open === "style") return <TextStylePanel el={el} onClose={onClose} />;
   if (open === "font") return <FontPicker el={el} onClose={onClose} />;
-  if (open === "colour") return <ColourPanel title="Text colour" current={el.color} onPick={(color) => update(el.id, { color })} onClose={onClose} />;
+  if (open === "colour") {
+    return (
+      <ColourPanel title="Text colour" current={el.color} onPick={(color) => update(el.id, { color })} onClose={onClose}
+        picker={picker} showPicker={showPicker} toSwatches={() => setMenu("colour")} />
+    );
+  }
   return null;
 }
 
 function ShapeColour({ el, onClose }: { el: ShapeElement; onClose: () => void }) {
   const update = useEditorStore((s) => s.updateElement);
   const isLine = el.shape === "line";
+  const { picker, showPicker, setMenu } = useContext(Bars);
   return (
     <ColourPanel
+      picker={picker}
+      showPicker={showPicker}
+      toSwatches={() => setMenu("colour")}
       title={isLine ? "Line colour" : "Fill colour"}
       current={isLine ? el.stroke?.color : el.fill}
       onPick={(color) => update(el.id, isLine ? { stroke: { width: el.stroke?.width ?? 6, color } } : { fill: color })}
@@ -417,7 +472,8 @@ function CropBar({ id }: { id: string }) {
   return (
     <Bar menu={<CropPanel id={id} onDone={() => setCropId(null)} />}>
       <Tool icon={RotateCcw} label="Reset" onClick={() => commitFit(id, newFit())} ariaLabel="Reset crop" />
-      <span className="ab-hint">Drag the photo, pinch to zoom</span>
+      {/* The panel has the hint; this keeps Reset in its place. */}
+      <span className="ab-hint" />
     </Bar>
   );
 }
@@ -516,18 +572,22 @@ function ShapeMenu({ onDone, visibleCentre }: { onDone: () => void; visibleCentr
   );
 }
 
-function BackgroundMenu({ onDone }: { onDone: () => void }) {
+function BackgroundMenu({ onDone, picker, showPicker, toSwatches }: {
+  onDone: () => void;
+  picker: boolean;
+  showPicker: () => void;
+  toSwatches: () => void;
+}) {
   const bg = useEditorStore((s) => s.doc.background);
   const setBackground = useEditorStore((s) => s.setBackground);
-  const [custom, setCustom] = useState(false);
   const current = BACKGROUNDS.find((b) => cssBackground(b.bg) === cssBackground(bg));
-  if (custom) {
+  if (picker) {
     return (
       <DropUp title="Background colour" onClose={onDone}>
         <ColourPicker
           value={bg.type === "solid" ? bg.color : "#000000"}
           onPick={(color) => setBackground({ type: "solid", color })}
-          onDone={() => setCustom(false)}
+          onCancel={toSwatches}
         />
       </DropUp>
     );
@@ -550,7 +610,7 @@ function BackgroundMenu({ onDone }: { onDone: () => void }) {
             <span>{b.label}</span>
           </button>
         ))}
-        <button className={`bg-chip bg-custom${current ? "" : " on"}`} role="radio" aria-checked={!current} onClick={() => setCustom(true)}>
+        <button className={`bg-chip bg-custom${current ? "" : " on"}`} role="radio" aria-checked={!current} onClick={showPicker}>
           <span>Custom</span>
         </button>
       </div>

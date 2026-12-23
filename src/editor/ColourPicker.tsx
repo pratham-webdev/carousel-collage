@@ -9,14 +9,15 @@ const clamp = (n: number) => Math.min(1, Math.max(0, n));
 /**
  * Any colour, picked inside the menu so the canvas stays in view and follows
  * along (the browser's own picker covers it on a phone). Undo gets one step
- * per visit. Closing the menu keeps the colour; only Cancel puts the old one back.
+ * per visit. The bar's Done, closing the menu or stepping back to the swatches
+ * keeps the colour; only Cancel puts the old one back.
  */
-export function ColourPicker({ value, onPick, onDone }: {
+export function ColourPicker({ value, onPick, onCancel }: {
   /** The colour now, as `#rrggbb`. */
   value: string;
   onPick: (color: string) => void;
-  /** Done or Cancel was tapped. */
-  onDone: () => void;
+  /** Cancel was tapped: the old colour is back. */
+  onCancel: () => void;
 }) {
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(value));
   const [typed, setTyped] = useState<string | null>(null);
@@ -110,13 +111,10 @@ export function ColourPicker({ value, onPick, onDone }: {
           onClick={() => {
             picked.current = null;
             cancelLiveEdit(session);
-            onDone();
+            onCancel();
           }}
         >
           Cancel
-        </button>
-        <button className="btn btn-primary" onClick={onDone}>
-          Done
         </button>
       </div>
       {recent.length > 0 && (

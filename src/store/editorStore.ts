@@ -16,7 +16,7 @@ type Meta = {
   mode: ProjectMode;
   templateId: string | null;
   createdAt: number;
-  /** Edge warnings answered "It's meant". Saved with the project, not part of undo. */
+  /** Edge warnings answered "Keep it". Saved with the project, not part of undo. */
   okEdges?: string[];
 };
 

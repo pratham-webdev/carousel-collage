@@ -10,9 +10,13 @@ let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log((c?'ok   ':'FAIL ')+n+(c
 const near=(a,b,t=1.5)=>Math.abs(a-b)<=t;
 async function open(b,url,o={}){const p=await(await b.newContext({...devices['Pixel 7'],colorScheme:'light',serviceWorkers:'block',...o})).newPage();p.setDefaultTimeout(5000);p.on('pageerror',e=>{bad++;console.log('PAGE ERROR',e.message)});await p.goto(B+url);return p}
 const photos=async p=>{const b64=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=1600;c.height=1200;const x=c.getContext('2d');x.fillStyle='#c8577a';x.fillRect(0,0,1600,1200);x.fillStyle='#2b2f63';x.fillRect(400,300,500,500);return c.toDataURL('image/jpeg').split(',')[1]});return[1,2,3,4].map(i=>({name:i+'.jpg',mimeType:'image/jpeg',buffer:Buffer.from(b64,'base64')}))};
-async function tools(p){const c=await p.context().newCDPSession(p);const T=(type,pts)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([x,y,id],i)=>({x,y,id:id??i}))});const w=ms=>p.waitForTimeout(ms);
+async function tools(p){const c=await p.context().newCDPSession(p);const T=(type,pts,timestamp)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([x,y,id],i)=>({x,y,id:id??i})),...(timestamp&&{timestamp})});const w=ms=>p.waitForTimeout(ms);
 return{T,w,
- async pinch(a,b,a1,b1,o={}){await T('touchStart',[a]);if(o.first){for(let i=1;i<=3;i++)await T('touchMove',[[a[0]+o.first*i/3,a[1]]])}if(o.gap)await w(o.gap);await T('touchStart',[a,b]);const f=(u,v,i)=>[u[0]+(v[0]-u[0])*i/10,u[1]+(v[1]-u[1])*i/10];for(let i=1;i<=10;i++)await T('touchMove',[f(a,a1,i),f(b,b1,i)]);if(o.lift){await T('touchEnd',[a1]);await w(60);await T('touchMove',[[a1[0]+60,a1[1]+60]]);}await T('touchEnd',[]);await w(180)},
+ async pinch(a,b,a1,b1,o={}){
+ // A first finger that slips before the second lands: the events carry their own times, 16 ms
+ // apart, so a busy machine can't push the second finger out of the app's 300 ms window.
+ const t0=o.first?Date.now()/1000:0,at=k=>t0&&t0+k*.016;
+ await T('touchStart',[a],at(0));if(o.first){for(let i=1;i<=3;i++)await T('touchMove',[[a[0]+o.first*i/3,a[1]]],at(i))}if(o.gap)await w(o.gap);await T('touchStart',[a,b],at(4));const f=(u,v,i)=>[u[0]+(v[0]-u[0])*i/10,u[1]+(v[1]-u[1])*i/10];for(let i=1;i<=10;i++)await T('touchMove',[f(a,a1,i),f(b,b1,i)]);if(o.lift){await T('touchEnd',[a1]);await w(60);await T('touchMove',[[a1[0]+60,a1[1]+60]]);}await T('touchEnd',[]);await w(180)},
  async drag(a,b){await T('touchStart',[a]);for(let i=1;i<=8;i++)await T('touchMove',[[a[0]+(b[0]-a[0])*i/8,a[1]+(b[1]-a[1])*i/8]]);await T('touchEnd',[]);await w(150)},
  st:()=>p.evaluate(()=>{const s=window.__collage.store,g=s.getState();const k=window.Konva?.stages?.[0];return{zoom:g.viewZoom,sel:g.selectedId,past:s.temporal.getState().pastStates.length,doc:JSON.stringify(g.doc),slide:g.viewSlide}}),
  view:()=>p.evaluate(()=>{const st=window.Konva.stages.at(-1);return{x:st.x(),y:st.y(),s:st.scaleX(),drag:st.draggable(),listen:st.listening(),w:st.width(),h:st.height()}}),

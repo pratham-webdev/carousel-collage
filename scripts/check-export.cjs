@@ -287,19 +287,22 @@ async function edges(browser, scheme) {
   await page.waitForFunction(() => document.querySelectorAll('.xp-crops img').length === 2);
   await shot(page, `${scheme}-warning`);
   ok(await a.main('Share').isEnabled() && await a.main('Save').isEnabled(), 'a warning never blocks Share or Save');
+  const fix = await x.getByRole('button', { name: 'Fix' }).boundingBox();
+  ok(fix.width >= 44 && fix.height >= 44, `Fix is at least 44 by 44 (${Math.round(fix.width)} by ${Math.round(fix.height)})`);
   await x.getByRole('button', { name: 'Fix' }).click();
   await x.waitFor({ state: 'detached' });
+  ok(await page.getByRole('status').getByText('“by” is cut in half').count() === 1, 'Fix says on the canvas what is wrong');
   await page.waitForTimeout(700);
   ok(await page.evaluate(() => window.__collage.store.getState().selectedId) === 'line1', 'Fix closes and selects the item');
   await shot(page, `${scheme}-fixing`);
 
   await a.export();
-  await x.getByRole('button', { name: 'It’s meant' }).click();
+  await x.getByRole('button', { name: 'Keep it' }).click();
   await x.getByText('“by” is cut in half').waitFor({ state: 'detached' });
   await a.close(); await page.waitForTimeout(1500);
   await page.reload(); await page.waitForSelector('canvas'); await page.waitForTimeout(500);
   await a.export(); await a.drawn(); await page.waitForTimeout(500);
-  ok(await x.getByText(/cut in half/).count() === 0, '"It’s meant" is saved with the project');
+  ok(await x.getByText(/cut in half/).count() === 0, '"Keep it" is saved with the project');
   await a.close();
   await move(page, 'line1', { x: 855 });
   await a.export();
