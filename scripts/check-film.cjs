@@ -2,6 +2,7 @@
 // (PLAN.md §5.7), on a Pixel 7 screen and on a narrow one.
 //   npm run build && npm run preview   (in another terminal)
 //   node scripts/check-film.cjs        (needs Playwright with Chromium)
+//   node scripts/check-film.cjs 1/3    (only the first third: run 1/3, 2/3 and 3/3 side by side)
 // BASE sets the app URL; SHOTS=dir saves a screenshot of each state.
 const { chromium, devices } = require('playwright');
 const { readdirSync, readFileSync } = require('node:fs');
@@ -10,6 +11,11 @@ const BASE = process.env.BASE ?? 'http://localhost:4173/';
 const OUT = process.env.SHOTS;
 const SAMPLES = path.join(__dirname, '../templates/samples');
 let failed = 0;
+// Each section opens its own page, so the parts can take turns: 1, 4, 7... then 2, 5, 8...
+const [part, parts] = (process.argv[2] ?? '1/1').split('/').map(Number);
+if (!(part >= 1 && part <= parts)) throw new Error('Give the part as 1/3');
+let section = 0;
+const mine = () => section++ % parts === part - 1;
 const ok = (c, m) => { if (!c) failed++; console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); };
 const at = (p) => new URL(p, BASE).href;
 const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png` }) : Promise.resolve());
@@ -54,8 +60,10 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   const first = (page) => page.evaluate(() => { const g = window.__collage.store.getState(); const e = g.doc.elements.find((x) => x.kind === 'photo' || g.fills[x.id]); return { look: e.look, stamp: e.stamp, leak: e.leak, takenAt: (g.fills[e.id] ?? e).takenAt }; });
   /** Every thumbnail as it is drawn now. */
   const thumbs = (page) => page.locator('.look canvas').evaluateAll((all) => all.map((c) => c.toDataURL()));
+  let page;
+  if (mine()) {
 
-  let page = await open();
+  page = await open();
   await fill(page, 'good-things-3', 4); await selectFirst(page); await page.waitForTimeout(300);
   const plain = await colour(page), s0 = await S(page);
   ok(await page.locator('.tray-row button', { hasText: /^Film/ }).count() === 0, 'no "Film on all" beside Done');
@@ -118,7 +126,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await page.waitForTimeout(1500); await page.reload(); await page.waitForSelector('canvas'); await page.waitForTimeout(1500);
   ok((await first(page)).look === 'film' && far(filmed, await colour(page)) < 1, 'it is still there after reopening');
   await page.context().close();
+  }
 
+  if (mine()) {
   // The date comes from the photo itself; a project from before the stamp gets one too
   page = await open();
   await page.goto(at('?debug#/new/good-things-3')); await page.waitForURL(/#\/p\//); await page.waitForSelector('canvas');
@@ -148,7 +158,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await page.reload(); await page.waitForSelector('canvas'); await page.waitForTimeout(1200);
   ok((await day()) === '2019-07-04', 'a project from before the stamp takes the date from the stored original');
   await page.context().close();
+  }
 
+  if (mine()) {
   // Make your own
   page = await open({ colorScheme: 'dark' });
   await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
@@ -160,7 +172,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await page.evaluate(() => { const g = window.__collage.store.getState(); g.removeElement(g.doc.elements.filter((e) => e.kind === 'photo')[1].id); });
   ok(await page.locator('.look-all').count() === 0, 'with one photo there is no "Use on all"');
   await page.context().close();
+  }
 
+  if (mine()) {
   // The panel at two widths, in both themes: in thumb reach, nothing cut
   for (const colorScheme of ['light', 'dark']) {
     page = await open({ colorScheme });
@@ -180,7 +194,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
     }
     await page.context().close();
   }
+  }
 
+  if (mine()) {
   // What you see is what you export, on a photo turned and lying across two slides
   page = await open();
   await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
@@ -254,7 +270,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
       `${name}: every character of the stamp is where the export has it (${stamped.score.toFixed(2)}; a lost one ${stamped.controls[0]?.toFixed(2)}, shifted ${stamped.controls[1]?.toFixed(2)}; ${stamped.size} px)`);
   }
   await page.context().close();
+  }
 
+  if (mine()) {
   // Short screens with large text: both actions stay whole above the tray
   for (const width of [384, 412]) {
     page = await open({ viewport: { width, height: 640 } });
@@ -271,7 +289,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
     await shot(page, `film-short-${width}`);
     await page.context().close();
   }
+  }
 
+  if (mine()) {
   // Crop mode zooms the stage: a cached frame is made again as sharp as the screen
   page = await open();
   await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
@@ -288,7 +308,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   const cropped = await sharp();
   ok(cropped.need > was.need * 1.3 && cropped.have.length > 0 && cropped.have.every((r) => Math.abs(r - cropped.need) < 0.01), `crop mode: cached frames are re-made at the new scale (${was.need.toFixed(2)} → ${cropped.need.toFixed(2)}, cached ${cropped.have.map((r) => r.toFixed(2))})`);
   await page.context().close();
+  }
 
+  if (mine()) {
   // A worker that fails, then works: the same tap tries again
   page = await open();
   page.removeAllListeners('console'); // the failure is logged, on purpose
@@ -313,7 +335,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await pick(page, 'Flash');
   ok(await page.getByText('Couldn\'t make this look').count() === 0 && far(failing, await colour(page)) > 3, 'tapping it again makes it');
   await page.context().close();
+  }
 
+  if (mine()) {
   // A frame with no room for the date says so, and keeps the choice
   page = await open();
   await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
@@ -330,7 +354,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await resize(700, 900);
   ok(await noRoom.count() === 0 && (await first(page)).stamp === true, 'made bigger, the stamp is still on and the line goes');
   await page.context().close();
+  }
 
+  if (mine()) {
   // A look chosen while photos are still coming in
   page = await open();
   await page.goto(at('?debug#/new/good-things-3')); await page.waitForURL(/#\/p\//); await page.waitForSelector('canvas');
@@ -408,7 +434,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   });
   ok(withLooks.length > 0 && matches.export && !matches.plain, `the export preview shows the looks and stamp (${JSON.stringify(matches)})`);
   await page.context().close();
+  }
 
+  if (mine()) {
   // Film templates: on from the start, same in the export, and seamless
   page = await open();
   await fill(page, 'film-reel-3', 4);
@@ -430,7 +458,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   ok(cmp.seam < cmp.inside * 2.5 + 3, `no step at the seam (${cmp.seam.toFixed(1)} across, ${cmp.inside.toFixed(1)} beside it)`);
   console.log(`     exported 3 slides at 2160 px in ${Math.round(cmp.ms)} ms`);
   await page.context().close();
+  }
 
+  if (mine()) {
   // Narrow phone: the tray row still fits
   page = await open({ viewport: { width: 360, height: 740 } });
   await fill(page, 'that-was-3', 12); await selectFirst(page); await tool(page).tap(); await pick(page, 'Reel'); await tool(page).tap(); await page.waitForTimeout(300);
@@ -439,7 +469,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   ok(row.fits && row.wrapped.length === 0 && row.right <= 360 && row.cut.length === 0, `360 px screen: nothing wraps or gets cut (${JSON.stringify(row)})`);
   await shot(page, 'film-narrow');
   await page.context().close();
+  }
 
+  if (mine()) {
   // The picker
   page = await open();
   await page.goto(at('#/templates')); await page.waitForSelector('.template-card');
@@ -462,6 +494,8 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   const top = await page.getByRole('heading', { name: 'Photo credits' }).last().evaluate((h) => h.getBoundingClientRect().top);
   ok(top >= 0 && top < 300 && await page.getByText('Kevin Gessner').count() === 1, 'the credits open from the picker');
   await page.waitForTimeout(500); await shot(page, 'credits');
+  }
+
   await browser.close();
   console.log(failed ? `${failed} FAILED` : 'All good'); process.exitCode = failed ? 1 : 0;
 })();

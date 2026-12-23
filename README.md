@@ -45,7 +45,7 @@ These need the preview server running and Playwright with Chromium:
 | `node scripts/check-tray.cjs` | Checks the editor's menus and their reach |
 | `node scripts/check-editing.cjs` | Checks saving, undo, swapping, projects and the picker |
 | `node scripts/check-layers.cjs` | Checks the Layers list: selecting, reordering and scrolling by touch |
-| `node scripts/check-film.cjs` | Checks the film look, on screen and in exports |
+| `node scripts/check-film.cjs` | Checks the film looks, on screen and in exports (add `1/3`, `2/3` or `3/3` to split it) |
 | `node scripts/check-export.cjs` | Checks the export preview, sharing, saving and the edge warnings |
 | `node scripts/check-zoom.cjs` | Checks zooming the canvas |
 | `node scripts/check-level.cjs` | Checks that photos stay level while pinching |
