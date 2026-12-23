@@ -10,7 +10,7 @@ const MAX_PIXELS = 4_000_000;
 /**
  * Keep a frame's finished picture (photo, look and stamp) as one bitmap while
  * `on`, so swiping along the slides only copies it. Made again when `changed`
- * changes, and at the new sharpness after a zoom or a resize. The export never
+ * changes, and at the new sharpness once the stage has a new scale. The export never
  * uses it: it draws every slide afresh. Only frames on the slide in view or next
  * to it are kept, so a long carousel doesn't fill the memory.
  */
@@ -20,22 +20,24 @@ export function useFrameCache(wanted: boolean, box: Box, changed: unknown[]) {
     (s) => wanted && x < (s.viewSlide + 2) * SLIDE_W && x + w > (s.viewSlide - 1) * SLIDE_W,
   );
   const [node, setNode] = useState<Konva.Group | null>(null);
-  const zoom = useEditorStore((s) => s.viewZoom);
-  const [resized, setResized] = useState(0);
+  const [rescaled, setRescaled] = useState(0);
 
+  // The stage's real scale moves with the zoom, the window and crop mode. Made
+  // again once it has been still for a moment, not on every frame of a pinch.
   useEffect(() => {
-    if (!on) return;
+    const stage = node?.getStage();
+    if (!on || !stage) return;
     let timer = 0;
-    const later = () => {
+    const event = `scaleXChange.frame${node!._id}`;
+    stage.on(event, () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setResized((n) => n + 1), 200);
-    };
-    window.addEventListener("resize", later);
+      timer = window.setTimeout(() => setRescaled((n) => n + 1), 200);
+    });
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("resize", later);
+      stage.off(event);
     };
-  }, [on]);
+  }, [on, node]);
 
   useLayoutEffect(() => {
     const stage = node?.getStage();
@@ -53,7 +55,7 @@ export function useFrameCache(wanted: boolean, box: Box, changed: unknown[]) {
       node.getLayer()?.batchDraw();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, node, w, h, zoom, resized, ...changed]);
+  }, [on, node, w, h, rescaled, ...changed]);
 
   return useCallback((g: Konva.Group | null) => setNode(g), []);
 }

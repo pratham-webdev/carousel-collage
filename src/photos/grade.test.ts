@@ -82,3 +82,32 @@ describe("look pixels", () => {
     expect(lookPixels(clear, clear, 1, 1, "flash")[3]).toBe(40);
   });
 });
+
+describe("colour that is already strong", () => {
+  const saturation = ([r, g, b]: number[]) => (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(r, g, b);
+
+  it("Flash doesn't push a bright sea or sky further", () => {
+    for (const blue of [[20, 120, 200], [40, 150, 230], [0, 100, 190]]) {
+      expect(saturation(grade("flash", blue[0], blue[1], blue[2])), String(blue)).toBeLessThanOrEqual(saturation(blue) + 0.02);
+    }
+  });
+
+  it("Flash is still punchy on soft colour", () => {
+    expect(saturation(grade("flash", 150, 120, 110))).toBeGreaterThan(saturation([150, 120, 110]));
+  });
+
+  it("Home movie keeps a blue sky blue, not teal", () => {
+    for (const sky of [[110, 160, 220], [90, 140, 200], [140, 180, 225]]) {
+      const [r, g, b] = grade("movie", sky[0], sky[1], sky[2]);
+      expect(b - g, String(sky)).toBeGreaterThan(8);
+      expect(g).toBeGreaterThan(r);
+    }
+  });
+
+  it("Strip has a tone of its own: warm paper highlights, soft lifted shadows", () => {
+    const [r, , b] = grade("strip", 190);
+    expect(r - b).toBeGreaterThan(14);
+    expect(Math.min(...grade("strip", 0))).toBeGreaterThan(15);
+    expect(grade("strip", 64)[0]).toBeGreaterThan(70);
+  });
+});

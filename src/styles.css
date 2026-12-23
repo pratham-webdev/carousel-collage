@@ -491,8 +491,8 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 
 /* ----- Film looks: a row of live thumbnails, then the date stamp and "all" ----- */
 .look-row { position: relative; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 4px 16px 0; overscroll-behavior-x: contain; }
-.look { flex: none; display: grid; justify-items: center; gap: 5px; min-width: 66px; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
-.look canvas { width: 64px; height: 80px; border-radius: 8px; background: var(--well); }
+.look { flex: none; display: grid; justify-items: center; gap: 4px; min-width: 66px; min-height: 0; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
+.look canvas { border-radius: 8px; background: var(--well); object-fit: cover; }
 .look.on { color: var(--ink); font-weight: 600; }
 .look.on canvas { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
 .look-hint { margin: -4px 0; text-align: center; }
@@ -502,6 +502,12 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .look-acts button:disabled { cursor: default; }
 .look-acts button.on { color: var(--accent); font-weight: 600; }
 .look-acts .look-all { margin-left: auto; }
+/* The date stamp and "all" are never scrolled off: the thumbnails get smaller instead. */
+.dropup:has(.look-row) { max-height: min(36dvh, 262px); }
+.dropup-body:has(.look-row) { overflow: hidden; min-height: 0; }
+.dropup-body > .look-row { flex: 0 1 auto; min-height: 56px; }
+.look { grid-template-rows: minmax(0, 1fr) auto; }
+.look canvas { height: 100%; width: auto; max-height: 80px; min-height: 30px; aspect-ratio: 4 / 5; }
 @media (forced-colors: active) {
   .look.on canvas { outline: 2px solid Highlight; outline-offset: 2px; }
 }

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Path, Rect, Shape } from "react-konva";
 import type { Box, PhotoFrameElement } from "../model/types";
 import type { PhotoLook } from "../photos/looks";
-import { dateText, drawLook, drawStamp, dustPath, reelGrainTile, REEL_DUST, REEL_VIGNETTE, stampLayout } from "./overlays";
+import { dateText, drawLook, drawStamp, dustPath, reelGrainTile, REEL_DUST, REEL_VIGNETTE, insideShape, stampLayout, type Inside } from "./overlays";
 
 const quiet = { listening: false, perfectDrawEnabled: false } as const;
 
@@ -25,12 +25,22 @@ function ReelOverlay({ id, w, h }: { id: string; w: number; h: number }) {
   );
 }
 
+/** Asks a canvas of its own, so the drawing's transform doesn't come into it. */
+function insidePath(d: string): Inside {
+  const outline = new Path2D(d);
+  const g = document.createElement("canvas").getContext("2d")!;
+  return (x, y) => g.isPointInPath(outline, x, y);
+}
+
 type Props = {
   id: string;
   /** The photo's id. */
   photo: string;
   box: Box;
   shape: PhotoFrameElement["shape"];
+  /** Corner radius and drawn outline, to keep the stamp inside them. */
+  radius: number;
+  path?: string;
   look?: PhotoLook;
   leak?: number;
   /** When to stamp the frame with the date, ms. Left out for no stamp. */
@@ -38,8 +48,12 @@ type Props = {
 };
 
 /** What a photo's look and date stamp draw over its frame. */
-export function FrameOverlay({ id, photo, box, shape, look, leak, date }: Props) {
+export function FrameOverlay({ id, photo, box, shape, radius, path, look, leak, date }: Props) {
   const { w, h } = box;
+  const inside = useMemo(
+    () => (shape === "path" && path ? insidePath(path) : insideShape(shape, w, h, radius)),
+    [shape, path, w, h, radius],
+  );
   return (
     <>
       {look === "film" && <ReelOverlay id={id} w={w} h={h} />}
@@ -52,7 +66,8 @@ export function FrameOverlay({ id, photo, box, shape, look, leak, date }: Props)
             if (look && look !== "film") drawLook(g, { look, id, photo, leak, shape, w, h });
             if (date !== undefined) {
               const text = dateText(date);
-              drawStamp(g, text, stampLayout(box, shape, look, text));
+              const place = stampLayout(box, shape, look, text, inside);
+              if (place) drawStamp(g, text, place);
             }
           }}
           {...quiet}

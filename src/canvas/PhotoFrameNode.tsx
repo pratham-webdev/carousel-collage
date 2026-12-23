@@ -3,6 +3,7 @@ import { Circle, Ellipse, Group, Image as KImage, Rect, Text } from "react-konva
 import type Konva from "konva";
 import { clampFill, fillPlacement, resetFill } from "../model/photoFit";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
+import { wallClock } from "../photos/exifDate";
 import { isPhotoLook, lookId } from "../photos/looks";
 import { useEditorHandlers } from "./editorContext";
 import { FrameOverlay } from "./FilmOverlay";
@@ -40,7 +41,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const plain = usePhotoImage(looked ? undefined : fill?.blobId);
   const image = looked ?? plain;
   // A stamp with no known date (a sample photo) shows today's.
-  const [today] = useState(Date.now);
+  const [today] = useState(() => wallClock(Date.now()));
   const imageRef = useRef<Konva.Image>(null);
   // The whole photo, dimmed, outside the crop window: shows what is being cut.
   const ghostRef = useRef<Konva.Image>(null);
@@ -318,7 +319,8 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
         )}
         {image && fill && (
           <FrameOverlay
-            id={el.id} photo={fill.blobId} box={el.box} shape={shape} look={look} leak={el.leak}
+            id={el.id} photo={fill.blobId} box={el.box} shape={shape} radius={radius}
+            path={el.kind === "photoFrame" ? el.svgPath : undefined} look={look} leak={el.leak}
             date={date}
           />
         )}

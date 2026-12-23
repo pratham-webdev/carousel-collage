@@ -11,12 +11,23 @@ const EXIF_DIRECTORY = 0x8769;
 /** DateTimeOriginal, then DateTimeDigitized. */
 const DATE_TAGS = [0x9003, 0x9004];
 
+/**
+ * Dates here are what a clock showed, kept as if it were UTC, so a date never
+ * moves with the time zone it is read in. This turns a real instant into one.
+ */
+export const wallClock = (ms: number) => ms - new Date(ms).getTimezoneOffset() * 60_000;
+
 /** The capture date in a JPEG's EXIF block, or undefined. */
 export function exifDate(bytes: Uint8Array): number | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const size = view.byteLength;
   if (size < 4 || view.getUint16(0) !== 0xffd8) return;
   for (let at = 2; at + 4 <= size; ) {
+    // Any number of 0xFF bytes may pad the space before a marker.
+    if (view.getUint16(at) === 0xffff) {
+      at++;
+      continue;
+    }
     const marker = view.getUint16(at);
     // The picture itself starts, or this isn't a marker any more.
     if (marker >> 8 !== 0xff || marker === 0xffda || marker === 0xffd9) return;
@@ -71,9 +82,9 @@ function parseDate(text: string): number | undefined {
   if (!m) return;
   const [, year, month, day, hour, minute, second] = m.map(Number);
   if (year < 1900 || month < 1 || hour > 23 || minute > 59 || second > 59) return;
-  const date = new Date(year, month - 1, day, hour, minute, second);
+  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
   // A day or month that doesn't exist would roll over into another.
-  if (date.getMonth() !== month - 1 || date.getDate() !== day) return;
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return;
   return date.getTime();
 }
 
@@ -86,5 +97,5 @@ export async function takenAt(file: Blob): Promise<number> {
     // Unreadable: the file's date will do.
   }
   const modified = (file as File).lastModified;
-  return date ?? (modified > 0 ? modified : Date.now());
+  return date ?? wallClock(modified > 0 ? modified : Date.now());
 }

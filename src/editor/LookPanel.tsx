@@ -6,7 +6,7 @@ import { clampFill, fillPlacement } from "../model/photoFit";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
 import { imageWorker } from "../photos/imageWorker";
 import { isPhotoLook, lookId, LOOK_LABELS, PHOTO_LOOKS, type PhotoLook } from "../photos/looks";
-import { hasFailed, subscribe } from "../photos/photoCache";
+import { hasFailed, retryPreview, subscribe } from "../photos/photoCache";
 import { db } from "../storage/db";
 import { photoElements, useEditorStore } from "../store/editorStore";
 import { tick } from "../ui/haptics";
@@ -54,7 +54,10 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
             aria-describedby={name === "sunburn" && look === "sunburn" ? hint : undefined}
             onClick={() => {
               tick();
-              if (name === "sunburn" && look === "sunburn") newLeak(id);
+              // A look that couldn't be made gets another try.
+              const again = !!name && hasFailed(lookId(fill.blobId, name));
+              if (again) retryPreview(lookId(fill.blobId, name));
+              if (name === "sunburn" && look === "sunburn" && !again) newLeak(id);
               else setLook([id], name);
             }}
           >
@@ -64,7 +67,7 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
         ))}
       </div>
       {look === "sunburn" && <p className="dropup-hint look-hint" id={hint}>Tap Sunburn again for a new leak</p>}
-      {failed && <p className="dropup-hint look-hint warn" role="status">Couldn't make this look</p>}
+      {failed && <p className="dropup-hint look-hint warn" role="status">Couldn't make this look. Tap it to try again.</p>}
       <div className="look-acts">
         <button className={el.stamp ? "on" : undefined} aria-pressed={!!el.stamp} aria-label="Date stamp" onClick={() => { tick(); setStamp(id, !el.stamp); }}>
           <Calendar size={20} aria-hidden />

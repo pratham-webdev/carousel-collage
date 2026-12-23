@@ -183,11 +183,11 @@ export function leakPixels(seed: string, leak: number | undefined, w: number, h:
   const long = Math.max(w, h);
   const horizontal = random() < 0.3;
   const centre = 0.15 + random() * 0.7;
-  const spread = 0.22 + random() * 0.4;
-  const reach = 0.3 + random() * 0.3;
+  const spread = 0.34 + random() * 0.4;
+  const reach = 0.42 + random() * 0.3;
   const stripe = 0.12 + random() * 0.5;
-  const bar = 0.07 + random() * 0.06;
-  const strength = 0.72 + random() * 0.3;
+  const bar = 0.13 + random() * 0.07;
+  const strength = 0.9 + random() * 0.25;
   for (let j = 0; j < height; j++) {
     for (let i = 0; i < width; i++) {
       const u = i / s;
@@ -196,7 +196,7 @@ export function leakPixels(seed: string, leak: number | undefined, w: number, h:
       let depth = horizontal ? v : u;
       if (side) depth = (horizontal ? h : w) - depth;
       depth /= long;
-      const wobble = smooth((u / long) * 5, (v / long) * 5) - 0.5 + (smooth((u / long) * 13 + 9, (v / long) * 13) - 0.5) * 0.45;
+      const wobble = (smooth((u / long) * 3, (v / long) * 3) - 0.5) * 0.6;
       let light: number;
       if (kind === 0) {
         // A soft patch along one edge.
@@ -213,9 +213,10 @@ export function leakPixels(seed: string, leak: number | undefined, w: number, h:
           Math.max(0, 1 - (depth + wobble * 0.1) / 0.14) * 0.75;
       }
       light = Math.min(1, light * strength * (0.82 + 0.36 * smooth((u / long) * 3 + 20, (v / long) * 3)));
-      light = light * light * (3 - 2 * light);
+      // No curve on top: it would sharpen the edge of the glow.
       // Red first, then orange, white only at the heart of it.
-      data.set([light * 400, 250 * light ** 1.9, 235 * light ** 3.6, 255], (j * width + i) * 4);
+      // Red-orange and never full: screened on, the picture still shows through.
+    data.set([light * 220, 140 * light ** 1.4, 85 * light ** 2.4, 255], (j * width + i) * 4);
     }
   }
   return { data, width, height };
@@ -269,7 +270,7 @@ function drawFlash(g: Ctx, w: number, h: number) {
     g.fillRect(-2, -2, 4, 4);
   };
   layer("screen", 1.1, [[0, "rgb(34,32,27)"], [0.55, "rgb(14,13,11)"], [1, "rgb(0,0,0)"]]);
-  layer("soft-light", 1.5, [[0.25, "rgba(8,10,30,0)"], [0.45, "rgba(8,10,30,0.3)"], [0.65, "rgba(8,10,30,0.72)"], [0.95, "rgba(6,8,24,1)"]]);
+  layer("soft-light", 1.5, [[0.25, "rgba(13,13,22,0)"], [0.45, "rgba(13,13,22,0.3)"], [0.65, "rgba(13,13,22,0.72)"], [0.95, "rgba(11,11,19,1)"]]);
   layer("multiply", 1.5, [[0.5, "rgb(255,255,255)"], [0.72, "rgb(222,225,234)"], [1, "rgb(150,154,174)"]]);
   g.restore();
 }
@@ -296,21 +297,45 @@ function gate(seed: string, w: number, h: number) {
   });
 }
 
-function drawMovie(g: Ctx, seed: string, w: number, h: number, framed: boolean) {
-  g.save();
-  g.fillStyle = radial(g, w / 2, h / 2, Math.hypot(w, h) / 2, [[0, "rgba(20,8,0,0)"], [0.55, "rgba(20,8,0,0.04)"], [1, "rgba(20,8,0,0.4)"]]);
-  g.fillRect(0, 0, w, h);
-  drawGrain(g, w, h, 1.9, 0.65);
+/** Where Home movie's scratches run: short broken pieces that waver a little, new for each photo. */
+export function scratches(seed: string, w: number, h: number) {
   const random = seeded(`scratch:${seed}`);
-  for (let i = 0; i < 3; i++) {
-    const x = random() * w;
-    g.strokeStyle = i === 1 ? "rgba(20,10,0,0.35)" : "rgba(255,240,215,0.4)";
-    g.lineWidth = 1 + random() * 1.6;
+  const short = Math.min(w, h);
+  return [0, 1, 2].map((n) => {
+    const x = w * (0.08 + random() * 0.84);
+    const phase = random() * Math.PI * 2;
+    const sway = short * (0.003 + random() * 0.004);
+    const top = h * random() * 0.35;
+    const end = h * (0.6 + random() * 0.4);
+    const at = (y: number) => x + Math.sin((y / h) * 11 + phase) * sway;
+    const step = h / 40;
+    const pieces: [number, number, number, number][] = [];
+    for (let y = top; y < end; y += step) {
+      if (random() < 0.68) pieces.push([at(y), y, at(y + step), y + step * (0.6 + random() * 0.4)]);
+    }
+    return { dark: n === 1, width: 0.8 + random(), pieces };
+  });
+}
+
+function drawScratches(g: Ctx, seed: string, w: number, h: number) {
+  for (const { dark, width, pieces } of scratches(seed, w, h)) {
+    g.strokeStyle = dark ? "rgba(20,10,0,0.2)" : "rgba(255,240,215,0.22)";
+    g.lineWidth = width;
     g.beginPath();
-    g.moveTo(x, random() * h * 0.3);
-    g.bezierCurveTo(x + 4, h * 0.4, x - 5, h * 0.6, x + (random() - 0.5) * 8, h * (0.65 + random() * 0.35));
+    for (const [x1, y1, x2, y2] of pieces) {
+      g.moveTo(x1, y1);
+      g.lineTo(x2, y2);
+    }
     g.stroke();
   }
+}
+
+function drawMovie(g: Ctx, seed: string, photo: string, w: number, h: number, framed: boolean) {
+  g.save();
+  g.fillStyle = radial(g, w / 2, h / 2, Math.hypot(w, h) / 2, [[0, "rgba(20,8,0,0)"], [0.55, "rgba(20,8,0,0.04)"], [1, "rgba(20,8,0,0.32)"]]);
+  g.fillRect(0, 0, w, h);
+  drawGrain(g, w, h, 1.6, 0.42);
+  drawScratches(g, `${seed}:${photo}`, w, h);
   g.strokeStyle = "rgba(24,14,6,0.6)";
   g.lineWidth = 1.8;
   g.lineCap = "round";
@@ -384,9 +409,9 @@ export function drawLook(g: Ctx, { look, id, photo, leak, shape, w, h }: LookDra
     drawGrain(g, w, h, 1.3, 0.5);
   } else if (look === "sunburn") {
     drawLeak(g, `${id}:${photo}`, leak, w, h);
-    drawGrain(g, w, h, 1.4, 0.65);
+    drawGrain(g, w, h, 1.4, 0.48);
   } else if (look === "movie") {
-    drawMovie(g, id, w, h, framed);
+    drawMovie(g, id, photo, w, h, framed);
   } else {
     drawGrain(g, w, h, 1.2, 0.55);
     if (framed) drawStripEdges(g, id, w, h);
@@ -406,50 +431,93 @@ const ENDS: Record<string, [number, number, number, number]> = {
 /** Width taken by a character, in digit widths. */
 const advance = (c: string) => (c === " " ? 0.9 : c === "'" ? 0.55 : 1.45);
 
-/** `'26 12 23`: year, month, day. */
+/** `'26 12 23`: year, month, day. The time is wall-clock time kept as UTC (photos/exifDate.ts). */
 export function dateText(ms: number): string {
   const d = new Date(ms);
   const two = (n: number) => String(n % 100).padStart(2, "0");
-  return `'${two(d.getFullYear())} ${two(d.getMonth() + 1)} ${two(d.getDate())}`;
+  return `'${two(d.getUTCFullYear())} ${two(d.getUTCMonth() + 1)} ${two(d.getUTCDate())}`;
 }
+
+/** Whether a point of the frame is inside its outline. */
+export type Inside = (x: number, y: number) => boolean;
+
+export function insideShape(shape: Shape, w: number, h: number, radius = 0): Inside {
+  if (shape === "circle") return (x, y) => ((x - w / 2) / (w / 2)) ** 2 + ((y - h / 2) / (h / 2)) ** 2 <= 1;
+  const r = Math.min(radius, w / 2, h / 2);
+  return (x, y) => Math.hypot(Math.max(r - x, x - (w - r), 0), Math.max(r - y, y - (h - r), 0)) <= r;
+}
+
+/** Digits smaller than this can't be read: the stamp is left off. */
+const SMALLEST = 18;
 
 /**
  * Where the stamp goes, in the frame's coordinates: its bottom right corner,
- * or low in the middle of a circle or drawn outline. Where the cut between two
- * slides would go through it, it moves to one side of the cut.
+ * or low in the middle of a circle or drawn outline. It never crosses a cut
+ * between slides: it takes the nearest free place on either side of one, then
+ * gets smaller. Null when the frame has no room for digits that can be read.
  */
-export function stampLayout(box: Box, shape: Shape, look: PhotoLook | undefined, text: string) {
+export function stampLayout(
+  box: Box, shape: Shape, look: PhotoLook | undefined, text: string, inside: Inside = insideShape(shape, box.w, box.h),
+) {
   const { w, h } = box;
   const short = Math.min(w, h);
-  const size = Math.max(26, short * 0.036);
-  const width = ([...text].reduce((n, c) => n + advance(c), 0) - 0.45) * size * 0.475;
+  const perSize = ([...text].reduce((n, c) => n + advance(c), 0) - 0.45) * 0.475;
   const framed = shape === "rect" || shape === "rounded";
   const margin = short * 0.06;
-  let x = framed ? w - margin - width : (w - width) / 2;
-  let y = framed ? h - margin - size - (look === "strip" ? band(w, h) : 0) : h * 0.8 - size;
+  const lift = framed && look === "strip" ? band(w, h) : 0;
 
   const t = (box.rotation * Math.PI) / 180;
   const cos = Math.cos(t);
   const sin = Math.sin(t);
-  const pad = size * 0.35; // the glow
-  const xs = [x - pad, x + width + pad].flatMap((u) =>
-    [y - pad, y + size + pad].map((v) => box.x + w / 2 + (u - w / 2) * cos - (v - h / 2) * sin),
-  );
-  const min = Math.min(...xs);
-  const max = Math.max(...xs);
-  const seam = Math.ceil(min / SLIDE_W) * SLIDE_W;
-  if (seam < max) {
-    // Move left in the frame, or up in one turned on its side: both lead inwards.
-    let dx = 0;
-    let dy = 0;
-    if (Math.abs(cos) >= Math.abs(sin)) dx = (seam - (cos > 0 ? max + 1 : min - 1)) / cos;
-    else dy = ((sin > 0 ? min - 1 : max + 1) - seam) / sin;
-    if (x + dx >= 0 && y + dy >= 0) {
-      x += dx;
-      y += dy;
+  const onCanvas = (u: number, v: number) => box.x + w / 2 + (u - w / 2) * cos - (v - h / 2) * sin;
+
+  let size = Math.min(Math.max(26, short * 0.036), (w - 2 * margin) / perSize, h - 2 * margin - lift);
+  while (size >= SMALLEST) {
+    const width = perSize * size;
+    const pad = size * 0.35; // the glow
+    /** How far the stamp at x, y reaches across the canvas. */
+    const across = (x: number, y: number) => {
+      const xs = [x - pad, x + width + pad].flatMap((u) => [y - pad, y + size + pad].map((v) => onCanvas(u, v)));
+      return [Math.min(...xs), Math.max(...xs)];
+    };
+    const fits = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x + width > w || y + size > h - lift) return false;
+      // A little clear of the outline all round.
+      const us = [x - pad / 2, x + width / 2, x + width + pad / 2];
+      if (!us.every((u) => inside(u, y - pad / 2) && inside(u, y + size + pad / 2))) return false;
+      const [min, max] = across(x, y);
+      return (Math.floor(min / SLIDE_W) + 1) * SLIDE_W >= max;
+    };
+
+    const bx = framed ? w - margin - width : (w - width) / 2;
+    const by = h - margin - size - lift;
+    // Its own row and the rows above, no higher than the middle; in a turned
+    // frame also the rows just before and after each cut.
+    const rows: number[] = [];
+    for (let y = by; y >= h / 2 - size; y -= size / 2) rows.push(y);
+    const reach = Math.abs(w * cos) + Math.abs(h * sin);
+    const from = box.x + w / 2 - reach / 2;
+    const cuts: number[] = [];
+    for (let seam = Math.ceil(from / SLIDE_W) * SLIDE_W; seam <= from + reach; seam += SLIDE_W) cuts.push(seam);
+    /** How far the stamp at y has to go across the canvas to end just before, or start just after, each cut. */
+    const moves = (y: number) => {
+      const [min, max] = across(bx, y);
+      return cuts.flatMap((seam) => [seam - 0.5 - max, seam + 0.5 - min]);
+    };
+    if (Math.abs(sin) > 0.3) rows.push(...moves(by).map((move) => by - move / sin).filter((y) => y < by));
+
+    // Of the free places, the one nearest its own.
+    let best: { x: number; y: number; far: number } | undefined;
+    for (const y of rows) {
+      for (const x of [bx, ...(Math.abs(cos) > 0.3 ? moves(y).map((move) => bx + move / cos) : [])]) {
+        const far = Math.abs(x - bx) + (by - y);
+        if ((!best || far < best.far) && fits(x, y)) best = { x, y, far };
+      }
     }
+    if (best) return { x: best.x, y: best.y, width, size };
+    size = size > SMALLEST ? Math.max(SMALLEST, size * 0.85) : 0;
   }
-  return { x, y, width, size };
+  return null;
 }
 
 export function drawStamp(g: Ctx, text: string, { x, y, size }: { x: number; y: number; size: number }) {
@@ -458,14 +526,10 @@ export function drawStamp(g: Ctx, text: string, { x, y, size }: { x: number; y: 
   g.save();
   g.translate(x, y);
   g.transform(1, 0, -0.1, 1, size * 0.05, 0);
-  g.strokeStyle = "#ff9a2e";
-  g.shadowColor = "rgba(255,90,0,0.9)";
-  g.shadowBlur = size * 0.28 * pixelsPerUnit(g);
-  g.lineWidth = size * 0.12;
   g.lineCap = "round";
   let at = 0;
+  g.beginPath();
   for (const c of text) {
-    g.beginPath();
     if (c === "'") {
       g.moveTo(at + wide * 0.2, 0);
       g.lineTo(at, size * 0.22);
@@ -476,8 +540,16 @@ export function drawStamp(g: Ctx, text: string, { x, y, size }: { x: number; y: 
       g.moveTo(at + (a + (p - a) * 0.14) * wide, (b + (q - b) * 0.14) * unit);
       g.lineTo(at + (p - (p - a) * 0.14) * wide, (q - (q - b) * 0.14) * unit);
     }
-    g.stroke();
     at += advance(c) * wide;
   }
+  // A thin burnt edge, so the digits read on white.
+  g.strokeStyle = "rgba(96,26,0,0.6)";
+  g.lineWidth = size * 0.22;
+  g.stroke();
+  g.strokeStyle = "#ff9a2e";
+  g.shadowColor = "rgba(255,90,0,0.9)";
+  g.shadowBlur = size * 0.28 * pixelsPerUnit(g);
+  g.lineWidth = size * 0.12;
+  g.stroke();
   g.restore();
 }

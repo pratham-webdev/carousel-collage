@@ -2,7 +2,7 @@ import { migrateProject } from "../model/migrate";
 import { newFill } from "../model/photoFit";
 import type { Project } from "../model/types";
 import type { ImportedPhoto } from "../photos/importPhoto";
-import { exifDate } from "../photos/exifDate";
+import { exifDate, wallClock } from "../photos/exifDate";
 import { db, type StoredPhoto } from "../storage/db";
 import { getDraft } from "../storage/drafts";
 import { getProject, saveProject, updateProject } from "../storage/projects";
@@ -69,9 +69,9 @@ async function withPhotoDates(project: Project): Promise<Project> {
 /** The original file is kept, so its EXIF date can still be read; else the day it was added. */
 async function oldPhotoDate(photo: StoredPhoto): Promise<number> {
   try {
-    return exifDate(new Uint8Array(await photo.original.slice(0, 256 * 1024).arrayBuffer())) ?? photo.createdAt;
+    return exifDate(new Uint8Array(await photo.original.slice(0, 256 * 1024).arrayBuffer())) ?? wallClock(photo.createdAt);
   } catch {
-    return photo.createdAt;
+    return wallClock(photo.createdAt);
   }
 }
 

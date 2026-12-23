@@ -38,13 +38,18 @@ function lookUp(points: Curve, channel: 1 | 2 | 3): Uint8ClampedArray {
   });
 }
 
-function curves(saturation: number, contrast: number, points: Curve): Grade {
+/** `rein` is the saturation used where a colour is already strong, so it isn't pushed further. */
+function curves(saturation: number, contrast: number, points: Curve, rein = saturation): Grade {
   const [red, green, blue] = ([1, 2, 3] as const).map((c) => lookUp(points, c));
-  const k = saturation * contrast;
-  const kl = (1 - saturation) * contrast;
   const base = 128 - 128 * contrast;
   return (r, g, b, out, i) => {
-    const grey = (r * 0.3 + g * 0.59 + b * 0.11) * kl + base;
+    let s = saturation;
+    if (rein !== saturation) {
+      const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+      s += (rein - saturation) * Math.min(1, Math.max(0, (chroma - 0.2) / 0.4));
+    }
+    const k = s * contrast;
+    const grey = (r * 0.3 + g * 0.59 + b * 0.11) * (1 - s) * contrast + base;
     out[i] = red[level(grey + r * k)];
     out[i + 1] = green[level(grey + g * k)];
     out[i + 2] = blue[level(grey + b * k)];
@@ -53,13 +58,13 @@ function curves(saturation: number, contrast: number, points: Curve): Grade {
 
 export const GRADES: Record<GradedLook, Grade> = {
   // Punchy, cool in the shadows, clean highlights.
-  flash: curves(1.18, 1, [[0, 8, 11, 18], [40, 28, 32, 42], [96, 93, 93, 92], [160, 188, 184, 170], [216, 232, 228, 214], [255, 250, 248, 241]]),
+  flash: curves(1.18, 1, [[0, 8, 11, 18], [40, 28, 32, 42], [96, 93, 93, 92], [160, 188, 184, 170], [216, 232, 228, 214], [255, 250, 248, 241]], 0.8),
   // Faded and warm.
-  sunburn: curves(0.95, 1, [[0, 29, 19, 23], [48, 72, 52, 47], [96, 132, 102, 85], [160, 204, 170, 135], [216, 240, 214, 175], [255, 251, 236, 205]]),
+  sunburn: curves(0.95, 1, [[0, 29, 19, 23], [48, 72, 52, 50], [96, 132, 102, 92], [160, 204, 170, 149], [216, 240, 214, 187], [255, 251, 236, 212]]),
   // Amber, deeper, soft top.
-  movie: curves(0.85, 1, [[0, 23, 15, 10], [40, 45, 32, 22], [96, 112, 86, 55], [160, 192, 158, 105], [216, 228, 202, 142], [255, 244, 226, 176]]),
-  // Close to the photo itself, with a gentle toe and shoulder.
-  strip: curves(0.92, 1, [[0, 12, 12, 14], [48, 42, 40, 41], [96, 96, 93, 89], [160, 176, 171, 160], [216, 229, 225, 212], [255, 249, 246, 237]]),
+  movie: curves(0.9, 1, [[0, 23, 17, 14], [40, 46, 37, 31], [96, 110, 91, 75], [160, 184, 162, 141], [216, 229, 210, 190], [255, 245, 232, 214]]),
+  // Like a print: soft, a little faded, on warm paper.
+  strip: curves(0.86, 1, [[0, 24, 20, 18], [48, 59, 51, 45], [96, 113, 102, 88], [160, 184, 170, 148], [216, 233, 223, 198], [255, 250, 243, 224]]),
 };
 
 /** `sharpen` below zero softens. `halation` is how much red the bright parts bleed, and how far. */
