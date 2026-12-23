@@ -7,7 +7,7 @@ import { clampFill, fillPlacement } from "../model/photoFit";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
 import { wallClock } from "../photos/exifDate";
 import { imageWorker } from "../photos/imageWorker";
-import { isPhotoLook, lookId, LOOK_KIND, LOOK_LABELS, MENU_LOOKS, menuLook, type PhotoLook } from "../photos/looks";
+import { isPhotoLook, lookId, LOOK_LABELS, MENU_LOOKS, menuLook, type PhotoLook } from "../photos/looks";
 import { hasFailed, hasPreview, retryPreview, subscribe } from "../photos/photoCache";
 import { db } from "../storage/db";
 import { photoElements, useEditorStore } from "../store/editorStore";
@@ -33,7 +33,7 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
     el?.kind === "photo" ? { blobId: el.blobId, takenAt: el.takenAt, ...el.fit } : fills[id];
   const [today] = useState(() => wallClock(Date.now()));
   const look = isPhotoLook(el?.look) ? el.look : undefined;
-  // An older version shows as its current entry; tapping that moves the photo to the current one.
+  // "film" shows as Reel; tapping that moves the photo to "reel".
   const chosen = menuLook(look);
   const failed = useSyncExternalStore(subscribe, () => !!look && !!fill && hasFailed(lookId(fill.blobId, look)));
   const ready = useSyncExternalStore(subscribe, () => !look || !fill || hasPreview(lookId(fill.blobId, look)));
@@ -56,7 +56,6 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
       shape: el.kind === "photoFrame" ? el.shape : "rect",
       radius: el.kind === "photoFrame" ? (el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0) : (el.cornerRadius ?? 0),
       path: el.kind === "photoFrame" ? el.svgPath : undefined,
-      look: failed ? undefined : look,
       date: fill.takenAt ?? today,
     });
 
@@ -74,7 +73,7 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
               role="radio"
               aria-checked={on}
               aria-busy={busy || undefined}
-              aria-describedby={on && look && LOOK_KIND[look] === "sunburn" ? hint : undefined}
+              aria-describedby={on && look === "sunburn" ? hint : undefined}
               onClick={() => {
                 tick();
                 // A look that couldn't be made gets another try.
@@ -82,7 +81,7 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
                 if (again) retryPreview(lookId(fill.blobId, name));
                 if (name && thumbs[name] === null) retry(name);
                 if (name !== look) setLook([id], name);
-                else if (name && LOOK_KIND[name] === "sunburn" && !again) newLeak(id);
+                else if (name === "sunburn" && !again) newLeak(id);
               }}
             >
               <Thumb thumbs={thumbs} look={name} el={el} photo={fill.blobId} />
@@ -91,7 +90,7 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
           );
         })}
       </div>
-      {look && LOOK_KIND[look] === "sunburn" && <p className="dropup-hint look-hint" id={hint}>Tap Sunburn again for a new leak</p>}
+      {look === "sunburn" && <p className="dropup-hint look-hint" id={hint}>Tap Sunburn again for a new leak</p>}
       {failed && <p className="dropup-hint look-hint warn" role="status">Couldn't make this look. Tap it to try again.</p>}
       {noRoom && <p className="dropup-hint look-hint" role="status">This frame is too small to show the date. It shows once the frame is bigger.</p>}
       <div className="look-acts">

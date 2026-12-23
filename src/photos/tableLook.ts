@@ -1,17 +1,17 @@
 /**
- * The pixel part of the current looks, run in the image worker once per photo:
+ * The pixel part of every look but "film" (film.ts), run in the image worker once per photo:
  * sharpen or soften, a slight colour fringe, a little halation, then the film's
  * colour from a small table (tables/NOTICE.md). Whole numbers in one loop,
- * so it costs a slow phone little more than the plain curves did.
+ * so it costs a slow phone little more than plain curves would.
  */
-import { ENCODED, halationMap, LINEAR } from "./grade";
+import { ENCODED, halationMap, LINEAR } from "./halation";
 
 /** `sharpen` below zero softens. `halation` is how much red the brightest parts bleed, and how far. */
 const DETAIL = {
   reel: { sharpen: 0.3, fringe: 0.0015, halation: 0, spread: 2 },
-  flash2: { sharpen: 0.4, fringe: 0.002, halation: 0.05, spread: 2 },
-  sunburn2: { sharpen: 0, fringe: 0.002, halation: 0.05, spread: 2 },
-  movie2: { sharpen: -0.4, fringe: 0.003, halation: 0.1, spread: 3 },
+  flash: { sharpen: 0.4, fringe: 0.002, halation: 0.05, spread: 2 },
+  sunburn: { sharpen: 0, fringe: 0.002, halation: 0.05, spread: 2 },
+  movie: { sharpen: -0.4, fringe: 0.003, halation: 0.1, spread: 3 },
 } as const;
 export type TableLook = keyof typeof DETAIL;
 export const isTableLook = (look: string): look is TableLook => look in DETAIL;

@@ -3,23 +3,22 @@ import { describe, expect, it } from "vitest";
 import { TABLE_BYTES, tablePixels, type TableLook } from "./tableLook";
 
 const table = (name: string) => new Uint8Array(readFileSync(new URL(`./tables/${name}.bin`, import.meta.url)));
-const FILES = { reel: "reel", flash2: "flash", sunburn2: "sunburn", movie2: "movie" } as const;
-const LOOKS = Object.keys(FILES) as TableLook[];
+const LOOKS: TableLook[] = ["reel", "flash", "sunburn", "movie"];
 
 /** One flat colour, so sharpening and fringe change nothing. */
 const flat = (r: number, g: number, b: number) => Uint8ClampedArray.from({ length: 16 * 4 }, (_, i) => [r, g, b, 200][i % 4]);
-const colour = (look: TableLook, r: number, g = r, b = r, t = table(FILES[look])) => {
+const colour = (look: TableLook, r: number, g = r, b = r, t = table(look)) => {
   const src = flat(r, g, b);
   return [...tablePixels(src, src, 4, 4, look, t).slice(20, 24)];
 };
 
 describe("colour tables", () => {
   it.each(LOOKS)("%s has a table of 17 points a side", (look) => {
-    expect(table(FILES[look]).length).toBe(TABLE_BYTES);
+    expect(table(look).length).toBe(TABLE_BYTES);
   });
 
   it.each(LOOKS)("%s reads the table's own points at the corners and keeps transparency", (look) => {
-    const t = table(FILES[look]);
+    const t = table(look);
     const node = (r: number, g: number, b: number) => [...t.slice(((b * 17 + g) * 17 + r) * 3, ((b * 17 + g) * 17 + r) * 3 + 3), 200];
     expect(colour(look, 0, 0, 0)).toEqual(node(0, 0, 0));
     expect(colour(look, 255, 255, 255)).toEqual(node(16, 16, 16));
@@ -37,12 +36,23 @@ describe("colour tables", () => {
   });
 
   it("is close to film: greys stay near grey, and black and white nearly reach the ends", () => {
-    for (const look of ["reel", "flash2", "movie2"] as const) {
+    for (const look of ["reel", "flash", "movie"] as const) {
       const [r, g, b] = colour(look, 128);
       expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(10);
       expect(Math.max(...colour(look, 0).slice(0, 3))).toBeLessThan(16);
       expect(Math.min(...colour(look, 255).slice(0, 3))).toBeGreaterThan(232);
     }
+  });
+});
+
+describe("look pixels", () => {
+  const picture = Uint8ClampedArray.from({ length: 48 * 32 * 4 }, (_, i) => [(i >> 2) % 256, (i >> 3) % 256, (i >> 4) % 256, 255][i % 4]);
+
+  it("differ from look to look and leave the source alone", () => {
+    const before = [...picture];
+    const results = LOOKS.map((look) => tablePixels(picture, picture, 48, 32, look, table(look)));
+    expect(new Set(results.map(String)).size).toBe(LOOKS.length);
+    expect([...picture]).toEqual(before);
   });
 });
 
@@ -58,7 +68,7 @@ describe("clear parts of a picture", () => {
   });
 
   it.each(LOOKS)("%s draws no coloured line along the edge", (look) => {
-    const out = tablePixels(cutOut, cutOut, w, 1, look, table(FILES[look]));
+    const out = tablePixels(cutOut, cutOut, w, 1, look, table(look));
     const at = (x: number) => [...out.slice(x * 4, x * 4 + 4)];
     for (const x of [from, from + 1, to - 2, to - 1]) expect(at(x)).toEqual(at(w / 2));
     expect([at(from - 1)[3], at(to)[3]]).toEqual([0, 0]);

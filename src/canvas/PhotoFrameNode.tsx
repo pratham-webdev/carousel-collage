@@ -4,7 +4,7 @@ import type Konva from "konva";
 import { clampFill, fillPlacement, resetFill } from "../model/photoFit";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
 import { wallClock } from "../photos/exifDate";
-import { isPhotoLook, lookId, LOOK_KIND } from "../photos/looks";
+import { isPhotoLook, lookId } from "../photos/looks";
 import { useEditorHandlers } from "./editorContext";
 import { FrameOverlay } from "./FilmOverlay";
 import { useFrameCache } from "./useFrameCache";
@@ -183,7 +183,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
     !exportMode && !active && !!looked === !!look && !!image && (!!look || date !== undefined),
     el.box, [image, fill, look, el.leak, date, radius, shape, el.box.rotation],
     // Reel is exact at rest: its quick copy is only for swiping.
-    !!look && LOOK_KIND[look] === "film",
+    look === "film" || look === "reel",
   );
 
   const onPointerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
