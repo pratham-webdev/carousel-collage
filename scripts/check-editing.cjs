@@ -48,7 +48,7 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     ok(at > 0 && Math.floor((el.box.x + el.box.w / 2) / 1080) === at && s.sel === el.id, `a photo goes to the slide on screen (${at + 1}), selected`, [at, el.box, s.sel]);
     await p.waitForTimeout(400); await shot(p, 'added');
     // Last change saved without waiting
-    await p.getByRole('button', { name: 'Film' , exact: true }).tap(); await p.waitForTimeout(120);
+    await p.getByRole('button', { name: 'Film' , exact: true }).tap(); await p.getByRole('radio', { name: 'Reel' }).tap(); await p.waitForTimeout(120);
     await p.reload(); await p.waitForSelector('canvas'); await p.waitForTimeout(300);
     ok((await state(p)).doc.elements.at(-1).look === 'film', 'a change made just before a reload is kept');
     // Escape / Back closes one thing at a time
@@ -95,7 +95,7 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     await shot(p, 'filled');
     const hint = await p.locator('.ab-hint-only').boundingBox(); const w = p.viewportSize().width;
     ok(Math.abs(hint.x + hint.width / 2 - w / 2) < 2, 'the hint is centred once every frame is full');
-    // Swap, then Film off for all
+    // Swap, then a look on every photo and off again
     const ids = s.doc.elements.filter((e) => e.kind === 'photoFrame').map((e) => e.id);
     const tapFrame = async (id) => { const c = await p.evaluate((i) => { const st = Konva.stages.at(-1), b = window.__collage.store.getState().doc.elements.find((e) => e.id === i).box, r = st.container().getBoundingClientRect(); return [r.x + st.x() + (b.x + b.w / 2) * st.scaleX(), r.y + st.y() + (b.y + b.h / 5) * st.scaleY()]; }, id); await p.touchscreen.tap(...c); await p.waitForTimeout(250); };
     await tapFrame(ids[0]);
@@ -107,9 +107,11 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     ok(t.fills[ids[0]].blobId === s.fills[ids[1]].blobId && t.fills[ids[1]].blobId === s.fills[ids[0]].blobId && t.steps === s.steps + 1, 'two taps swap the photos, one undo step', t.fills);
     ok(t.sel === ids[1], 'the photo stays selected where it went', t.sel);
     const film = p.getByRole('button', { name: 'Film', exact: true });
-    await film.tap(); await p.getByText(/^Film on all/).tap(); await film.tap(); await p.waitForTimeout(300); await shot(p, 'film-off');
-    await p.getByText(`Film off all ${frames}`).tap();
-    ok((await state(p)).doc.elements.every((e) => e.look !== 'film'), 'film comes off every photo');
+    const look = (name) => p.getByRole('radio', { name, exact: true }), all = p.locator('.look-all');
+    await film.tap(); await look('Reel').tap(); await all.tap();
+    ok((await state(p)).doc.elements.filter((e) => e.look === 'film').length === frames, 'a look goes on every photo');
+    await look('Off').tap(); await p.waitForTimeout(300); await shot(p, 'film-off'); await all.tap();
+    ok((await state(p)).doc.elements.every((e) => !e.look), 'and comes off every photo');
     await p.getByRole('button', { name: 'Adjust photo' }).tap(); await p.waitForTimeout(400); await shot(p, 'adjust');
     ok((await p.getByRole('button', { name: 'Reset crop' }).count()) === 1, 'Reset is in Adjust');
     await p.keyboard.press('Escape');

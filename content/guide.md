@@ -38,7 +38,15 @@ In your own layout:
 
 In a template, tap a photo, then **Adjust** to move, zoom and straighten it inside its frame. **Replace** picks a new photo for the frame. **Swap** trades places with another photo: tap **Swap**, then the other one.
 
-**Film**, in the same row, gives a photo teal shadows, warm highlights, grain and a little dust. Tap it again for the original. If you have more photos, **Film on all** does the rest in one go, and **Film off all** appears when you take it off one. Your photo itself is never changed.
+**Film**, in the same row, shows this photo in each look. Tap one and the canvas changes; **Off** brings back the original.
+
+- **Reel:** teal shadows, warm highlights, grain and a little dust.
+- **Flash:** punchy colour, with the surroundings falling into the dark.
+- **Sunburn:** faded and warm, with light leaking in. Tap **Sunburn** again for a different leak.
+- **Home movie:** soft amber, coarse grain, scratches and rounded black corners.
+- **Strip:** the edge of a film strip, with sprocket holes and frame numbers.
+
+**Date stamp** adds the day the photo was taken, in orange, with any look or none. If the photo doesn't say, it uses the file's date. **Use on all** gives your other photos the same look and stamp; each keeps its own date and leak. Your photo itself is never changed, and nothing else in its details, such as where it was taken, is read.
 
 ![Adjusting a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
 

@@ -232,7 +232,7 @@ function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Pro
     ) : open === "more" ? (
       <MoreMenu el={selected} onClose={closeMenu} />
     ) : selected.kind === "photo" && open === "film" ? (
-      <LookPanel id={selected.id} onClose={closeMenu} />
+      <LookPanel key={selected.id} id={selected.id} onClose={closeMenu} />
     ) : selected.kind === "shape" && open === "colour" ? (
       <ShapeColour el={selected} onClose={closeMenu} />
     ) : null;

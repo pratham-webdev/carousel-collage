@@ -300,7 +300,7 @@ function drawMovie(g: Ctx, seed: string, w: number, h: number, framed: boolean) 
   g.save();
   g.fillStyle = radial(g, w / 2, h / 2, Math.hypot(w, h) / 2, [[0, "rgba(20,8,0,0)"], [0.55, "rgba(20,8,0,0.04)"], [1, "rgba(20,8,0,0.4)"]]);
   g.fillRect(0, 0, w, h);
-  drawGrain(g, w, h, 2.2, 0.9);
+  drawGrain(g, w, h, 1.9, 0.65);
   const random = seeded(`scratch:${seed}`);
   for (let i = 0; i < 3; i++) {
     const x = random() * w;
