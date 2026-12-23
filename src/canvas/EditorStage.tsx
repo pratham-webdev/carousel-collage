@@ -592,7 +592,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   const isLine = selected?.kind === "shape" && selected.shape === "line";
   const isText = selected?.kind === "text";
 
-  // A short text box drops the corner handles that would sit on its letters.
+  // Text drops the corner handles that would crowd a short box or sit on its letters.
   const textCorners =
     selected?.kind === "text" && transformable
       ? cornerHandles(wrappedLines(selected).map((l) => l.width), selected.align, selected.box, scale)
