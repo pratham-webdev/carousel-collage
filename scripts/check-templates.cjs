@@ -329,10 +329,18 @@ async function reel(browser) {
   now = await state();
   ok(JSON.stringify(now.doc) === JSON.stringify(s.doc) && JSON.stringify(now.fills) === JSON.stringify(s.fills), 'a reload keeps it all', null);
 
-  // Saved as a template, what you added is still yours, and an emptied shape fills on a tap.
-  p.once('dialog', (d) => d.accept('My reel'));
+  // Saved as a template, what you added is part of it and stays put; a shape, filled before or not, is a frame to fill.
+  await tool('Add shape');
+  await tool('Oval');
+  await p.evaluate(() => window.__collage.store.getState().select(null));
+  await wait(1200);
+  s = await state();
+  const bare = s.doc.elements.at(-1).id;
+  const yours = s.doc.elements.filter((e) => e.added).map((e) => e.id);
   await tool('Settings');
   await p.getByRole('button', { name: 'Save as template' }).tap();
+  await p.getByLabel('Template name').fill('My reel');
+  await p.getByRole('button', { name: 'Save template' }).tap();
   await p.waitForSelector('.toast');
   await p.goto(`${BASE}?debug#/templates`);
   await p.locator('.template-card').filter({ hasText: 'My reel' }).locator('a').first().tap();
@@ -340,28 +348,27 @@ async function reel(browser) {
   await p.waitForSelector('canvas');
   await wait(900);
   now = await state();
-  const mine = now.doc.elements.filter((e) => e.added);
-  ok(mine.length === 4 && !Object.keys(now.fills).length, 'the saved template keeps the mark', mine.map((e) => e.kind));
-  const empty = mine.find((e) => e.id === arch);
-  await p.evaluate(() => window.__collage.store.getState().select(null));
-  await p.evaluate((id) => { const g = window.__collage.store.getState(); for (const e of g.doc.elements) if (e.added && e.id !== id) g.removeElement(e.id); }, arch);
+  ok(yours.length === 5 && now.doc.elements.length === s.doc.elements.length && !now.doc.elements.some((e) => e.added) && !Object.keys(now.fills).length,
+    'the saved template has every piece as its own, and no photo', now.doc.elements.filter((e) => e.added));
+  await p.evaluate(([ids, keep]) => { const g = window.__collage.store.getState(); g.select(null); for (const other of ids) if (!keep.includes(other)) g.removeElement(other); }, [yours, [arch, bare]]);
   await wait();
+  const asksBare = t.pickers.length;
+  await tap(await at(bare));
+  ok((await t.el(bare)).kind === 'photoFrame' && t.pickers.length === asksBare + 1, 'a shape you added without a photo fills on a tap', [(await t.el(bare)).kind, t.pickers.length - asksBare]);
+  await p.evaluate((id) => { const g = window.__collage.store.getState(); g.removeElement(id); g.select(null); }, bare);
+  await wait();
+  const shape0 = await t.el(arch);
   const before = t.pickers.length;
-  await tap(await at(empty.id, 0.5, 0.3));
-  ok(t.pickers.length === before + 1, 'your empty arch fills on a tap', [t.pickers.length, before]);
+  await tap(await at(arch, 0.5, 0.3));
+  ok(shape0.kind === 'photoFrame' && t.pickers.length === before + 1, 'your emptied arch is a frame that fills on a tap', [shape0.kind, t.pickers.length - before]);
   await pick(sample(names[0]));
   now = await state();
-  ok(now.fills[arch] && now.sel === arch && now.handles, 'and is selected, ready to move', now.sel);
-  await tool('Undo');
-  await p.evaluate(() => window.__collage.store.getState().select(null));
+  ok(now.fills[arch] && !now.handles, "filled, it is one of the template's own", now.sel);
+  await p.evaluate((id) => window.__collage.store.getState().select(id), arch);
   await wait();
-  await tap(await at(arch, 0.5, 0.3));
-  s = await state();
   const a2 = await at(arch);
-  await drag(a2, [a2[0] - 50, a2[1]]);
-  now = await state();
-  ok(s.sel === arch && !now.fills[arch] && (await t.el(arch)).box.x < s.doc.elements.find((e) => e.id === arch).box.x - 50 && Math.abs(now.x - s.x) < 1,
-    'left empty, it stays selected and moves', [s.sel, now.sel]);
+  await drag(a2, [a2[0], a2[1] + 40]);
+  ok(JSON.stringify((await t.el(arch)).box) === JSON.stringify(shape0.box), 'and a drag leaves the frame where it is', (await t.el(arch)).box);
   await t.close();
 }
 

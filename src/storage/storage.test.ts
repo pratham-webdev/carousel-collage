@@ -147,18 +147,26 @@ describe("user templates", () => {
     expect(frame).not.toHaveProperty("takenAt");
   });
 
-  it("saves what you added as part of the template, photos and shapes alike", async () => {
+  it("saves what you added as part of the template, photos and shapes as frames to fill", async () => {
     const project = projectFromTemplate(template(), 100);
     const box = { x: 0, y: 0, w: 300, h: 400, rotation: 0 };
     const fit = { zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
     project.doc.elements.push(
       { kind: "photo", id: "mine-photo", box, blobId: "blob-1", fit, added: true },
       { kind: "shape", id: "mine-shape", shape: "path", outline: "arch", svgPath: "M0 0Z", fill: "#e0457b", box, added: true },
+      { kind: "shape", id: "mine-oval", shape: "ellipse", fill: "#000000", stroke: { width: 8, color: "#ffffff" }, box, added: true },
+      { kind: "shape", id: "mine-line", shape: "line", fill: "#000000", box, added: true },
     );
-    const saved = templateFromDoc(project.doc, "Mine").elements.slice(-2);
+    const saved = templateFromDoc(project.doc, "Mine").elements.slice(-4);
     expect(saved[0]).toMatchObject({ kind: "photoFrame" });
-    expect(saved[1]).toMatchObject({ kind: "shape", outline: "arch" });
+    expect(saved[1]).toEqual({ kind: "photoFrame", id: "mine-shape", shape: "path", outline: "arch", svgPath: "M0 0Z", box });
+    expect(saved[2]).toEqual({ kind: "photoFrame", id: "mine-oval", shape: "circle", border: { width: 8, color: "#ffffff" }, box });
+    // A line can't hold a photo.
+    expect(saved[3]).toMatchObject({ kind: "shape", shape: "line" });
     expect(saved.some((e) => "added" in e)).toBe(false);
+    // The template's own shapes, and those of your own carousel, stay shapes.
+    const own = templateFromDoc({ ...project.doc, elements: [{ kind: "shape", id: "s", shape: "rect", fill: "#000000", box }] }, "Mine");
+    expect(own.elements[0].kind).toBe("shape");
   });
 
   it("turns freeform photos into empty frames with the same look", () => {

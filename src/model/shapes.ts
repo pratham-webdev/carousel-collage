@@ -27,7 +27,7 @@ export function reshape<T extends Element>(el: T): T {
 export const takesPhoto = (el: Element): el is ShapeElement =>
   el.kind === "shape" && (el.shape === "rect" || el.shape === "ellipse" || el.outline === "arch");
 
-function frameFrom({ kind: _, shape, fill, stroke, ...rest }: ShapeElement): PhotoFrameElement {
+export function frameFrom({ kind: _, shape, fill, stroke, ...rest }: ShapeElement): PhotoFrameElement {
   return {
     ...rest,
     kind: "photoFrame",

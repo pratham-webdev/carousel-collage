@@ -2,6 +2,7 @@ import { migrateTemplate } from "../model/migrate";
 import type { Element, PhotoFill, PhotoFrameElement, Template } from "../model/types";
 import { SCHEMA_VERSION } from "../model/types";
 import { loadBundledTemplate, loadBundledTemplates } from "../templates";
+import { frameFrom, takesPhoto } from "../model/shapes";
 import { db, type StoredTemplate } from "./db";
 import { newId } from "./projects";
 
@@ -22,7 +23,8 @@ export type KeptPhotos = { fills: Record<string, PhotoFill>; keep: ReadonlySet<s
 export function templateFromDoc(doc: Template, name: string, id = USER_TEMPLATE_PREFIX + newId(), photos?: KeptPhotos): Template {
   const kept: [string, PhotoFill][] = [];
   const elements: Element[] = doc.elements.map((el) => {
-    const { added: _, ...own } = structuredClone(el);
+    // A shape you added is somewhere for a photo, whether or not it has had one yet.
+    const { added: _, ...own } = structuredClone(el.added && takesPhoto(el) ? frameFrom(el) : el);
     if (photos?.keep.has(el.id)) {
       const fill = el.kind === "photo" ? { blobId: el.blobId, ...el.fit, ...(el.takenAt !== undefined && { takenAt: el.takenAt }) } : photos.fills[el.id];
       if (fill) kept.push([el.id, { ...fill }]);
