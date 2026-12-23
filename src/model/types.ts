@@ -151,6 +151,8 @@ export type Project = {
   doc: Template;
   /** Photos placed in photo frames, keyed by frame id. */
   fills: Record<string, PhotoFill>;
+  /** Edge warnings answered "It's meant" (export/edgeCheck.ts). */
+  okEdges?: string[];
   createdAt: number;
   updatedAt: number;
 };

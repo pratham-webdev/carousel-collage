@@ -15,6 +15,8 @@ type Meta = {
   mode: ProjectMode;
   templateId: string | null;
   createdAt: number;
+  /** Edge warnings answered "It's meant". Saved with the project, not part of undo. */
+  okEdges?: string[];
 };
 
 export type EditorState = {
@@ -31,6 +33,8 @@ export type EditorState = {
   /** The current state as a Project, for saving. */
   toProject: () => Project;
   rename: (name: string) => void;
+  /** Don't warn about this again, until the item moves. */
+  acceptEdge: (key: string) => void;
   /**
    * Commit a box change. Gestures update Konva nodes directly while in progress
    * and call this once at the end, so each gesture is exactly one undo step.
@@ -133,7 +137,7 @@ export const useEditorStore = create<EditorState>()(
 
       loadProject: (p) => {
         set({
-          meta: { id: p.id, name: p.name, mode: p.mode, templateId: p.templateId, createdAt: p.createdAt },
+          meta: { id: p.id, name: p.name, mode: p.mode, templateId: p.templateId, createdAt: p.createdAt, okEdges: p.okEdges },
           doc: p.doc,
           fills: p.fills,
           selectedId: null,
@@ -153,6 +157,8 @@ export const useEditorStore = create<EditorState>()(
       },
 
       rename: (name) => set((s) => ({ meta: { ...s.meta, name } })),
+
+      acceptEdge: (key) => set((s) => ({ meta: { ...s.meta, okEdges: [...(s.meta.okEdges ?? []), key] } })),
 
       commitBox: (id, patch) => {
         const { doc } = get();

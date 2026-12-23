@@ -89,12 +89,15 @@ Tap the title at the top to rename a project. On the home screen, the **⋯** un
 
 ## Export and post
 
-1. Tap **Export** at the bottom right. Every slide is ticked, so untick any you don't want, or tap **Clear all** and pick just one.
-2. Choose a width. 2160 px is the sharper one.
-3. Tap **Render**, then **Share** to send the slides straight to Instagram, or download them.
-4. In Instagram, pick the slides in order. Each file has its slide's number.
+1. Tap **Export** at the bottom right. You see the post as it will look: swipe through the slides.
+2. Tap **Share** to send the slides straight to Instagram, or **Save** to keep them in Downloads. That is all of them; choose **Slide 2** (the one you're looking at) or **Choose…** for fewer.
+3. In Instagram, pick the slides in order. Each file has its slide's number.
 
-![The export sheet, with two of the three slides ticked](docs/export-*.webp "560x1141")
+The sliders button has the width (2160 px is the sharper one) and **Save as one .zip**. If you tap before the slides are ready, it happens when they are; Share may ask for one more tap. With more than 10 slides they are shared 10 at a time, so for one post, use Save.
+
+If a word is cut in half between slides, text or a photo sits awkwardly at an edge, or a sliver shows on the next slide, the preview says so. **Fix** takes you to it; **It's meant** keeps it as it is.
+
+![The export preview, with two of the three slides chosen](docs/export-*.webp "560x1141")
 
 ## Keep a backup
 

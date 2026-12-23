@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import type Konva from "konva";
@@ -6,7 +6,7 @@ import { EditorStage, type StageApi } from "../canvas/EditorStage";
 import { viewCentre } from "../canvas/viewport";
 import { TextEditOverlay } from "./TextEditOverlay";
 import { canvasSize } from "../model/geometry";
-import { ExportSheet } from "../export/ExportSheet";
+import { forgetSlides } from "../export/keptSlides";
 import { PerfOverlay } from "../perf/PerfOverlay";
 import { importPhoto } from "../photos/importPhoto";
 import { holdPhotos } from "../storage/photoLock";
@@ -24,6 +24,7 @@ import { usePageTitle } from "../ui/usePageTitle";
 import { useElementSize } from "../ui/useElementSize";
 
 const PERF_KEY = "perf-overlay";
+const ExportScreen = lazy(() => import("../export/ExportScreen").then((m) => ({ default: m.ExportScreen })));
 
 export default function EditorPage() {
   const { projectId = "" } = useParams();
@@ -69,6 +70,9 @@ export default function EditorPage() {
       photos.release();
     };
   }, [projectId]);
+
+  // Finished export slides are only worth their memory while this editor is open.
+  useEffect(() => forgetSlides, [projectId]);
 
   // Time from opening to the first painted frame (PLAN.md §7.7).
   useEffect(() => {
@@ -242,6 +246,12 @@ export default function EditorPage() {
     setNotice("Saved to Templates.");
   };
 
+  /** From an edge warning: show the item in the editor. */
+  const onFix = (id: string) => {
+    select(id);
+    requestAnimationFrame(() => requestAnimationFrame(() => stageApi.current?.reveal(id)));
+  };
+
   const togglePerf = () => {
     setShowPerf((v) => {
       localStorage.setItem(PERF_KEY, v ? "0" : "1");
@@ -310,7 +320,11 @@ export default function EditorPage() {
       />
 
       {renaming && <RenameSheet name={meta.name} onSave={rename} onClose={() => setRenaming(false)} />}
-      {showExport && <ExportSheet onClose={() => setShowExport(false)} />}
+      {showExport && (
+        <Suspense fallback={null}>
+          <ExportScreen onClose={() => setShowExport(false)} onFix={onFix} />
+        </Suspense>
+      )}
 
       <input
         ref={fileRef}
