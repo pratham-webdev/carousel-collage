@@ -50,7 +50,7 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     // Last change saved without waiting
     await p.getByRole('button', { name: 'Film' , exact: true }).tap(); await p.getByRole('radio', { name: 'Reel' }).tap(); await p.waitForTimeout(120);
     await p.reload(); await p.waitForSelector('canvas'); await p.waitForTimeout(300);
-    ok((await state(p)).doc.elements.at(-1).look === 'film', 'a change made just before a reload is kept');
+    ok((await state(p)).doc.elements.at(-1).look === 'reel', 'a change made just before a reload is kept');
     // Escape / Back closes one thing at a time
     const id = el.id;
     await p.evaluate((i) => window.__collage.store.getState().select(i), id); await p.waitForTimeout(100);
@@ -109,7 +109,7 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     const film = p.getByRole('button', { name: 'Film', exact: true });
     const look = (name) => p.getByRole('radio', { name, exact: true }), all = p.locator('.look-all');
     await film.tap(); await look('Reel').tap(); await all.tap();
-    ok((await state(p)).doc.elements.filter((e) => e.look === 'film').length === frames, 'a look goes on every photo');
+    ok((await state(p)).doc.elements.filter((e) => e.look === 'reel').length === frames, 'a look goes on every photo');
     await look('Off').tap(); await p.waitForTimeout(300); await shot(p, 'film-off'); await all.tap();
     ok((await state(p)).doc.elements.every((e) => !e.look), 'and comes off every photo');
     await p.getByRole('button', { name: 'Adjust photo' }).tap(); await p.waitForTimeout(400); await shot(p, 'adjust');
