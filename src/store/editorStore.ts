@@ -4,6 +4,7 @@ import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside } from "
 import { resetFill } from "../model/photoFit";
 import { putPhoto, readingOrder, reshape, takePhoto } from "../model/shapes";
 import { reorder, type Side } from "../editor/layers";
+import { menuLook } from "../photos/looks";
 import type { Background, Box, Element, PhotoElement, PhotoFrameElement, PhotoFill, PhotoFit, PhotoLook, Project, ProjectMode, Template } from "../model/types";
 
 export type RemoveSlideResult =
@@ -298,7 +299,9 @@ export const useEditorStore = create<EditorState>()(
         const from = photos.find((p) => p.id === id);
         if (!from) return;
         const ids = new Set(photos.map((p) => p.id));
-        const next = changePhotos(state.doc, (el) => ids.has(el.id), () => ({ look: from.look, stamp: from.stamp }));
+        // An older version goes along as its current one, as the menu shows it.
+        const look = menuLook(from.look) ?? from.look;
+        const next = changePhotos(state.doc, (el) => ids.has(el.id), () => ({ look, stamp: from.stamp }));
         if (next !== state.doc) set({ doc: next });
       },
 

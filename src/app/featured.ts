@@ -8,7 +8,7 @@ import thatWas from "./featured/that-was-3.webp";
 const PICTURES: Record<string, string> = { "that-was-3": thatWas, "film-reel-3": filmReel, "prints-on-a-view-3": prints };
 
 /** How many templates ship with the app. Listed here so the home page doesn't load them. */
-export const BUILT_IN = 12;
+export const BUILT_IN = 16;
 
 /** Templates shown on the home page, as ready-made pictures: drawing them would need the whole canvas code. */
 export const FEATURED = list.map((t) => ({

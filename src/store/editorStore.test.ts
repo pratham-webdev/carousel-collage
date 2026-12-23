@@ -245,7 +245,8 @@ describe("film look", () => {
     store().setStamp("full", true);
     const steps = history().pastStates.length;
     store().useOnAll("full");
-    expect(photo("free")).toMatchObject({ look: "sunburn", stamp: true, leak: 1 });
+    expect(photo("free")).toMatchObject({ look: "sunburn2", stamp: true, leak: 1 });
+    expect(photo("full").look).toBe("sunburn2"); // an older look moves to its current version everywhere
     expect(photo("empty").look).toBeUndefined();
     expect(history().pastStates).toHaveLength(steps + 1);
     store().useOnAll("full");
@@ -255,6 +256,10 @@ describe("film look", () => {
     store().setStamp("full", false);
     store().useOnAll("full");
     expect([photo("free").look, photo("free").stamp, photo("free").leak]).toEqual([undefined, undefined, 1]);
+    // Strip has no current version, so it is copied as it is.
+    store().setLook(["full"], "strip");
+    store().useOnAll("full");
+    expect([photo("full").look, photo("free").look]).toEqual(["strip", "strip"]);
   });
 
   it("does nothing when nothing would change", () => {

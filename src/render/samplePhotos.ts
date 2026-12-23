@@ -22,6 +22,10 @@ const SAMPLES: Record<string, string> = {
   "photo-booth-1": "roses dog cat dog cat",
   "weekend-cover-1": "sky",
   "eight-and-a-word-1": "pancakes bike tulips cat cherries radio dog pizza",
+  "back-from-the-lab-3": "pier cat rocks bike",
+  "who-came-over-3": "dog chair cat flower radio",
+  "day-trip-2": "island cherries",
+  "instant-print-1": "dog",
 };
 
 /** Photos drawn closer in, to look like another shot of the same thing. */
