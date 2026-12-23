@@ -10,7 +10,7 @@ Make one wide picture, split it into slides, and post it as a seamless Instagram
 
 - **Templates:** 12 layouts for one or several slides. Fill the frames with photos and change the words. You can save your own layouts too.
 - **Make your own:** 1 to 20 blank slides for photos, text and shapes, with snapping to edges and centres.
-- **Film look:** teal shadows, warm highlights, grain and dust, on or off for each photo.
+- **Film looks:** Reel, Flash, Sunburn and Home movie, in film colour with grain, leaks and a date stamp, chosen for each photo.
 - **Layers:** everything on a slide in one list, to pick what is hidden and, in your own layouts, to change the order.
 - **Text:** 26 fonts that work offline, and colours picked from your photos.
 - **Export:** all the slides or just some, as JPEGs 2160 or 1080 px wide: separate files, a .zip, or straight to the share sheet.
@@ -92,6 +92,7 @@ bench/        the export benchmark and its test project
 ## Licence
 
 - Code: [MIT](LICENSE)
+- The film colour tables in `src/photos/tables/` are **not MIT**: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They are derived from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato; see [what was changed](src/photos/tables/NOTICE.md) and [the licence](src/photos/tables/LICENSE.txt). `scripts/bake-film-tables.mjs` makes them.
 - [Templates](templates/LICENSE.md), and the [guide and article](content/LICENSE.md): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Use and adapt them, with credit.
 - Sample photos in the template previews: [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), by [the people credited here](templates/samples/README.md)
 - Fonts: their own licences, the SIL Open Font License or Apache 2.0

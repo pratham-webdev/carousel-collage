@@ -40,13 +40,14 @@ In a template, tap a photo, then **Adjust** to move, zoom and straighten it insi
 
 **Film**, in the same row, shows this photo in each look. Tap one and the canvas changes; **Off** brings back the original.
 
-- **Reel:** teal shadows, warm highlights, grain and a little dust.
-- **Flash:** punchy colour, with the surroundings falling into the dark.
-- **Sunburn:** faded and warm, with light leaking in. Tap **Sunburn** again for a different leak.
-- **Home movie:** soft amber, coarse grain, scratches and rounded black corners.
-- **Strip:** the edge of a film strip, with sprocket holes and frame numbers.
+- **Reel:** quiet film colour, with grain and a little dust.
+- **Flash:** film colour, with the surroundings falling into the dark.
+- **Sunburn:** a little warm, with light leaking in. Tap **Sunburn** again for a different leak.
+- **Home movie:** slide film colour, coarse grain, scratches and rounded black corners.
 
-**Date stamp** adds the day the photo was taken, in orange, with any look or none. If the photo doesn't say, it uses the file's date. In a frame too small to read it in, the Film menu says so, and the date shows once the frame is bigger. If a look can't be made, the photo stays plain: tap the look to try again. **Use on all** gives your other photos the same look and stamp; each keeps its own date and leak. Your photo itself is never changed, and nothing else in its details, such as where it was taken, is read.
+The colour in each comes from a model of real film, so it is gentle. A photo given a look before this keeps it just as it was, and the menu marks the look of the same name. To get the new one, tap **Off** and then the look. **Strip**, the older film strip edge, stays on photos that have it but is no longer offered.
+
+**Date stamp** adds the day the photo was taken, in orange, with any look or none. If the photo doesn't say, it uses the file's date. In a frame too small to read it in, the Film menu says so, and the date shows once the frame is bigger. If a look can't be made, the photo stays plain: tap the look to try again. **Use on all** shows when your other photos differ, and gives them the same look and stamp; each keeps its own date and leak. Your photo itself is never changed, and nothing else in its details, such as where it was taken, is read.
 
 ![Adjusting a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
 
@@ -114,6 +115,10 @@ Your projects live only in this browser, on this device. Uninstalling the app or
 ## Look under the hood
 
 [See how the app works](#/how-it-works), drawn as a carousel, or read [how it was built](#/docs/story).
+
+## Film colour credit
+
+The colour tables of the film looks are derived from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by way of tables rendered by the [M-Film project](https://github.com/HNGSeries/mfilm-canon-film-simulation). We changed them: one level stretch each, a curve that suits a phone photo, fewer points, and for Sunburn a warm tint. [The full list](https://github.com/pratham-webdev/carousel-collage/blob/main/src/photos/tables/NOTICE.md). The pictures you make are yours; they need no credit.
 
 ## Photo credits
 
