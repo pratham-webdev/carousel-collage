@@ -8,7 +8,7 @@ import { fontFamilyStack, konvaFontStyle } from "./fonts";
 import { DEFAULT_LINE_HEIGHT } from "./textLayout";
 import { PhotoFrameNode } from "./PhotoFrameNode";
 import { InsideBorder, shadowPaint, type OutlineOf } from "./Outline";
-import { isFree, takesPhoto } from "../model/shapes";
+import { isFree } from "../model/shapes";
 
 type Props = { el: Element; fill?: PhotoFill };
 
@@ -69,9 +69,7 @@ function ElementNodeImpl({ el, fill }: Props) {
       onPointerClick={(e) => {
         if (!handlers || isFrame || el.kind === "photo") return;
         e.cancelBubble = true;
-        // An empty shape you added to a template asks for its photo, like a frame.
-        if (el.kind === "shape" && el.added && takesPhoto(el)) handlers.onFrameTap(el.id);
-        else handlers.onSelect(el.id);
+        handlers.onSelect(el.id);
       }}
       onDblClick={(e) => {
         if (!handlers || el.kind !== "text") return;

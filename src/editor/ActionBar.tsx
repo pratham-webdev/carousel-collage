@@ -566,7 +566,7 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
         {filled && elements.filter((e) => e.kind === "photoFrame").length > 1 && (
           <Tool icon={ArrowRightLeft} label="Swap" onClick={() => { onClose(); setSwapId(el.id); }} ariaLabel="Swap with another photo" />
         )}
-        {filled && <Tool icon={ImageMinus} label="Remove" onClick={() => { takePhoto(el.id); onClose(); }} ariaLabel="Remove photo" />}
+        {filled && <Tool icon={ImageMinus} label="Take out" onClick={() => { takePhoto(el.id); onClose(); }} ariaLabel="Take out the photo" />}
         {free && (
           <>
             <Tool icon={BringToFront} label="Forward" disabled={nextLayer(elements, el.id, "up") < 0} onClick={() => moveLayer(el.id, "up")} ariaLabel="Bring forward" />

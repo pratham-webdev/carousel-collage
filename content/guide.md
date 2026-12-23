@@ -62,7 +62,7 @@ In any template you can add your own things on top. With nothing selected:
 
 What the template came with stays where it is. What you added can be moved, resized, turned, copied and deleted. Tap it first, then drag: a swipe over anything you haven't selected still moves along the slides. Once it is selected you can drag it even where a part of the template covers it.
 
-**Shapes hold photos**, in templates and in your own layouts. Add a rectangle, rounded corners, an oval or an arch, then tap **Photo**. **Crop**, **Film** and **Border** follow the outline. Under **More**, **Remove** takes the photo out and gives you the shape back. A line stays a line.
+**Shapes hold photos**, in templates and in your own layouts. Add a rectangle, rounded corners, an oval or an arch, then tap **Photo**. **Crop**, **Film** and **Border** follow the outline. Under **More**, **Take out** removes the photo and gives you the shape back. A line stays a line.
 
 ## See and reorder the layers
 

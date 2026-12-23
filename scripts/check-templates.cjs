@@ -146,7 +146,7 @@ async function reel(browser) {
   const asked = t.pickers.length;
   await tap(await at(arch));
   s = await state();
-  ok(s.sel === arch && s.handles && t.pickers.length === asked + 1, 'a tap on your empty arch selects it and asks for a photo', [s.sel, t.pickers.length]);
+  ok(s.sel === arch && s.handles && t.pickers.length === asked, 'a tap on your empty arch selects it, without opening the picker', [s.sel, t.pickers.length]);
   let a = await at(arch);
   await drag(a, [a[0] + 50, a[1] - 40]);
   let now = await state();
@@ -169,9 +169,9 @@ async function reel(browser) {
   await shot('t-added');
   await tool('More for this item');
   await shot('more');
-  ok((await p.locator('.menu-tools .tool span').allInnerTexts()).join() === 'Shadow,Ratio,Swap,Remove,Forward,Back,Duplicate,Delete', 'More of a filled shape', await p.locator('.menu-tools .tool span').allInnerTexts());
-  await tool('Remove photo');
-  ok(same(await t.el(arch), shape) && !(await state()).fills[arch] && (await state()).past === s.past + 2, 'Remove photo gives the shape back as it was, in one step', await t.el(arch));
+  ok((await p.locator('.menu-tools .tool span').allInnerTexts()).join() === 'Shadow,Ratio,Swap,Take out,Forward,Back,Duplicate,Delete', 'More of a filled shape', await p.locator('.menu-tools .tool span').allInnerTexts());
+  await tool('Take out the photo');
+  ok(same(await t.el(arch), shape) && !(await state()).fills[arch] && (await state()).past === s.past + 2, 'Take out gives the shape back as it was, in one step', await t.el(arch));
   await tool('Undo');
   ok((await t.el(arch)).kind === 'photoFrame', 'Undo brings the photo back');
 

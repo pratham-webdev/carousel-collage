@@ -10,6 +10,9 @@ const STEP = 48; // offset when a slide already has photos
 
 // Extra photos in a template are smaller: they go on top of its own pieces.
 const EXTRA = { w: 454, h: 0.42, step: 56, perSlide: 5 };
+// Where each round of five starts, as a share of the free width and height: the middle, then
+// around the lower left. In this order a slide with four rounds still shows a part of every photo.
+const ROUNDS = [null, [0, 1], [0, 0.5], [0.5, 1]] as const;
 
 /**
  * Place new photos "side by side across the slides at a sensible size"
@@ -17,7 +20,7 @@ const EXTRA = { w: 454, h: 0.42, step: 56, perSlide: 5 };
  * centred and sized to fit, with a small offset when a slide is reused.
  *
  * In a template they all go on slide `from`, stepped, and carry on to the next
- * slide once it has five.
+ * slide once it has five. When every slide has five, a new round starts elsewhere.
  */
 export function layoutNewPhotos(doc: Template, photos: NewPhoto[], from?: number, mode?: ProjectMode): PhotoElement[] {
   const extra = mode === "template";
@@ -42,14 +45,18 @@ export function layoutNewPhotos(doc: Template, photos: NewPhoto[], from?: number
     }
     const n = perSlide[slide]++;
     const offset = extra ? (n % EXTRA.perSlide) * EXTRA.step : n * STEP;
+    const round = extra ? ROUNDS[Math.floor(n / EXTRA.perSlide) % ROUNDS.length] : null;
     const s = extra
       ? Math.min(EXTRA.w / p.width, (slideH * EXTRA.h) / p.height)
       : Math.min((SLIDE_W * FILL) / p.width, (slideH * FILL) / p.height);
     const w = Math.round(p.width * s);
     const h = Math.round(p.height * s);
+    // Off the middle, the whole round of steps stays inside the slide.
+    const steps = (EXTRA.perSlide - 1) * EXTRA.step;
+    const edge = (space: number, side: number | undefined) => (side === undefined ? space / 2 : side * Math.max(0, space - steps));
     const box: Box = {
-      x: slide * SLIDE_W + (SLIDE_W - w) / 2 + offset,
-      y: (slideH - h) / 2 + offset,
+      x: slide * SLIDE_W + edge(SLIDE_W - w, round?.[0]) + offset,
+      y: edge(slideH - h, round?.[1]) + offset,
       w,
       h,
       rotation: 0,
