@@ -187,8 +187,8 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const cached = useFrameCache(
     !exportMode && !active && !!looked === !!look && !!image && (!!look || date !== undefined),
     el.box, [image, fill, look, el.leak, date, radius, shape, el.box.rotation, el.border?.width],
-    // Reel is exact at rest: its quick copy is only for swiping.
-    look === "film" || look === "reel",
+    // Fine grain is exact at rest: its quick copy is only for swiping.
+    look !== "flash" && look !== "sunburn" && look !== "movie",
   );
 
   const onPointerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {

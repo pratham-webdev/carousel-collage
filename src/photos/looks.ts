@@ -9,13 +9,15 @@
  * ever: a new version of a look gets a new name. "film" was the first Reel; it
  * still draws as it did, but the menu no longer offers it.
  */
-export const PHOTO_LOOKS = ["film", "reel", "flash", "sunburn", "movie"] as const;
+export const PHOTO_LOOKS = ["film", "reel", "flash", "sunburn", "movie", "bold", "deep", "faded"] as const;
 export type PhotoLook = (typeof PHOTO_LOOKS)[number];
 
-/** The looks the menu offers, in its order. */
-export const MENU_LOOKS = ["reel", "flash", "sunburn", "movie"] as const satisfies PhotoLook[];
+/** The looks the menu offers, in its order: colour alone, then those that add light or damage. */
+export const MENU_LOOKS = ["reel", "bold", "deep", "faded", "flash", "sunburn", "movie"] as const satisfies PhotoLook[];
 
-export const LOOK_LABELS: Record<PhotoLook, string> = { film: "Reel", reel: "Reel", flash: "Flash", sunburn: "Sunburn", movie: "Home movie" };
+export const LOOK_LABELS: Record<PhotoLook, string> = {
+  film: "Reel", reel: "Reel", bold: "Bold", deep: "Deep", faded: "Faded", flash: "Flash", sunburn: "Sunburn", movie: "Home movie",
+};
 
 /** The menu's entry for a look. */
 export const menuLook = (look: PhotoLook | undefined) => (look === "film" ? "reel" : look);

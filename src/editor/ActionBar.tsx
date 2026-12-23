@@ -90,7 +90,7 @@ function Bar({ children, menu, onDone }: {
   const setCropId = useEditorStore((s) => s.setCropId);
   const swapping = useEditorStore((s) => s.swapId !== null);
   const zoomed = zoom > 1;
-  // A template's own pieces can't be reordered, so there is no list until you add something.
+  // A template's own pieces can't be reordered, so there is no list until you add or move something.
   const listable = useEditorStore((s) => s.meta.mode === "freeform" || s.doc.elements.some((e) => e.added));
   const setLayersSlide = useEditorStore((s) => s.setLayersSlide);
   useEffect(() => {
@@ -297,7 +297,7 @@ function Tools({ openPicker, visibleCentre, open, picker, showPicker, setMenu, c
     );
   }
 
-  // A template's own pieces: words can be restyled and photos adjusted, nothing moves.
+  // A template's own pieces: words can be restyled, and photos adjusted inside their frames.
   if (selected?.kind === "text") {
     return (
       <Bar menu={<TextMenus el={selected} open={open} onClose={closeMenu} />}>

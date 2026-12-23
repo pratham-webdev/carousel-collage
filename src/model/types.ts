@@ -30,7 +30,7 @@ export type Shadow = { blur: number; offsetY: number; color: string };
 export type { PhotoLook };
 
 type Added = {
-  /** Put into a template by you, so it can be moved there. A template's own pieces don't have it. */
+  /** Yours in a template, so it can be moved there: what you put in, and words of its own that you moved. */
   added?: boolean;
 };
 

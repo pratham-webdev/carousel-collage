@@ -224,7 +224,7 @@ describe("the date stamp", () => {
     return done;
   };
 
-  it.each(["reel", "flash", "sunburn", "movie"] as const)("%s burns it in under the grain", (look) => {
+  it.each(["reel", "bold", "deep", "faded", "flash", "sunburn", "movie"] as const)("%s burns it in under the grain", (look) => {
     const done = order(look);
     expect(done.filter((d) => d === "stamp")).toHaveLength(1);
     // Grain is what is drawn with "overlay".

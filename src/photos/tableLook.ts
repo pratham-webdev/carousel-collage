@@ -9,6 +9,9 @@ import { ENCODED, halationMap, LINEAR } from "./halation";
 /** `sharpen` below zero softens. `halation` is how much red the brightest parts bleed, and how far. */
 const DETAIL = {
   reel: { sharpen: 0.3, fringe: 0.0015, halation: 0, spread: 2 },
+  bold: { sharpen: 0.3, fringe: 0.0015, halation: 0, spread: 2 },
+  deep: { sharpen: 0.3, fringe: 0.0015, halation: 0, spread: 2 },
+  faded: { sharpen: 0, fringe: 0.0015, halation: 0, spread: 2 },
   flash: { sharpen: 0.4, fringe: 0.002, halation: 0.05, spread: 2 },
   sunburn: { sharpen: 0, fringe: 0.002, halation: 0.05, spread: 2 },
   movie: { sharpen: -0.4, fringe: 0.003, halation: 0.1, spread: 3 },

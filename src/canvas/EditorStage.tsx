@@ -13,7 +13,7 @@ import { showTurn, startTurn } from "./turning";
 import { SwapBadges } from "./SwapBadges";
 import { SlideGuides } from "./SlideGuides";
 import { snapBox } from "./snapping";
-import { isFree } from "../model/shapes";
+import { isFree, isMovable } from "../model/shapes";
 import { withMeasuredHeight } from "./textLayout";
 import { cornerHandles } from "./textHandles";
 import { tick } from "../ui/haptics";
@@ -49,6 +49,8 @@ type Props = {
   apiRef: React.RefObject<StageApi | null>;
   /** Tap on a photo frame (open the picker if it's empty). */
   onFrameTap: (frameId: string) => void;
+  /** A template's own words were moved for the first time. */
+  onOwnCopy: () => void;
 };
 
 const SNAP_PX = 8;
@@ -77,7 +79,7 @@ const usesKeyboard = () =>
  *  - content: photos, text, shapes (culled to the visible range), plus the transformer
  *  - ui: slide guides, snap guides and selection, never exported
  */
-export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, projectBar = 0, stageRef, apiRef, onFrameTap }: Props) {
+export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, projectBar = 0, stageRef, apiRef, onFrameTap, onOwnCopy }: Props) {
   const doc = useEditorStore((s) => s.doc);
   const fills = useEditorStore((s) => s.fills);
   const mode = useEditorStore((s) => s.meta.mode);
@@ -504,19 +506,22 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       setDraggingId(null);
       showGuides([], []);
       if (undoDrag.current) return;
+      const free = () => !!useEditorStore.getState().doc.elements.find((e) => e.id === id)?.added;
+      const before = free();
       commitBox(id, { x, y });
       showKept(id);
+      if (!before && free()) onOwnCopy();
     },
-    [commitBox, showGuides, showKept],
+    [commitBox, showGuides, showKept, onOwnCopy],
   );
   const onCommitFill = useCallback((id: string, fill: PhotoFill) => commitFill(id, fill), [commitFill]);
   const onCommitFit = useCallback((id: string, fit: PhotoFit) => commitFit(id, fit), [commitFit]);
   const onEnterCrop = useCallback((id: string) => setCropId(id), [setCropId]);
   const onEditText = useCallback((id: string) => setEditingText(id), [setEditingText]);
 
-  // A template's own photo is adjusted while selected. One you can move, only in crop mode.
+  // A template's own photo is adjusted while selected. What you can move, only in crop mode.
   const swapId = useEditorStore((s) => s.swapId);
-  const adjustId = cropId ?? (free || swapId ? null : selectedId);
+  const adjustId = cropId ?? (!selected || isMovable(selected, mode) || swapId ? null : selectedId);
 
   const handlers = useMemo<EditorHandlers>(
     () => ({
@@ -635,8 +640,10 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   /** The selected item you added to a template: only fingers on it move or resize it. */
   const added = mode === "template" && transformable && selected ? selected : undefined;
   /** What the gesture listeners below need from the latest render. */
-  const now = useRef({ pannable, canZoom: false, fit, applyView, settleView, endGlide, select, doc, repin, added });
-  now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc, repin, added };
+  /** The same, and the template's own words: a drag from inside its box moves it. */
+  const grab = added ?? (mode === "template" && selected && isMovable(selected, mode) && !swapId && editingTextId !== selectedId ? selected : undefined);
+  const now = useRef({ pannable, canZoom: false, fit, applyView, settleView, endGlide, select, doc, repin, added, grab });
+  now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc, repin, added, grab };
   /** The fingers of a canvas pinch are still down, or just lifted: ignore the taps they cause. */
   const ignoreTaps = useRef(false);
 
@@ -682,7 +689,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       const r = el.getBoundingClientRect();
       return { x: (e.clientX - r.left - stage.x()) / stage.scaleX(), y: (e.clientY - r.top - stage.y()) / stage.scaleY() };
     };
-    // A drag from inside the selected addition moves it even when a piece of the
+    // A drag from inside the selected item moves it even when a piece of the
     // template is in front, which would otherwise scroll the canvas.
     let behind: { id: string; pointer: number; x: number; y: number } | undefined;
     const letGo = () => {
@@ -691,14 +698,14 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       stage.draggable(now.current.pannable);
     };
     const armBehind = (e: PointerEvent) => {
-      const { added } = now.current;
-      if (!added || e.button !== 0 || !inBox(added.box, canvasPoint(e))) return;
-      const node = contentRef.current?.findOne(`#${added.id}`);
+      const { grab } = now.current;
+      if (!grab || e.button !== 0 || !inBox(grab.box, canvasPoint(e))) return;
+      const node = contentRef.current?.findOne(`#${grab.id}`);
       const r = el.getBoundingClientRect();
       const hit = stage.getIntersection({ x: e.clientX - r.left, y: e.clientY - r.top });
       // On the item itself, or on a handle, Konva does it.
       if (!node || hit?.findAncestors("Transformer").length || (hit && (node as Konva.Group).isAncestorOf(hit))) return;
-      behind = { id: added.id, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+      behind = { id: grab.id, pointer: e.pointerId, x: e.clientX, y: e.clientY };
       stage.draggable(false); // before Konva sees this finger
     };
     const moveBehind = (e: PointerEvent) => {

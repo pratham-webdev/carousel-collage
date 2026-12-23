@@ -56,7 +56,7 @@ async function shoot(browser, scheme) {
   await select('text'); await page.getByRole('button', { name: 'Text colour' }).click(); await page.waitForTimeout(700); await save('colour');
   await select('photoFrame'); await page.getByRole('button', { name: 'Crop photo' }).click(); await page.waitForTimeout(700); await save('crop');
   await page.getByRole('button', { name: 'Film', exact: true }).click(); await page.locator('.look', { hasText: 'Reel' }).click();
-  await page.waitForFunction(() => document.querySelectorAll('.look').length === 5 && !document.querySelector('.look.busy')); await page.waitForTimeout(700); await save('film');
+  await page.waitForFunction(() => document.querySelectorAll('.look').length === 8 && !document.querySelector('.look.busy')); await page.waitForTimeout(700); await save('film');
   await page.getByRole('button', { name: 'Undo' }).click(); await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Settings' }).click(); await page.getByRole('button', { name: 'Save as template' }).click();
   await page.waitForSelector('.save-pic, [role=dialog], dialog[open]'); await page.waitForTimeout(1200); await save('save');

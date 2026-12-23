@@ -390,3 +390,25 @@ describe("a photo for something that is gone", () => {
     expect(history().futureStates).toHaveLength(1);
   });
 });
+
+describe("a template's own words", () => {
+  const words = { kind: "text", id: "w", box: { x: 100, y: 100, w: 400, h: 100, rotation: 0 }, text: "hi", font: { family: "Inter", weight: 400, style: "normal" }, size: 40, color: "#000", align: "left" } as const;
+  const load = (mode: Project["mode"]) => store().loadProject({ ...project(), mode, doc: { ...doc(), elements: [...doc().elements, { ...words }] } });
+  const own = (id: string) => store().doc.elements.find((e) => e.id === id)?.added;
+
+  it("become yours once moved, in one step that Undo takes back", () => {
+    load("template");
+    store().commitBox("w", { x: 100, y: 100 });
+    expect(own("w")).toBeUndefined();
+    store().commitBox("w", { x: 300, y: 200 });
+    expect([own("w"), own("a"), history().pastStates.length]).toEqual([true, undefined, 1]);
+    history().undo();
+    expect(store().doc.elements.at(-1)).toEqual(words);
+  });
+
+  it("need no mark in your own layout", () => {
+    load("freeform");
+    store().commitBox("w", { x: 300 });
+    expect(own("w")).toBeUndefined();
+  });
+});

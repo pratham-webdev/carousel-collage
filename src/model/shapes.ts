@@ -1,5 +1,5 @@
 /**
- * What you add to a template can be moved; its own pieces can't. And photos in
+ * What you add to a template can be moved, and its words; its other pieces can't. And photos in
  * shapes: a shape with a photo is a photo frame of the same outline, which
  * remembers the shape's colour so that it can turn back.
  */
@@ -9,6 +9,9 @@ import type { Element, PhotoFill, PhotoFrameElement, ProjectMode, ShapeElement, 
 
 /** Whether an item can be moved, resized and deleted as a whole. */
 export const isFree = (el: Element, mode: ProjectMode) => mode === "freeform" || !!el.added;
+
+/** Whether it can be dragged. A template's own words can too: once moved they are free, like what you add. */
+export const isMovable = (el: Element, mode: ProjectMode) => isFree(el, mode) || el.kind === "text";
 
 /** A flat foot and a round top, which flattens when the arch is wider than tall. */
 export function archPath(w: number, h: number): string {

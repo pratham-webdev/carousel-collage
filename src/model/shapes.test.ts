@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { migrateProject } from "./migrate";
-import { archPath, isFree, putPhoto, readingOrder, reshape, takePhoto, coveredMarks } from "./shapes";
+import { archPath, isFree, isMovable, putPhoto, readingOrder, reshape, takePhoto, coveredMarks } from "./shapes";
 import type { Element, PhotoFill, ShapeElement, Template } from "./types";
 
 const box = (x = 0, y = 0, w = 300, h = 400) => ({ x, y, w, h, rotation: 30 });
@@ -24,6 +24,16 @@ describe("isFree", () => {
     expect(isFree(own, "template")).toBe(true);
     expect(isFree(built as Element, "template")).toBe(false);
     expect(isFree(built as Element, "freeform")).toBe(true);
+  });
+});
+
+describe("isMovable", () => {
+  it("also takes in a template's own words, but not its frames and shapes", () => {
+    const text: Element = { kind: "text", id: "t", box: box(), text: "hi", font: { family: "Inter", weight: 400, style: "normal" }, size: 40, color: "#000", align: "left" };
+    const frame: Element = { kind: "photoFrame", id: "f", box: box(), shape: "rect" };
+    const { added: _, ...built } = shapes[0];
+    expect([text, frame, built as Element, shapes[0]].map((el) => isMovable(el, "template"))).toEqual([true, false, false, true]);
+    expect(isMovable(frame, "freeform")).toBe(true);
   });
 });
 

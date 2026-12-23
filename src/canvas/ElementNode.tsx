@@ -8,7 +8,7 @@ import { fontFamilyStack, konvaFontStyle } from "./fonts";
 import { DEFAULT_LINE_HEIGHT } from "./textLayout";
 import { PhotoFrameNode } from "./PhotoFrameNode";
 import { InsideBorder, shadowPaint, type OutlineOf } from "./Outline";
-import { isFree } from "../model/shapes";
+import { isMovable } from "../model/shapes";
 
 type Props = { el: Element; fill?: PhotoFill };
 
@@ -21,9 +21,9 @@ function ElementNodeImpl({ el, fill }: Props) {
   const { box } = el;
   const isFrame = el.kind === "photoFrame";
   // A drag that starts on a template's own piece swipes the canvas, and so does one on
-  // something you added there, until it is selected.
+  // something you can move there, until it is selected.
   const draggable =
-    !!handlers && handlers.adjustId !== el.id && isFree(el, handlers.mode) && (handlers.mode === "freeform" || handlers.selectedId === el.id);
+    !!handlers && handlers.adjustId !== el.id && isMovable(el, handlers.mode) && (handlers.mode === "freeform" || handlers.selectedId === el.id);
 
   // Konva measures a group from its children and ignores clipping, so a zoomed-in photo
   // would give the transformer a box bigger than the frame. Report the element's box instead.
