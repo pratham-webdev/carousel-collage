@@ -59,6 +59,13 @@ export function renderDoc(markdown, options = {}) {
   let title = meta.title ?? "";
   let sawTitle = false;
 
+  /** Put a heading in the outline and give back its id. */
+  const addHeading = (/** @type {string} */ text, /** @type {{ level?: number, id?: string }} */ { level = 2, id } = {}) => {
+    const unique = idPrefix + (id ? slugify(id, used) : slugify(text, used));
+    headings.push({ id: unique, level, text });
+    return unique;
+  };
+
   const marked = new Marked({
     gfm: true,
     renderer: {
@@ -74,8 +81,7 @@ export function renderDoc(markdown, options = {}) {
           title ||= text;
           return `<h1>${html}</h1>\n`;
         }
-        const id = idPrefix + slugify(text, used);
-        headings.push({ id, level: depth, text });
+        const id = addHeading(text, { level: depth });
         return `<h${depth} id="${escapeHtml(id)}">${html}</h${depth}>\n`;
       },
       blockquote({ tokens }) {
@@ -87,7 +93,7 @@ export function renderDoc(markdown, options = {}) {
       },
       code({ text, lang }) {
         const name = /^[\w+#.-]+/.exec(lang ?? "")?.[0] ?? "";
-        if (Object.hasOwn(fences, name)) return fences[name](text);
+        if (Object.hasOwn(fences, name)) return fences[name](text, { heading: addHeading });
         const inner = (name && highlight?.(text, name)) || escapeHtml(text);
         return `<pre tabindex="0"><code${name ? ` class="language-${escapeHtml(name)}"` : ""}>${inner}\n</code></pre>\n`;
       },

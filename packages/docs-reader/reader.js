@@ -1,4 +1,5 @@
 import { scrollToHeading, trackHeadings } from "./outline.js";
+import { keepPages } from "./pages.js";
 
 /**
  * The reader: a whole screen for reading documents, in plain DOM. Give it an
@@ -106,13 +107,28 @@ export function createReader(root, options) {
 
   let stopTracking = () => {};
   let turn = 0;
-
-  /** @param {import("./render.js").Doc} doc */
-  const render = (doc) => {
+  const pages = keepPages((/** @type {import("./render.js").Doc} */ doc) => {
     const article = make("article", "doc");
     article.innerHTML = doc.html;
-    scroller.replaceChildren(article);
-    scroller.scrollTop = 0;
+    return article;
+  });
+  /** The document on screen, if one is. */
+  let reading = "";
+
+  /** Note the place, and shut any dialog: taken off the page while open, it would come back broken. */
+  const leave = () => {
+    if (!reading) return;
+    pages.leave(reading, scroller.scrollTop);
+    scroller.querySelectorAll("dialog[open]").forEach((d) => /** @type {HTMLDialogElement} */ (d).close());
+    reading = "";
+  };
+
+  /** @param {string} slug @param {import("./render.js").Doc} doc */
+  const render = (slug, doc) => {
+    const { page, top } = pages.open(slug, doc);
+    scroller.replaceChildren(page);
+    scroller.scrollTop = top;
+    reading = slug;
     if (pageTitle) document.title = pageTitle(doc);
     minutes.textContent = `${doc.minutes} ${text.minutes}`;
     contents.toggleAttribute("disabled", doc.headings.length === 0);
@@ -149,12 +165,13 @@ export function createReader(root, options) {
     stopTracking();
     stopTracking = () => {};
     setMenu(false);
+    leave();
     heading.textContent = entry.title ?? entry.label;
     for (const [s, tab] of tabs) {
       if (s === entry.slug) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");
     }
-    if (typeof entry.doc !== "function") return render(entry.doc);
+    if (typeof entry.doc !== "function") return render(entry.slug, entry.doc);
 
     section.textContent = minutes.textContent = "";
     side.replaceChildren();
@@ -162,7 +179,7 @@ export function createReader(root, options) {
     scroller.replaceChildren(make("p", "doc-status", text.loading));
     try {
       const doc = await entry.doc();
-      if (mine === turn) render(doc);
+      if (mine === turn) render(entry.slug, doc);
     } catch (err) {
       console.error(err);
       if (mine !== turn) return; // another document was opened meanwhile
