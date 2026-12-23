@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { slug } from "../lib/slug";
 import { BottomSheet } from "./BottomSheet";
 
-export function RenameSheet({ name, onSave, onClose }: { name: string; onSave: (name: string) => void; onClose: () => void }) {
+/** `files` says what a project's new name does to the names of its exported files. */
+export function RenameSheet({ name, files = true, onSave, onClose }: {
+  name: string; files?: boolean; onSave: (name: string) => void; onClose: () => void;
+}) {
   const [value, setValue] = useState(name);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -30,10 +33,10 @@ export function RenameSheet({ name, onSave, onClose }: { name: string; onSave: (
           maxLength={80}
           autoComplete="off"
           enterKeyHint="done"
-          aria-describedby="project-files"
+          aria-describedby={files ? "project-files" : undefined}
           onChange={(e) => setValue(e.target.value)}
         />
-        <p id="project-files" className="muted small">Exported files start with {slug(next)}</p>
+        {files && <p id="project-files" className="muted small">Exported files start with {slug(next)}</p>}
         <button className="btn btn-primary wide" disabled={!next}>Save</button>
       </form>
     </BottomSheet>

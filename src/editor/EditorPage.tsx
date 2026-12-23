@@ -26,6 +26,7 @@ import { useElementSize } from "../ui/useElementSize";
 
 const PERF_KEY = "perf-overlay";
 const ExportScreen = lazy(() => import("../export/ExportScreen").then((m) => ({ default: m.ExportScreen })));
+const SaveTemplateSheet = lazy(() => import("./SaveTemplateSheet").then((m) => ({ default: m.SaveTemplateSheet })));
 
 export default function EditorPage() {
   const { projectId = "" } = useParams();
@@ -44,6 +45,7 @@ export default function EditorPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [showExport, setShowExport] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const rename = useEditorStore((s) => s.rename);
 
   const meta = useEditorStore((s) => s.meta);
@@ -240,16 +242,6 @@ export default function EditorPage() {
     requestAnimationFrame(() => stageApi.current?.showAbove(id, cover));
   }, []);
 
-  const onSaveTemplate = async () => {
-    const st = useEditorStore.getState();
-    const name = window.prompt("Name the template", st.meta.name);
-    if (name === null) return;
-    // Photos become empty frames; nothing personal is kept (PLAN.md §9 M6).
-    const { saveUserTemplate, templateFromDoc } = await import("../storage/templates");
-    await saveUserTemplate(templateFromDoc(st.doc, name));
-    setNotice("Saved to Templates.");
-  };
-
   /** From an edge warning: show the item in the editor, and say again what is wrong. */
   const onFix = (id: string, reminder: string) => {
     setNotice(reminder);
@@ -321,11 +313,16 @@ export default function EditorPage() {
         onExport={loaded ? () => setShowExport(true) : null}
         slidesMenu={(close) => <SlidesMenu onClose={close} showSlide={showSlide} />}
         settingsMenu={(close) => (
-          <SettingsMenu onClose={close} onSaveTemplate={onSaveTemplate} showPerf={showPerf} togglePerf={togglePerf} />
+          <SettingsMenu onClose={close} onSaveTemplate={() => setSavingTemplate(true)} showPerf={showPerf} togglePerf={togglePerf} />
         )}
       />
 
       {renaming && <RenameSheet name={meta.name} onSave={rename} onClose={() => setRenaming(false)} />}
+      {savingTemplate && (
+        <Suspense fallback={null}>
+          <SaveTemplateSheet onClose={() => setSavingTemplate(false)} onSaved={() => setNotice("Saved to Templates.")} />
+        </Suspense>
+      )}
       {showExport && (
         <Suspense fallback={null}>
           <ExportScreen onClose={() => setShowExport(false)} onFix={onFix} />

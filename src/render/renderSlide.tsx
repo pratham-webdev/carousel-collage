@@ -6,9 +6,10 @@ import { Layer, Stage } from "react-konva";
 import Konva from "konva";
 import { SLIDE_W, boxBounds, slideHeight } from "../model/geometry";
 import type { Element, PhotoFill, Template } from "../model/types";
-import { PhotoSourceProvider, type PhotoSource } from "../canvas/PhotoSource";
+import { PhotoSourceProvider, type PhotoSource, type PictureStyle } from "../canvas/PhotoSource";
 import { isPhotoLook, lookId } from "../photos/looks";
 import { SceneBackground, SceneElements } from "../canvas/SceneContent";
+import { coveredMarks } from "../model/shapes";
 
 export type SlideImages = Extract<PhotoSource, { kind: "static" }>["images"];
 
@@ -41,7 +42,7 @@ export type RenderRegionOptions = {
   /** Region width, rpx. */
   widthRpx: number;
   pxPerRpx: number;
-};
+} & PictureStyle;
 
 let last: Promise<unknown> = Promise.resolve();
 
@@ -57,7 +58,7 @@ export function renderRegion(opts: RenderRegionOptions): Promise<HTMLCanvasEleme
 }
 
 async function drawRegion(opts: RenderRegionOptions): Promise<HTMLCanvasElement> {
-  const { doc, fills, images, x0, widthRpx, pxPerRpx } = opts;
+  const { doc, fills, images, x0, widthRpx, pxPerRpx, faint, grey } = opts;
   const scale = pxPerRpx;
   const width = Math.round(widthRpx * scale);
   const height = Math.round(slideHeight(doc.aspect) * scale);
@@ -91,7 +92,7 @@ async function drawRegion(opts: RenderRegionOptions): Promise<HTMLCanvasElement>
             listening={false}
           >
             <Layer listening={false}>
-              <PhotoSourceProvider value={{ kind: "static", images }}>
+              <PhotoSourceProvider value={{ kind: "static", images, faint, grey, unmarked: grey ? coveredMarks(doc.elements) : undefined }}>
                 <SceneBackground doc={doc} />
                 <SceneElements doc={doc} fills={fills} />
               </PhotoSourceProvider>

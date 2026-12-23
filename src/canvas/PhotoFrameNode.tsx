@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Group, Image as KImage, Rect, Text } from "react-konva";
+import { Circle, Group, Image as KImage, Path, Rect, Text } from "react-konva";
 import type Konva from "konva";
 import { clampFill, fillPlacement, resetFill } from "../model/photoFit";
-import { isFree } from "../model/shapes";
+import { isFree, MARK } from "../model/shapes";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
 import { wallClock } from "../photos/exifDate";
 import { isPhotoLook, lookId } from "../photos/looks";
@@ -10,11 +10,12 @@ import { useEditorHandlers } from "./editorContext";
 import { FrameOverlay } from "./FilmOverlay";
 import { clipOutline, InsideBorder, OutlinePaint, shadowPaint, type OutlineOf } from "./Outline";
 import { useFrameCache } from "./useFrameCache";
-import { usePhotoImage } from "./PhotoSource";
+import { usePhotoImage, usePictureStyle } from "./PhotoSource";
 import { showTurn, startTurn } from "./turning";
 
 const PLACEHOLDER_FILL = "#d8d2c6";
 const PLACEHOLDER_INK = "#8c8577";
+const GREY_FILL = "#a3a7b0";
 const TAP_SLOP_PX = 8;
 const DOUBLE_TAP_MS = 320;
 
@@ -55,6 +56,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const outline: OutlineOf = { shape, w, h, radius, path: el.kind === "photoFrame" ? el.svgPath : undefined };
   const active = !!handlers && handlers.adjustId === el.id && !!fill && !!image;
   const exportMode = !handlers;
+  const style = usePictureStyle();
 
   const commit = (f: PhotoFill) => {
     if (!handlers) return;
@@ -273,43 +275,64 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
         clipFunc={clipOutline(outline)}
       >
         {/* Hit area and placeholder. */}
-        <Rect width={w} height={h} fill={PLACEHOLDER_FILL} perfectDrawEnabled={false} />
-        {placement && image ? (
-          <KImage
-            ref={imageRef}
-            image={image as CanvasImageSource}
-            x={placement.x}
-            y={placement.y}
-            offsetX={image.width / 2}
-            offsetY={image.height / 2}
-            scaleX={placement.scale}
-            scaleY={placement.scale}
-            rotation={placement.rotation}
-            listening={false}
-            perfectDrawEnabled={false}
-          />
-        ) : (
-          !exportMode && (
-            <Text
-              width={w} height={h} align="center" verticalAlign="middle"
-              text={fill ? "Loading…" : "+ Photo"}
-              fontSize={labelSize} fontFamily="system-ui, sans-serif" fill={PLACEHOLDER_INK}
-              listening={false} perfectDrawEnabled={false}
+        <Rect width={w} height={h} fill={style.grey ? GREY_FILL : PLACEHOLDER_FILL} perfectDrawEnabled={false} />
+        {/* Faint: a photo that is left out of a template. */}
+        <MaybeFaint faint={!!style.faint?.has(el.id)}>
+          {placement && image ? (
+            <KImage
+              ref={imageRef}
+              image={image as CanvasImageSource}
+              x={placement.x}
+              y={placement.y}
+              offsetX={image.width / 2}
+              offsetY={image.height / 2}
+              scaleX={placement.scale}
+              scaleY={placement.scale}
+              rotation={placement.rotation}
+              listening={false}
+              perfectDrawEnabled={false}
             />
-          )
-        )}
-        {image && fill && (
-          <FrameOverlay
-            id={el.id} photo={fill.blobId} box={el.box} shape={shape} radius={radius}
-            path={el.kind === "photoFrame" ? el.svgPath : undefined} leak={el.leak}
-            // A look that isn't there yet, or couldn't be made, draws nothing of its own.
-            look={looked ? look : undefined}
-            date={date}
-            border={el.border?.width}
-          />
-        )}
+          ) : style.grey ? (
+            !style.unmarked?.has(el.id) && <EmptyMark w={w} h={h} />
+          ) : (
+            !exportMode && (
+              <Text
+                width={w} height={h} align="center" verticalAlign="middle"
+                text={fill ? "Loading…" : "+ Photo"}
+                fontSize={labelSize} fontFamily="system-ui, sans-serif" fill={PLACEHOLDER_INK}
+                listening={false} perfectDrawEnabled={false}
+              />
+            )
+          )}
+          {image && fill && (
+            <FrameOverlay
+              id={el.id} photo={fill.blobId} box={el.box} shape={shape} radius={radius}
+              path={el.kind === "photoFrame" ? el.svgPath : undefined} leak={el.leak}
+              // A look that isn't there yet, or couldn't be made, draws nothing of its own.
+              look={looked ? look : undefined}
+              date={date}
+              border={el.border?.width}
+            />
+          )}
+        </MaybeFaint>
       </Group>
       <InsideBorder outline={outline} border={el.border} />
+    </Group>
+  );
+}
+
+const MaybeFaint = ({ faint, children }: { faint: boolean; children: React.ReactNode }) =>
+  faint ? <Group opacity={0.35}>{children}</Group> : <>{children}</>;
+
+/** A picture mark in the middle of an empty frame: the icon of the Photos tool. */
+function EmptyMark({ w, h }: { w: number; h: number }) {
+  const size = Math.min(w, h) * MARK;
+  const ink = { stroke: "#ffffff", strokeWidth: 1.8, lineCap: "round", lineJoin: "round", listening: false, perfectDrawEnabled: false } as const;
+  return (
+    <Group x={(w - size) / 2} y={(h - size) / 2} scaleX={size / 24} scaleY={size / 24}>
+      <Rect x={3} y={3} width={18} height={18} cornerRadius={2} {...ink} />
+      <Circle x={9} y={9} radius={2} {...ink} />
+      <Path data="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" {...ink} />
     </Group>
   );
 }

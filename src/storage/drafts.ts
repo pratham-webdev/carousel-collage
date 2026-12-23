@@ -27,6 +27,16 @@ export function getDraft(id: string): Project | null {
   }
 }
 
+/** The draft of this tab, if there is one: its photos are still in use. */
+export function currentDraft(): Project | null {
+  if (memory) return memory;
+  try {
+    return JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Project | null;
+  } catch {
+    return null;
+  }
+}
+
 export function forgetDraft(id: string): void {
   if (!getDraft(id)) return;
   memory = null;

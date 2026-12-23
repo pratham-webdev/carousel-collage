@@ -20,6 +20,8 @@ type Meta = {
   createdAt: number;
   /** Edge warnings answered "Keep it". Saved with the project, not part of undo. */
   okEdges?: string[];
+  /** The template this was last saved as. */
+  savedTemplateId?: string;
 };
 
 export type EditorState = {
@@ -36,6 +38,7 @@ export type EditorState = {
   /** The current state as a Project, for saving. */
   toProject: () => Project;
   rename: (name: string) => void;
+  setSavedTemplate: (id: string) => void;
   /** Don't warn about this again, until the item moves. */
   acceptEdge: (key: string) => void;
   /**
@@ -153,7 +156,7 @@ export const useEditorStore = create<EditorState>()(
 
       loadProject: (p) => {
         set({
-          meta: { id: p.id, name: p.name, mode: p.mode, templateId: p.templateId, createdAt: p.createdAt, okEdges: p.okEdges },
+          meta: { id: p.id, name: p.name, mode: p.mode, templateId: p.templateId, createdAt: p.createdAt, okEdges: p.okEdges, savedTemplateId: p.savedTemplateId },
           doc: p.doc,
           fills: p.fills,
           selectedId: null,
@@ -174,6 +177,8 @@ export const useEditorStore = create<EditorState>()(
       },
 
       rename: (name) => set((s) => ({ meta: { ...s.meta, name } })),
+
+      setSavedTemplate: (id) => set((s) => ({ meta: { ...s.meta, savedTemplateId: id } })),
 
       acceptEdge: (key) => set((s) => ({ meta: { ...s.meta, okEdges: [...(s.meta.okEdges ?? []), key] } })),
 

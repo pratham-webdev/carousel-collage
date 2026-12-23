@@ -138,8 +138,9 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     const p = await open('/make');
     // A long carousel of your own, saved as a template
     await p.evaluate(() => { const s = window.__collage.store.getState(); for (let i = 0; i < 6; i++) s.addSlide(); });
-    p.once('dialog', (d) => d.accept('Nine wide'));
-    await p.getByRole('button', { name: 'Settings' }).tap(); await p.getByRole('button', { name: 'Save as template' }).tap(); await p.waitForSelector('.toast');
+    await p.getByRole('button', { name: 'Add shape' }).tap(); await p.getByRole('button', { name: 'Rounded' }).tap();
+    await p.getByRole('button', { name: 'Settings' }).tap(); await p.getByRole('button', { name: 'Save as template' }).tap();
+    await p.getByLabel('Template name').fill('Nine wide'); await p.getByRole('button', { name: 'Save template' }).tap(); await p.waitForSelector('.toast');
     await p.goto(new URL('?debug#/templates', BASE).href); await p.waitForSelector('.template-card img');
     const names = () => p.locator('.template-card strong').allInnerTexts();
     ok((await names())[0] === 'Nine wide', 'your own templates come first', await names());
@@ -153,8 +154,9 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     await p.getByRole('button', { name: 'Search' }).tap(); await p.keyboard.type('9:16');
     ok((await names()).join() === 'Film frame,Photo booth', 'search finds shapes, and the field has the focus', await names());
     await p.getByRole('button', { name: 'Close search' }).tap(); ok((await names()).length === 17, 'closing search clears it');
+    await p.getByRole('button', { name: 'Rename, send or delete Nine wide' }).tap();
     p.once('dialog', (d) => d.accept());
-    await p.getByRole('button', { name: 'Delete template Nine wide' }).tap(); await p.waitForTimeout(300); ok((await names()).length === 16, 'delete your own template');
+    await p.getByRole('button', { name: 'Delete', exact: true }).tap(); await p.waitForTimeout(300); ok((await names()).length === 16, 'delete your own template');
     await p.goto(new URL('?debug#/', BASE).href); await p.locator('.home-strip a').first().tap(); await p.waitForURL(/#\/p\//); await p.waitForSelector('canvas');
     ok((await p.locator('.tb-name').innerText()) === 'That was 2026', 'a template on the home page opens');
     await p.context().close();

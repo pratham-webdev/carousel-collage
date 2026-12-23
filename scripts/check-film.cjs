@@ -413,8 +413,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   const saved = await looks();
   const framed = () => page.evaluate(() => window.__collage.store.getState().doc.elements.filter((e) => e.kind === 'photoFrame').map((e) => `${e.look ?? '-'} ${!!e.stamp} ${e.leak ?? 0}`));
   const frames = await framed();
-  page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'Looks kept' : undefined));
-  await page.getByRole('button', { name: 'Settings', exact: true }).tap(); await page.getByRole('button', { name: 'Save as template' }).tap(); await page.waitForTimeout(1500);
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap(); await page.getByRole('button', { name: 'Save as template' }).tap();
+  await page.getByLabel('Template name').fill('Looks kept'); await page.getByRole('button', { name: 'Save template' }).tap(); await page.waitForTimeout(1500);
   await page.waitForTimeout(1000);
   const template = await page.evaluate(() => new Promise((done) => {
     const open = indexedDB.open('carousel-collage');

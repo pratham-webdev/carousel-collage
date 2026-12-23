@@ -1,12 +1,19 @@
-import { ChevronLeft, Search, Trash2, X } from "lucide-react";
+import { ChevronLeft, Ellipsis, FolderInput, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { plural } from "../lib/plural";
 import { slideHeight, SLIDE_W } from "../model/geometry";
+import type { Template } from "../model/types";
 import { forgetTemplateThumbnail, templateThumbnail } from "../render/templateThumb";
-import { deleteUserTemplate, listAllTemplates, type TemplateEntry } from "../storage/templates";
+import { imageWorker } from "../photos/imageWorker";
+import { cleanUpPhotos } from "../storage/photoLock";
+import { readTemplateFile, TemplateFileError, type ReadTemplate } from "../storage/templateFile";
+import { deleteUserTemplate, listAllTemplates, renameUserTemplate, type TemplateEntry } from "../storage/templates";
+import { RenameSheet } from "../ui/RenameSheet";
+import { SlideLines } from "../ui/TemplatePicture";
 import { usePageTitle } from "../ui/usePageTitle";
 import { SlideTicks } from "./SlideTicks";
+import { ReceiveSheet, SendSheet, TemplateMenu, toAdd } from "./TemplateSheets";
 
 /** Previews are at least this tall, in CSS pixels. */
 const MIN_H = 110;
@@ -30,6 +37,20 @@ export default function TemplatesPage() {
   const [filter, setFilter] = useState(FILTERS[0]);
   /** Null while the search field is closed. */
   const [query, setQuery] = useState<string | null>(null);
+  /** The sheet open over one of your templates. */
+  const [chosen, setChosen] = useState<{ template: Template; sheet: "menu" | "rename" | "send" } | null>(null);
+  const [received, setReceived] = useState<ReadTemplate | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [openFailed, setOpenFailed] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const reading = useRef(false);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
 
   const refresh = () => {
     listAllTemplates().then(
@@ -51,14 +72,37 @@ export default function TemplatesPage() {
     const matches = ({ template: t }: TemplateEntry) => [t.name, t.aspect, ...t.tags].some((word) => word.toLowerCase().includes(q));
     return (entries ?? []).filter((e) => filter.only(e) && (!q || matches(e)));
   }, [entries, filter, query]);
+  const mine = shown.filter((e) => e.source === "mine");
+  const others = shown.filter((e) => e.source === "bundled");
+  const showYours = mine.length > 0 || filter.label === "Yours";
   // Only your own templates can be this long.
   const filters = FILTERS.filter((f) => f.label !== "4 or more" || entries?.some(f.only));
 
-  const onDelete = async (e: TemplateEntry) => {
-    if (!window.confirm(`Delete the template “${e.template.name}”? Projects made from it stay.`)) return;
-    await deleteUserTemplate(e.template.id);
-    forgetTemplateThumbnail(e.template.id);
+  const onDelete = async (t: Template) => {
+    if (!window.confirm(`Delete the template “${t.name}”? This can't be undone. Projects made from it stay.`)) return;
+    await deleteUserTemplate(t.id);
+    forgetTemplateThumbnail(t.id);
     refresh();
+    // Its photos go, unless a project or another template has them too.
+    void cleanUpPhotos().catch((err) => console.warn("Photo clean-up failed", err));
+  };
+
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || reading.current) return;
+    reading.current = true;
+    setOpening(true);
+    setOpenFailed(null);
+    try {
+      setReceived(await readTemplateFile(file, (photo) => imageWorker().process(photo)));
+    } catch (err) {
+      console.warn("Couldn't open the template file", err);
+      setOpenFailed(err instanceof TemplateFileError ? err.message : "Couldn't open this file.");
+    } finally {
+      reading.current = false;
+      setOpening(false);
+    }
   };
 
   const onDeleteDamaged = async () => {
@@ -111,25 +155,89 @@ export default function TemplatesPage() {
         <p className="warn">Templates couldn't be loaded. Close other tabs of this app and reload the page.</p>
       ) : entries === null ? (
         <p className="muted">Loading…</p>
-      ) : shown.length === 0 ? (
-        <p className="muted">
-          {filter.label === "Yours" && !query ? "None yet. In a project, open Settings and choose Save as template." : "No templates match. Try All, or another word."}
-        </p>
       ) : (
-        <ul className="template-list">
-          {shown.map((e) => (
-            <TemplateCard key={e.template.id} entry={e} onDelete={e.source === "mine" ? () => onDelete(e) : undefined} />
-          ))}
-        </ul>
+        <>
+          {showYours && (
+            <section>
+              <h2 className="template-group">Yours</h2>
+              {mine.length === 0 ? (
+                <p className="muted">
+                  {query ? "None of yours match." : "None yet. In a project, open Settings and choose Save as template."}
+                </p>
+              ) : (
+                <ul className="template-list">
+                  {mine.map((e) => (
+                    <TemplateCard key={e.template.id} entry={e} onMenu={() => setChosen({ template: e.template, sheet: "menu" })} />
+                  ))}
+                </ul>
+              )}
+              {(filter.label === "All" || filter.label === "Yours") && (
+                <>
+                  <button className="btn btn-icon wide template-open" disabled={opening} onClick={() => fileRef.current?.click()}>
+                    <FolderInput size={20} aria-hidden />
+                    {opening ? "Opening…" : "Open a template file"}
+                  </button>
+                  {openFailed && <p className="warn" role="alert">{openFailed}</p>}
+                </>
+              )}
+            </section>
+          )}
+          {others.length > 0 && (
+            <>
+              {showYours && <h2 className="template-group">Built in</h2>}
+              <ul className="template-list">
+                {others.map((e) => <TemplateCard key={e.template.id} entry={e} />)}
+              </ul>
+            </>
+          )}
+          {shown.length === 0 && filter.label !== "Yours" && <p className="muted">No templates match. Try All, or another word.</p>}
+        </>
       )}
       {shown.some((e) => e.source === "bundled") && (
         <p className="muted small sample-credits"><Link to="/docs/guide?at=photo-credits">Who took the photos in these previews</Link></p>
       )}
+
+      <input ref={fileRef} type="file" accept=".txt,.json,text/plain,application/json" hidden onChange={onFile} data-testid="template-input" />
+      {chosen?.sheet === "menu" && (
+        <TemplateMenu
+          template={chosen.template}
+          onRename={() => setChosen({ ...chosen, sheet: "rename" })}
+          onSend={() => setChosen({ ...chosen, sheet: "send" })}
+          onDelete={() => {
+            setChosen(null);
+            void onDelete(chosen.template);
+          }}
+          // Not when it closes to make way for another.
+          onClose={() => setChosen((c) => (c?.sheet === "menu" ? null : c))}
+        />
+      )}
+      {chosen?.sheet === "rename" && (
+        <RenameSheet
+          name={chosen.template.name}
+          files={false}
+          onSave={(name) => void renameUserTemplate(chosen.template.id, name).then(refresh, () => setNotice("Couldn't rename it."))}
+          onClose={() => setChosen(null)}
+        />
+      )}
+      {chosen?.sheet === "send" && (
+        <SendSheet template={chosen.template} onClose={() => setChosen(null)} onSaved={() => setNotice("Saved to Downloads.")} />
+      )}
+      {received && (
+        <ReceiveSheet
+          read={received}
+          onClose={() => setReceived(null)}
+          onAdded={() => {
+            setNotice("Added to Templates.");
+            refresh();
+          }}
+        />
+      )}
+      {notice && <div className="toast toast-page" role="status">{notice}</div>}
     </main>
   );
 }
 
-function TemplateCard({ entry, onDelete }: { entry: TemplateEntry; onDelete?: () => void }) {
+function TemplateCard({ entry, onMenu }: { entry: TemplateEntry; onMenu?: () => void }) {
   const { template: t } = entry;
   const ref = useRef<HTMLLIElement>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -157,23 +265,28 @@ function TemplateCard({ entry, onDelete }: { entry: TemplateEntry; onDelete?: ()
     };
   }, [t, single, ratio]);
 
-  const photos = plural(t.elements.filter((e) => e.kind === "photoFrame").length, "photo");
+  const photos = plural(toAdd(t), "photo");
   return (
     <li className={`template-card${single ? " template-single" : ""}`} ref={ref}>
       <Link to={`/new/${encodeURIComponent(t.id)}`}>
         <span className="template-art">
           {/* A long carousel keeps a readable height and scrolls. */}
           <span style={{ minWidth: MIN_H * ratio }}>
-            <span className="template-pic" style={{ aspectRatio: ratio }}>{url && <img src={url} alt="" />}</span>
-            <SlideTicks slides={t.slideCount} />
+            <span className="template-pic" style={{ aspectRatio: ratio }}>
+              {url && <img src={url} alt="" />}
+              {entry.source === "mine" && <SlideLines slides={t.slideCount} />}
+            </span>
+            {entry.source === "bundled" && <SlideTicks slides={t.slideCount} />}
           </span>
         </span>
-        <strong>{t.name}</strong>
-        <small>{single ? photos : `${plural(t.slideCount, "slide")}, ${photos}`}</small>
+        <span className="template-words">
+          <strong>{t.name}</strong>
+          <small>{single ? photos : `${plural(t.slideCount, "slide")}, ${photos}`}</small>
+        </span>
       </Link>
-      {onDelete && (
-        <button className="tb-btn" onClick={onDelete} aria-label={`Delete template ${t.name}`} title="Delete">
-          <Trash2 size={18} aria-hidden />
+      {onMenu && (
+        <button className="tb-btn" onClick={onMenu} aria-label={`Rename, send or delete ${t.name}`} title="More">
+          <Ellipsis size={20} aria-hidden />
         </button>
       )}
     </li>

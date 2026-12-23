@@ -23,10 +23,25 @@ cache.setRank((id) => {
  */
 export type PhotoSource =
   | { kind: "cache" }
-  | { kind: "static"; images: Map<string, CanvasImageSource & { width: number; height: number }> };
+  | ({ kind: "static"; images: Map<string, CanvasImageSource & { width: number; height: number }> } & PictureStyle);
+
+/** How a picture of a template differs from the slides themselves (never in an export). */
+export type PictureStyle = {
+  /** Elements whose photo is drawn faint: it stays behind when the template is saved. */
+  faint?: ReadonlySet<string>;
+  /** Draw empty frames grey, with a picture mark. */
+  grey?: boolean;
+  /** Frames to leave without the mark (model/shapes.ts). */
+  unmarked?: ReadonlySet<string>;
+};
 
 const Ctx = createContext<PhotoSource>({ kind: "cache" });
 export const PhotoSourceProvider = Ctx.Provider;
+
+export function usePictureStyle(): PictureStyle {
+  const source = useContext(Ctx);
+  return source.kind === "static" ? source : {};
+}
 
 export function usePhotoImage(blobId: string | undefined) {
   const source = useContext(Ctx);

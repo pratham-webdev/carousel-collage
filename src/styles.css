@@ -687,3 +687,40 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .menu-tools:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 /* Five shapes, each as wide as its name needs. */
 .shape-picks .tool { flex: 1 0 auto; }
+
+/* ----- Saving and sending templates ----- */
+.tpl-sheet { display: flex; flex-direction: column; gap: 12px; }
+.tpl-sheet > * { margin: 0; flex: none; }
+.tpl-sheet p { margin: 0; }
+.tpl-sheet h2 { padding: 2px 4px 0; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; outline: 0; }
+.tpl-sheet .btn { min-height: 52px; height: auto; padding-block: 8px; overflow-wrap: anywhere; }
+.tpl-hint { padding-inline: 4px; font-size: 0.875rem; }
+.tpl-name { display: block; padding-inline: 4px; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.tpl-replace { background: var(--fill-2); }
+.tpl-goes { list-style: none; padding: 0 4px; display: grid; gap: 10px; }
+.tpl-goes li { display: flex; align-items: center; gap: 12px; }
+.tpl-goes svg { flex: none; color: var(--muted); }
+/* The picture: all the slides, scrolling sideways when they are too many to fit. */
+.tpl-scroll { overflow-x: auto; scrollbar-width: none; border-radius: 10px; }
+.tpl-scroll::-webkit-scrollbar { display: none; }
+.tpl-pic { position: relative; margin-inline: auto; overflow: clip; border-radius: 10px; background: var(--fill-2); }
+.tpl-pic img { display: block; width: 100%; height: 100%; }
+.tpl-line { position: absolute; top: 0; bottom: 0; border-left: 1px dashed rgba(61, 90, 254, 0.6); pointer-events: none; }
+/* Over a photo in the picture. Kept ones are ringed and ticked. */
+.tpl-keep { position: absolute; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 2px; background: transparent; }
+button.tpl-keep { cursor: pointer; }
+.tpl-keep.on { outline: 3px solid var(--accent); outline-offset: -1px; }
+span.tpl-keep { min-width: 0; min-height: 0; pointer-events: none; }
+.tpl-keep svg {
+  position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; padding: 4px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent);
+}
+/* The Templates page: yours, a file to open, then the built-in ones. */
+.template-group { margin: 0 0 12px; font-size: 0.875rem; font-weight: 500; color: var(--muted); }
+.templates section { margin-bottom: 28px; }
+.template-open { min-height: 52px; margin-top: 24px; }
+.template-pic { position: relative; }
+/* The words stay clear of the card's menu button. */
+.template-words { display: block; overflow-wrap: anywhere; }
+.template-card:has(> .tb-btn) .template-words { padding-right: 40px; }
+.toast-page { position: fixed; z-index: 9; top: auto; bottom: max(20px, env(safe-area-inset-bottom)); }
