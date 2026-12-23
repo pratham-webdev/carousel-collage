@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Path, Rect, Shape } from "react-konva";
 import type { Box, PhotoFrameElement } from "../model/types";
-import type { PhotoLook } from "../photos/looks";
+import { isMenuLook, type PhotoLook } from "../photos/looks";
 import { dateText, drawLook, drawStamp, dustPath, reelGrainTile, REEL_DUST, REEL_VIGNETTE, insideShape, stampLayout, type Inside } from "./overlays";
 
 const quiet = { listening: false, perfectDrawEnabled: false } as const;
@@ -68,12 +68,16 @@ export function FrameOverlay({ id, photo, box, shape, radius, path, look, leak, 
           height={h}
           sceneFunc={(context) => {
             const g = context._context;
-            if (look && look !== "film") drawLook(g, { look, id, photo, leak, shape, w, h });
-            if (date !== undefined) {
+            const stamp = () => {
+              if (date === undefined) return;
               const text = dateText(date);
               const place = stampLayout(box, shape, look, text, inside);
               if (place) drawStamp(g, text, place);
-            }
+            };
+            // Current looks put the stamp under their grain; older ones keep it on top.
+            const under = isMenuLook(look);
+            if (look && look !== "film") drawLook(g, { look, id, photo, leak, shape, w, h, stamp: under ? stamp : undefined });
+            if (!under) stamp();
           }}
           {...quiet}
         />

@@ -145,6 +145,9 @@ function load(id: string): Promise<ImageBitmap> {
   return e.promise;
 }
 
+/** Whether this image is decoded and ready to draw. */
+export const hasPreview = (id: string) => !!entries.get(id)?.bitmap;
+
 /** Whether making this image failed. */
 export const hasFailed = (id: string) => !!entries.get(id)?.error;
 

@@ -50,9 +50,23 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
     return sum;
   });
   const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+  /** A colour table that changes no colour, laid out as the app's: 17 points a side, red fastest. */
+  const IDENTITY = Buffer.from(Uint8Array.from({ length: 17 ** 3 * 3 }, (_, i) => {
+    const n = (i / 3) | 0;
+    return Math.round(([n % 17, ((n / 17) | 0) % 17, (n / 289) | 0][i % 3] * 255) / 16);
+  }));
+  const asBytes = { contentType: 'application/octet-stream' };
+  /** The same patch, every pixel: film colour is quiet, so its average alone says little. */
+  const patch = (page) => page.evaluate(() => {
+    const g = window.__collage.store.getState(), st = window.Konva.stages.at(-1);
+    const { box } = g.doc.elements.find((e) => e.kind === 'photo' || g.fills[e.id]);
+    const c = st.toCanvas({ pixelRatio: 1, x: st.x() + (box.x + box.w * 0.3) * st.scaleX(), y: st.y() + (box.y + box.h * 0.3) * st.scaleX(), width: 40, height: 40 });
+    return Array.from(c.getContext('2d').getImageData(0, 0, 40, 40).data);
+  });
+  const apart = (a, b) => a.reduce((n, v, i) => n + (i % 4 < 3 ? Math.abs(v - b[i]) : 0), 0) / 4800;
 
   // The drop-up, in a template
-  const LOOKS = ['Off', 'Reel', 'Flash', 'Sunburn', 'Home movie', 'Strip'];
+  const LOOKS = ['Off', 'Reel', 'Flash', 'Sunburn', 'Home movie'];
   const tool = (page) => page.getByRole('button', { name: 'Film', exact: true });
   const look = (page, name) => page.locator('.dropup').getByRole('radio', { name, exact: true });
   const stamp = (page) => page.locator('.dropup').getByRole('button', { name: 'Date stamp' });
@@ -68,22 +82,30 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   const plain = await colour(page), s0 = await S(page);
   ok(await page.locator('.tray-row button', { hasText: /^Film/ }).count() === 0, 'no "Film on all" beside Done');
   await tool(page).tap(); await page.locator('.look-row').waitFor(); await page.waitForTimeout(1500);
-  ok((await page.locator('.look').allTextContents()).join() === LOOKS.join() && await look(page, 'Off').getAttribute('aria-checked') === 'true', 'Film opens the six looks, Off chosen');
+  ok((await page.locator('.look').allTextContents()).join() === LOOKS.join() && await look(page, 'Off').getAttribute('aria-checked') === 'true', 'Film opens Off and the four looks, Off chosen');
   const small = await thumbs(page);
-  ok(new Set(small).size === 6, `six different thumbnails of this photo (${new Set(small).size})`);
+  ok(new Set(small).size === 5, `five different thumbnails of this photo (${new Set(small).size})`);
   ok(await page.getByText('Tap Sunburn again').count() === 0, 'no leak hint yet');
   await shot(page, 'film-menu');
   await pick(page, 'Reel');
   const filmed = await colour(page);
-  ok((await first(page)).look === 'film' && far(plain, filmed) > 6, `one tap changes the photo (${plain.map(Math.round)} → ${filmed.map(Math.round)})`);
+  // Grain alone would change the pixels too, so compare with the same tap on a table that changes no colour.
+  const bare = await open();
+  await bare.context().route(/\.bin$/, (route) => route.fulfill({ body: IDENTITY, ...asBytes }));
+  await fill(bare, 'good-things-3', 4); await selectFirst(bare); await bare.waitForTimeout(300);
+  await tool(bare).tap(); await bare.locator('.look-row').waitFor(); await bare.waitForTimeout(1500); await pick(bare, 'Reel');
+  const changed = apart(await patch(bare), await patch(page));
+  await bare.context().close();
+  ok((await first(page)).look === 'reel' && changed > 0.5, `one tap gives the photo the film's colour (${changed.toFixed(1)} of 255 a pixel from the same grain without it)`);
   const all = page.locator('.look-all');
   ok((await all.textContent()).trim() === 'Use on all 4', 'then offers the other photos');
+  ok(await page.locator('.look.busy').count() === 0, 'no waiting sign once it is made');
   await all.tap(); await page.waitForTimeout(1500);
   let s = await S(page);
-  ok(s.photos.every((l) => l === 'film') && s.past === s0.past + 2 && (await all.textContent()).trim() === 'On all 4 photos' && await all.isDisabled(), 'Use on all is one undo step, and says it is done');
+  ok(s.photos.every((l) => l === 'reel') && s.past === s0.past + 2 && await all.count() === 0, 'Use on all is one undo step, then goes: nothing left to copy');
   await shot(page, 'film-all');
   await page.getByRole('button', { name: 'Undo' }).tap(); s = await S(page);
-  ok(s.photos.filter((l) => l === 'film').length === 1, 'undo takes it off the others');
+  ok(s.photos.filter((l) => l === 'reel').length === 1, 'undo takes it off the others');
   await pick(page, 'Off');
   ok(far(plain, await colour(page)) < 1, 'Off brings the original back exactly');
 
@@ -107,7 +129,7 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await shot(page, 'film-stamp');
   await pick(page, 'Flash'); await all.tap(); await page.waitForTimeout(1200);
   const state = await page.evaluate(() => { const g = window.__collage.store.getState(); return g.doc.elements.filter((e) => g.fills[e.id]).map((e) => `${e.look} ${e.stamp}`); });
-  ok(state.every((x) => x === 'flash true'), `Use on all takes the look and the stamp (${state})`);
+  ok(state.every((x) => x === 'flash2 true'), `Use on all takes the look and the stamp (${state})`);
   await page.getByRole('button', { name: 'Undo' }).tap(); await stamp(page).tap(); await page.waitForTimeout(400);
   // A finished frame is kept as one bitmap: it must still take a tap.
   await page.evaluate(() => window.__collage.store.getState().select(null)); await page.waitForTimeout(600);
@@ -122,9 +144,9 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await pick(page, 'Reel'); await tool(page).tap();
   const reset = async () => { await page.getByRole('button', { name: 'Adjust photo' }).tap(); await page.getByRole('button', { name: 'Reset crop' }).tap(); await page.keyboard.press('Escape'); await page.waitForTimeout(100); };
   await reset();
-  ok((await first(page)).look === 'film' && !!(await first(page)).takenAt, 'Reset keeps the look and the photo\'s date');
+  ok((await first(page)).look === 'reel' && !!(await first(page)).takenAt, 'Reset keeps the look and the photo\'s date');
   await page.waitForTimeout(1500); await page.reload(); await page.waitForSelector('canvas'); await page.waitForTimeout(1500);
-  ok((await first(page)).look === 'film' && far(filmed, await colour(page)) < 1, 'it is still there after reopening');
+  ok((await first(page)).look === 'reel' && far(filmed, await colour(page)) < 1, 'it is still there after reopening');
   await page.context().close();
   }
 
@@ -166,7 +188,7 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
   await page.setInputFiles('[data-testid="photo-input"]', photos(2)); await page.waitForTimeout(1500); await selectFirst(page); await page.waitForTimeout(200);
   await tool(page).tap(); await pick(page, 'Home movie');
-  ok((await S(page)).photos.filter((l) => l === 'movie').length === 1 && await page.locator('.dock .tool').count() === 5, 'works in Make your own, with five tools');
+  ok((await S(page)).photos.filter((l) => l === 'movie2').length === 1 && await page.locator('.dock .tool').count() === 5, 'works in Make your own, with five tools');
   await shot(page, 'film-make');
   // One photo left: nothing to give the look to
   await page.evaluate(() => { const g = window.__collage.store.getState(); g.removeElement(g.doc.elements.filter((e) => e.kind === 'photo')[1].id); });
@@ -204,7 +226,7 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await page.setInputFiles('[data-testid="photo-input"]', photos(1)); await page.waitForTimeout(1500);
   await page.evaluate(() => { const g = window.__collage.store.getState(); const p = g.doc.elements[0]; g.commitBox(p.id, { x: 580, y: 150, w: 920, h: 1000, rotation: 6 }); g.select(null); });
   await page.evaluate(() => { const el = window.Konva.stages.at(-1).container().querySelector('canvas').parentElement; const st = window.Konva.stages.at(-1); el.dispatchEvent(new WheelEvent('wheel', { deltaY: 550 * st.scaleX(), bubbles: true, cancelable: true })); });
-  for (const [name, set] of [['none'], ['film'], ['flash'], ['sunburn'], ['movie'], ['strip'], ['film', true], ['movie', true]]) {
+  for (const [name, set] of [['none'], ['film'], ['flash'], ['sunburn'], ['movie'], ['strip'], ['reel'], ['flash2'], ['sunburn2'], ['movie2'], ['film', true], ['movie', true], ['reel', true], ['movie2', true]]) {
     await page.evaluate(([name, on]) => { const g = window.__collage.store.getState(); const id = g.doc.elements[0].id; g.setLook([id], name === 'none' ? undefined : name); g.setStamp(id, on); }, [name, !!set]);
     await page.waitForTimeout(1500);
     const diff = await page.evaluate(async () => {
@@ -223,7 +245,7 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
       return { mean: sum / (a.length * 0.75), worst, visible: at[0] >= 0 && at[0] + at[2] <= screen._canvas.width };
     });
     ok(diff.visible && diff.mean < 4, `${name}${set ? ' + stamp' : ''}: editor and export match across the seam (mean ${diff.mean.toFixed(2)}, worst ${diff.worst} of 255)`);
-    if (name === 'movie' && set) await shot(page, 'film-seam');
+    if (name === 'movie2' && set) await shot(page, 'film-seam');
     if (!set) continue;
     // The stamp is a sliver of the picture, so compare the pixels it alone changes.
     const grab = () => page.evaluate(async () => {
@@ -323,8 +345,10 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   // A look with marks of its own (a leak, a strip) draws none of them when it can't be made.
   const frame = () => page.evaluate(() => { const g = window.__collage.store.getState(); return window.Konva.stages.at(-1).findOne(`#${g.selectedId}`).toDataURL({ pixelRatio: 1 }); });
   const bare = await frame();
+  // Strip has no entry any more; an old photo can still hold it.
   for (const name of ['Sunburn', 'Strip', 'Home movie']) {
-    await pick(page, name);
+    if (name === 'Strip') { await page.evaluate(() => { const g = window.__collage.store.getState(); g.setLook([g.selectedId], 'strip'); }); await page.waitForTimeout(900); }
+    else await pick(page, name);
     ok(await page.getByText('Couldn\'t make this look').count() === 1 && await frame() === bare, `${name}, failed, leaves the plain photo alone`);
   }
   await pick(page, 'Off');
@@ -372,13 +396,21 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await page.evaluate((id) => { const g = window.__collage.store.getState(); g.setStamp(id, true); g.newLeak(id);
     // Two frames within reach of a thumb, on the first slide.
     g.doc.elements.filter((e) => e.kind === 'photoFrame').slice(0, 2).forEach((e, i) => g.commitBox(e.id, { x: 60 + i * 500, y: 60, w: 460, h: 560, rotation: 0 }));
+    // Old names and new ones side by side.
+    const others = Object.keys(g.fills).filter((x) => x !== id);
+    ['reel', 'movie', 'flash2'].forEach((l, i) => g.setLook([others[i]], l));
     g.select(null); g.select(id); }, early.id);
+  await page.waitForTimeout(1500);
   const [a0, b0] = await looks();
   await page.getByRole('button', { name: 'Swap with another photo' }).tap(); await page.waitForTimeout(600);
   const other = await page.evaluate(() => { const st = window.Konva.stages.at(-1), g = window.__collage.store.getState(), b = g.doc.elements.filter((e) => g.fills[e.id])[1].box, r = st.container().getBoundingClientRect(); return [r.x + st.x() + (b.x + b.w / 2) * st.scaleX(), r.y + st.y() + (b.y + b.h / 5) * st.scaleX()]; });
   await page.touchscreen.tap(...other); await page.waitForTimeout(800);
   const [a1, b1] = await looks();
-  ok(a1 === b0 && b1 === a0 && b1.includes('sunburn true 1 true'), `Swap moves the look, stamp, leak and date with the photo (${a0} ⇄ ${b0} → ${a1} | ${b1})`);
+  ok(a1 === b0 && b1 === a0 && b1.includes('sunburn true 1 true') && a1.includes(' reel '), `Swap moves the look, stamp, leak and date with the photo (${a0} ⇄ ${b0} → ${a1} | ${b1})`);
+  await page.getByRole('button', { name: 'Undo' }).tap(); await page.waitForTimeout(600);
+  const undone = await looks();
+  await page.getByRole('button', { name: 'Redo' }).tap(); await page.waitForTimeout(600);
+  ok(undone[0] === a0 && undone[1] === b0 && (await looks())[0] === a1, 'and Undo and Redo put old and new looks back where they were');
   await page.evaluate(() => window.__collage.store.getState().select(null));
   const saved = await looks();
   const framed = () => page.evaluate(() => window.__collage.store.getState().doc.elements.filter((e) => e.kind === 'photoFrame').map((e) => `${e.look ?? '-'} ${!!e.stamp} ${e.leak ?? 0}`));
@@ -392,6 +424,15 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   }));
   ok(template.length === 1 && template[0].join() === frames.join(), `Save as template keeps each frame's look and stamp (${template[0]?.join(' / ')})`);
 
+  const savedId = await page.evaluate(() => new Promise((done) => {
+    const open = indexedDB.open('carousel-collage');
+    open.onsuccess = () => { open.result.transaction('templates').objectStore('templates').getAll().onsuccess = (e) => done(e.target.result[0].id); };
+  }));
+  const from = page.url();
+  await page.goto(at(`?debug#/new/${savedId}`)); await page.waitForURL(/#\/p\//); await page.waitForSelector('canvas'); await page.waitForTimeout(800);
+  ok((await framed()).join() === frames.join(), 'a project started from that template has each old and new look');
+  await page.evaluate((id) => indexedDB.open('carousel-collage').onsuccess = (e) => e.target.result.transaction('projects', 'readwrite').objectStore('projects').delete(id), page.url().split('#/p/')[1]);
+  await page.waitForTimeout(500);
   await page.goto(at('?debug#/')); await page.waitForSelector('text=Back up everything');
   await page.getByRole('button', { name: /duplicate or delete/ }).first().tap(); await page.getByRole('button', { name: 'Duplicate', exact: true }).tap(); await page.waitForTimeout(1500);
   const projects = () => page.evaluate(() => new Promise((done) => {
@@ -437,10 +478,182 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   }
 
   if (mine()) {
+  // Looks saved before the colour tables: drawn as they were, shown as their current entry, never swapped on their own
+  page = await open();
+  await fill(page, 'good-things-3', 4); await selectFirst(page);
+  const stored = () => first(page).then((f) => f.look);
+  const set = async (name) => { await page.evaluate((n) => { const g = window.__collage.store.getState(); g.setLook([g.selectedId], n); }, name); await page.waitForTimeout(900); };
+  await set('film'); await tool(page).tap(); await page.locator('.look-row').waitFor(); await page.waitForTimeout(1500);
+  const chosen = () => page.locator('.look[aria-checked="true"]').allTextContents().then((all) => all.join());
+  ok(await chosen() === 'Reel', `an old Reel shows as Reel (${await chosen()})`);
+  const was = await colour(page), past = (await S(page)).past;
+  await pick(page, 'Reel');
+  ok(await stored() === 'reel' && (await S(page)).past === past + 1 && far(was, await colour(page)) > 6, 'tapping the marked entry moves the photo to the new version, one undo step');
+  await page.getByRole('button', { name: 'Undo' }).tap(); await page.waitForTimeout(900);
+  ok(await stored() === 'film' && far(was, await colour(page)) === 0 && await chosen() === 'Reel', 'and Undo brings the old one back exactly');
+  for (const [old, label, now] of [['flash', 'Flash', 'flash2'], ['sunburn', 'Sunburn', 'sunburn2'], ['movie', 'Home movie', 'movie2']]) {
+    await set(old);
+    const marked = await chosen();
+    await pick(page, label);
+    ok(marked === label && await stored() === now && !(await first(page)).leak, `an old ${label} shows as ${label}, and a tap moves it on`);
+  }
+  await set('sunburn2'); await pick(page, 'Sunburn');
+  ok((await first(page)).leak === 1, 'later taps on Sunburn give another leak');
+  await set('strip');
+  ok(await chosen() === '' && await page.locator('.look').count() === 5, 'Strip has no entry, and nothing else claims it');
+
+  // At rest a Reel frame is drawn exactly; its quick copy is only for moving
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__collage.store.getState().select(null));
+  for (const name of ['reel', 'film']) {
+    await page.evaluate((n) => { const g = window.__collage.store.getState(); g.setLook([Object.keys(g.fills)[0]], n); }, name); await page.waitForTimeout(1500);
+    const stage = () => page.evaluate(() => { const st = window.Konva.stages.at(-1); return { kept: st.find((n) => n.getClassName() === 'Group' && n.isCached()).length, pixels: st.getLayers()[1].getCanvas()._canvas.toDataURL() }; });
+    const rest = await stage();
+    const moving = await page.evaluate(async () => {
+      const st = window.Konva.stages.at(-1), x = st.x(), frame = () => new Promise((f) => requestAnimationFrame(f));
+      for (let i = 1; i <= 5; i++) { st.x(x - i * 8); await frame(); await frame(); }
+      const kept = st.find((n) => n.getClassName() === 'Group' && n.isCached()).length;
+      st.x(x); return kept;
+    });
+    await page.waitForTimeout(600);
+    const after = await stage();
+    ok(rest.kept === 0 && moving > 0 && after.kept === 0 && after.pixels === rest.pixels, `${name}: kept only while the canvas moves (${rest.kept}, ${moving}, ${after.kept}), and at rest the same pixels as before`);
+  }
+  await page.context().close();
+  }
+
+  if (mine()) {
+  // The tables are asked for when a look is first used, are there offline, and a wait shows meanwhile
+  page = await open({ serviceWorkers: 'allow' });
+  const asked = [];
+  page.context().on('request', (r) => { if (r.url().endsWith('.bin') && !r.serviceWorker()) asked.push(r.url()); });
+  await fill(page, 'good-things-3', 4); await selectFirst(page);
+  await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForTimeout(500);
+  ok(asked.length === 0, `no colour table is loaded before a look is used (${asked.length})`);
+  const kept = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => r.url)))).flat().filter((u) => /\.bin(\?|$)/.test(u)).length);
+  ok(kept === 4, `the four tables are kept for offline use (${kept})`);
+  await page.reload(); await page.waitForSelector('canvas'); await page.waitForTimeout(800); await selectFirst(page);
+  await page.context().setOffline(true);
+  // Hold the answer back, to see the wait.
+  await page.evaluate(() => { const post = Worker.prototype.postMessage; Worker.prototype.postMessage = function (m, ...rest) { if (m?.path?.[0] !== 'look') return post.call(this, m, ...rest); setTimeout(() => post.call(this, m, ...rest), 600); }; });
+  await tool(page).tap(); await page.locator('.look-row').waitFor(); await page.waitForTimeout(300);
+  ok(await page.locator('.look.busy').count() > 0, 'a waiting sign shows while looks are being made');
+  await shot(page, 'film-waiting');
+  await page.waitForFunction(() => !document.querySelector('.look.busy'), null, { timeout: 15000 });
+  const bare = await colour(page);
+  await look(page, 'Home movie').tap();
+  await page.waitForTimeout(100);
+  ok(await look(page, 'Home movie').getAttribute('aria-busy') === 'true', 'and on the chosen look while its photo is made');
+  await page.waitForFunction(() => !document.querySelector('.look.busy'), null, { timeout: 15000 });
+  await page.waitForTimeout(600);
+  ok(await page.getByText('Couldn\'t make this look').count() === 0 && far(bare, await colour(page)) > 3, 'offline, the look is made');
+  ok(asked.length > 0, `and they are asked for only then (${asked.length})`);
+  await page.context().close();
+  }
+
+  if (mine()) {
+  // Duplicating an item keeps its look, old or new
+  page = await open();
+  await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
+  await page.setInputFiles('[data-testid="photo-input"]', photos(2)); await page.waitForTimeout(1500);
+  const copies = await page.evaluate(() => {
+    const g = () => window.__collage.store.getState(), [a, b] = g().doc.elements;
+    g().setLook([a.id], 'strip'); g().setLook([b.id], 'movie2'); g().duplicateElement(a.id); g().duplicateElement(b.id);
+    return g().doc.elements.map((e) => e.look).join();
+  });
+  ok(copies === 'strip,movie2,strip,movie2', `Duplicate keeps the look (${copies})`);
+  await page.context().close();
+  }
+
+  if (mine()) {
+  // One table that cannot be had, and one that is slow: the rest carry on
+  page = await open();
+  page.removeAllListeners('console'); // the failures are logged, on purpose
+  let lost = true;
+  await page.context().route(/reel-[^/]*\.bin$/, (route) => (lost ? route.abort() : route.continue()));
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.context().route(/movie-[^/]*\.bin$/, async (route) => { await held; await route.continue(); });
+  await fill(page, 'good-things-3', 4); await selectFirst(page); await tool(page).tap(); await page.locator('.look-row').waitFor(); await page.waitForTimeout(2000);
+  const waiting = () => page.locator('.look.busy').allTextContents().then((all) => all.join());
+  const art = (name) => look(page, name).locator('canvas').evaluate((c) => c.toDataURL());
+  const unmade = await art('Off');
+  ok(await waiting() === 'Home movie', `only the slow table's look still waits (${await waiting()})`);
+  ok(await art('Flash') !== unmade && await art('Sunburn') !== unmade && await art('Reel') === unmade, 'the other thumbnails are made; the failed one shows the plain photo');
+  await shot(page, 'film-slow-and-lost');
+  release(); await page.waitForTimeout(1500);
+  ok(await waiting() === '' && await art('Home movie') !== unmade, 'and it arrives');
+  await pick(page, 'Reel');
+  ok(await page.getByText('Couldn\'t make this look').count() === 1 && await waiting() === '', 'choosing the failed look says so, with no sign left waiting');
+  await pick(page, 'Flash');
+  ok((await first(page)).look === 'flash2' && await page.getByText('Couldn\'t make this look').count() === 0, 'another look still works');
+  lost = false;
+  await pick(page, 'Reel');
+  ok(await page.getByText('Couldn\'t make this look').count() === 0 && await art('Reel') !== unmade && await waiting() === '', 'tapped again with the table back, it is made, thumbnail too');
+  await page.context().close();
+  }
+
+  if (mine()) {
+  // Photos unlike the samples: one channel, a wide gamut, 12 megapixels
+  page = await open();
+  await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
+  // A true greyscale PNG, which a canvas cannot write.
+  const zlib = require('node:zlib');
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(8 + body.length);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(zlib.crc32(body), 4 + body.length);
+    return out;
+  };
+  const head = Buffer.alloc(13); head.writeUInt32BE(600, 0); head.writeUInt32BE(800, 4); head[8] = 8;
+  const rows = Buffer.alloc(800 * 601); for (let y = 0; y < 800; y++) for (let x = 0; x < 600; x++) rows[y * 601 + 1 + x] = (x * 255) / 599;
+  const grey = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+  const made = await page.evaluate(async () => {
+    const paint = async (w, h, colorSpace, type) => {
+      const c = new OffscreenCanvas(w, h), g = c.getContext('2d', { colorSpace }), over = g.createLinearGradient(0, 0, w, h);
+      // The wide one uses colours past what sRGB holds.
+      const stops = colorSpace === 'srgb' ? ['#c8503c', '#3ca050', '#3c64c8', '#e6c8b4']
+        : ['color(display-p3 0.9 0.2 0.15)', 'color(display-p3 0.2 0.75 0.3)', 'color(display-p3 0.2 0.35 0.85)', 'color(display-p3 0.9 0.8 0.7)'];
+      stops.forEach((s, i) => over.addColorStop(i / 3, s));
+      g.fillStyle = over; g.fillRect(0, 0, w, h);
+      return Array.from(new Uint8Array(await (await c.convertToBlob({ type, quality: 0.9 })).arrayBuffer()));
+    };
+    return { wide: await paint(900, 1200, 'display-p3', 'image/png'), large: await paint(4000, 3000, 'srgb', 'image/jpeg') };
+  });
+  for (const [what, file] of [
+    ['greyscale', { name: 'grey.png', mimeType: 'image/png', buffer: grey }],
+    ['wide-gamut', { name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(made.wide) }],
+    ['12 megapixel', { name: 'large.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(made.large) }],
+  ]) {
+    await page.evaluate(() => { const g = window.__collage.store.getState(); g.doc.elements.forEach((e) => g.removeElement(e.id)); });
+    await page.setInputFiles('[data-testid="photo-input"]', [file]);
+    await page.waitForFunction(() => window.__collage.store.getState().doc.elements.length === 1, null, { timeout: 30000 });
+    const out = await page.evaluate(async () => {
+      const c = window.__collage, { doc } = c.store.getState();
+      const el = { ...doc.elements[0], box: { x: 0, y: 0, w: 1080, h: 1350, rotation: 0 } };
+      const middle = async (look) => {
+        const r = await c.exportSlides({ doc: { ...doc, slideCount: 1, elements: [{ ...el, look }] }, fills: {}, slideWidthPx: 2160 });
+        const b = await createImageBitmap(r.slides[0].blob), k = new OffscreenCanvas(54, 68), g = k.getContext('2d');
+        g.drawImage(b, b.width / 4, b.height / 4, b.width / 2, b.height / 2, 0, 0, 54, 68);
+        return { missing: r.slidesMissingPhotos.length, data: g.getImageData(0, 0, 54, 68).data };
+      };
+      const plain = await middle(undefined), all = [];
+      for (const name of ['reel', 'flash2', 'sunburn2', 'movie2']) {
+        const t0 = performance.now(), x = await middle(name);
+        const sum = (d) => d.reduce((n, v, i) => n + v * [0.3, 0.59, 0.11, 0][i % 4], 0) / (54 * 68);
+        all.push({ missing: x.missing, changed: x.data.reduce((n, v, i) => n + Math.abs(v - plain.data[i]), 0) / x.data.length, light: Math.abs(sum(x.data) - sum(plain.data)), ms: Math.round(performance.now() - t0) });
+      }
+      return all;
+    });
+    ok(out.every((x) => !x.missing && x.changed > 0.5 && x.light < 45), `${what}: every look exports, changed and about as bright (${out.map((x) => `${x.changed.toFixed(1)}/${x.light.toFixed(0)}`).join(' ')}; ${Math.max(...out.map((x) => x.ms))} ms at most)`);
+  }
+  await page.context().close();
+  }
+
+  if (mine()) {
   // Film templates: on from the start, same in the export, and seamless
   page = await open();
   await fill(page, 'film-reel-3', 4);
-  ok((await S(page)).photos.every((l) => l === 'film'), 'film templates start with the look on');
+  ok((await S(page)).photos.every((l) => l === 'reel'), 'film templates start with the look on');
   await shot(page, 'film-reel');
   const cmp = await page.evaluate(async () => {
     const c = window.__collage, { doc, fills } = c.store.getState();
