@@ -48,7 +48,7 @@ describe("bundled templates", () => {
   it("keeps each date stamp clear of its print's border", () => {
     for (const e of loadBundledTemplate("back-from-the-lab-3")!.elements) {
       if (e.kind !== "photoFrame") continue;
-      const at = stampLayout(e.box, e.shape, dateText(0))!;
+      const at = stampLayout(e.box, e.shape, dateText(0), undefined, e.border!.width)!;
       expect(e.box.w - (at.x + at.width) - e.border!.width, e.id).toBeGreaterThanOrEqual(8);
       expect(e.box.h - (at.y + at.size) - e.border!.width, e.id).toBeGreaterThanOrEqual(8);
     }
