@@ -13,6 +13,7 @@ import { showTurn, startTurn } from "./turning";
 import { SwapBadges } from "./SwapBadges";
 import { SlideGuides } from "./SlideGuides";
 import { snapBox } from "./snapping";
+import { isFree } from "../model/shapes";
 import { withMeasuredHeight } from "./textLayout";
 import { cornerHandles } from "./textHandles";
 import { tick } from "../ui/haptics";
@@ -90,7 +91,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   const transformerRef = useRef<Konva.Transformer>(null);
   const guidesRef = useRef<Konva.Group>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const freeform = mode === "freeform";
+  const selected = selectedId ? doc.elements.find((el) => el.id === selectedId) : undefined;
+  /** What is selected can be moved: anything of your own carousel, and what you added to a template. */
+  const free = !!selected && isFree(selected, mode);
 
   const { width: canvasW, height: canvasH } = canvasSize(doc);
   // The canvas fits in the band between the floating toolbar and dock.
@@ -109,7 +112,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   // While cropping, zoom to the photo in the space above the crop panel. While typing, or with
   // a style panel open, your view stays as it is: it moves only if the element would be covered.
   const panelFocusId = useEditorStore((s) => s.panelFocusId);
-  const cropBox = freeform && cropId && !editingTextId ? doc.elements.find((e) => e.id === cropId)?.box : undefined;
+  const cropBox = cropId && !editingTextId ? doc.elements.find((e) => e.id === cropId)?.box : undefined;
   const focus = useMemo(() => {
     if (!cropBox) return null;
     const b = boxBounds(cropBox);
@@ -463,7 +466,6 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   const snapKey = useRef("|");
   const onDragSnap = useCallback(
     (node: Konva.Node, el: Element) => {
-      if (!freeform) return;
       const box = { ...el.box, x: node.x() - el.box.w / 2, y: node.y() - el.box.h / 2 };
       const r = snapBox(box, doc, el.id, SNAP_PX / scale);
       if (r.dx || r.dy) node.position({ x: node.x() + r.dx, y: node.y() + r.dy });
@@ -473,7 +475,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       snapKey.current = key;
       showGuides(r.guidesX, r.guidesY);
     },
-    [freeform, doc, scale, showGuides],
+    [doc, scale, showGuides],
   );
 
   /** Set while a drag that turned out to be a pinch is taken back. */
@@ -499,9 +501,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   const onEnterCrop = useCallback((id: string) => setCropId(id), [setCropId]);
   const onEditText = useCallback((id: string) => setEditingText(id), [setEditingText]);
 
-  // Template mode: a selected photo frame is adjusted directly. Freeform: only in crop mode.
+  // A template's own photo is adjusted while selected. One you can move, only in crop mode.
   const swapId = useEditorStore((s) => s.swapId);
-  const adjustId = freeform ? cropId : swapId ? null : selectedId;
+  const adjustId = cropId ?? (free || swapId ? null : selectedId);
 
   const handlers = useMemo<EditorHandlers>(
     () => ({
@@ -517,15 +519,14 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       onDragSnap,
       onEditText,
       editingTextId,
-      movable: freeform,
+      mode,
     }),
-    [selectedId, adjustId, onSelect, onDragBegin, onCommitMove, onFrameTap, onCommitFill, onCommitFit, onEnterCrop, onDragSnap, onEditText, editingTextId, freeform],
+    [selectedId, adjustId, onSelect, onDragBegin, onCommitMove, onFrameTap, onCommitFill, onCommitFit, onEnterCrop, onDragSnap, onEditText, editingTextId, mode],
   );
 
-  const selected = selectedId ? doc.elements.find((el) => el.id === selectedId) : undefined;
-  const transformable = freeform && !!selected && cropId !== selected.id && editingTextId !== selected.id;
+  const transformable = free && !swapId && cropId !== selectedId && editingTextId !== selectedId;
 
-  // Attach the transformer to the selected node (freeform only).
+  // Attach the transformer to the selected node, if that can be moved.
   useEffect(() => {
     const tr = transformerRef.current;
     const layer = contentRef.current;
@@ -615,7 +616,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   /** The canvas swipes, except while the view is held on one element. */
   const pannable = !focus && !held;
   // A selected photo in a template takes the pinch itself (PhotoFrameNode).
-  const pinchesItself = !!selectedId && (freeform || (!swapId && !!fills[selectedId]));
+  const pinchesItself = !!selectedId && (free || (!swapId && !!fills[selectedId]));
   /** What the gesture listeners below need from the latest render. */
   const now = useRef({ pannable, canZoom: false, fit, applyView, settleView, endGlide, select, doc, repin });
   now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc, repin };

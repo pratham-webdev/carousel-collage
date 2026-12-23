@@ -7,6 +7,8 @@ import { useFontReady } from "../fonts/loadFonts";
 import { fontFamilyStack, konvaFontStyle } from "./fonts";
 import { DEFAULT_LINE_HEIGHT } from "./textLayout";
 import { PhotoFrameNode } from "./PhotoFrameNode";
+import { InsideBorder, shadowPaint, type OutlineOf } from "./Outline";
+import { isFree } from "../model/shapes";
 
 type Props = { el: Element; fill?: PhotoFill };
 
@@ -18,8 +20,10 @@ function ElementNodeImpl({ el, fill }: Props) {
   const handlers = useEditorHandlers();
   const { box } = el;
   const isFrame = el.kind === "photoFrame";
-  // Templates are fixed, so there a drag that starts on an element swipes the canvas.
-  const draggable = !!handlers && handlers.movable && handlers.adjustId !== el.id;
+  // A drag that starts on a template's own piece swipes the canvas, and so does one on
+  // something you added there, until it is selected.
+  const draggable =
+    !!handlers && handlers.adjustId !== el.id && isFree(el, handlers.mode) && (handlers.mode === "freeform" || handlers.selectedId === el.id);
 
   // Konva measures a group from its children and ignores clipping, so a zoomed-in photo
   // would give the transformer a box bigger than the frame. Report the element's box instead.
@@ -137,27 +141,28 @@ function TextInner({ el }: { el: TextElement }) {
 function ShapeInner({ el }: { el: ShapeElement }) {
   const { w, h } = el.box;
   const stroke = el.stroke;
-  const common = {
-    fill: el.fill,
-    stroke: stroke?.color,
-    strokeWidth: stroke?.width ?? 0,
-    perfectDrawEnabled: false,
-    shadowForStrokeEnabled: false,
-  };
-  switch (el.shape) {
-    case "rect":
-      return <Rect width={w} height={h} {...common} />;
-    case "ellipse":
-      return <Ellipse x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} {...common} />;
-    case "path":
-      return <Path data={el.svgPath ?? ""} {...common} />;
-    case "line":
-      return (
-        <>
-          {/* Invisible, wider hit area so thin lines are easy to grab. */}
-          <Rect y={h / 2 - 20} width={w} height={40} fill="transparent" />
-          <Line points={[0, h / 2, w, h / 2]} {...common} listening={false} />
-        </>
-      );
+  if (el.shape === "line") {
+    return (
+      <>
+        {/* Invisible, wider hit area so thin lines are easy to grab. */}
+        <Rect y={h / 2 - 20} width={w} height={40} fill="transparent" />
+        <Line
+          points={[0, h / 2, w, h / 2]} fill={el.fill} stroke={stroke?.color} strokeWidth={stroke?.width ?? 0}
+          perfectDrawEnabled={false} shadowForStrokeEnabled={false} listening={false}
+        />
+      </>
+    );
   }
+  const common = { fill: el.fill, ...shadowPaint(el.shadow), perfectDrawEnabled: false };
+  const outline: OutlineOf = {
+    shape: el.shape === "ellipse" ? "circle" : el.shape, w, h, radius: el.cornerRadius ?? 0, path: el.svgPath,
+  };
+  return (
+    <>
+      {el.shape === "rect" && <Rect width={w} height={h} cornerRadius={el.cornerRadius ?? 0} {...common} />}
+      {el.shape === "ellipse" && <Ellipse x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} {...common} />}
+      {el.shape === "path" && <Path data={el.svgPath ?? ""} {...common} />}
+      <InsideBorder outline={outline} border={stroke} />
+    </>
+  );
 }

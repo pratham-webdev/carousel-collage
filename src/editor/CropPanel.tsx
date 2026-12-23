@@ -3,6 +3,7 @@ import { showTurn } from "../canvas/turning";
 import { clampFill, MAX_ZOOM, resetFill } from "../model/photoFit";
 import type { PhotoFit } from "../model/types";
 import { getPreview } from "../photos/photoCache";
+import { isFree } from "../model/shapes";
 import { useEditorStore } from "../store/editorStore";
 import { DropUp } from "./DropUp";
 import { Slider } from "./TextStylePanel";
@@ -19,7 +20,8 @@ const RATIOS: { label: string; r: number | "original" }[] = [
 /**
  * Crop controls (PLAN.md §5.3): drag or pinch the photo inside the window, or
  * use the sliders; pick a shape for the window (freeform photos). The whole
- * photo shows dimmed outside the window while cropping.
+ * photo shows dimmed outside the window while cropping. A frame you can move
+ * is cropped in the same way as a photo; a template's own keeps its shape.
  */
 export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
   const el = useEditorStore((s) => s.doc.elements.find((e) => e.id === id));
@@ -27,9 +29,11 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
   const commitFit = useEditorStore((s) => s.commitFit);
   const commitFill = useEditorStore((s) => s.commitFill);
   const commitBox = useEditorStore((s) => s.commitBox);
+  const mode = useEditorStore((s) => s.meta.mode);
   useEffect(() => () => showTurn(null), []);
   if (!el || (el.kind !== "photo" && el.kind !== "photoFrame")) return null;
   const isPhoto = el.kind === "photo";
+  const boxed = isFree(el, mode);
   const blobId = isPhoto ? el.blobId : fill?.blobId;
   if (!blobId) return null;
   const fit: PhotoFit = isPhoto ? el.fit : fill!;
@@ -57,8 +61,8 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
     Math.abs(current - (r === "original" ? (originalRatio ?? -1) : r)) < 0.01;
 
   return (
-    <DropUp title={isPhoto ? "Crop" : "Adjust photo"} onClose={onDone}>
-      {isPhoto && (
+    <DropUp title="Crop" onClose={onDone}>
+      {boxed && (
         <div className="chips" role="radiogroup" aria-label="Crop shape">
           {RATIOS.map((x) => (
             <button key={x.label} role="radio" aria-checked={isOn(x.r)} className={`chip${isOn(x.r) ? " on" : ""}`} onClick={() => setRatio(x.r)}>
@@ -70,7 +74,7 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
       <Slider label="Zoom" value={fit.zoom} min={1} max={MAX_ZOOM} step={0.01} format={(v) => `${v.toFixed(1)}×`} onChange={(v) => set({ zoom: v })} />
       <Slider label="Straighten" value={fit.rotation} min={-45} max={45} step={0.5} format={(v) => `${Math.round(v * 10) / 10}°`} onChange={(v) => set({ rotation: v })}
         fromZero catchZero={1} onSlide={(v) => showTurn(v === null ? null : { box: el.box, angle: v, caught: v === 0 })} />
-      {isPhoto ? (
+      {boxed ? (
         <p className="dropup-hint">Drag the photo to move it, pinch to zoom, double-tap to reset</p>
       ) : (
         <div className="hint-row">

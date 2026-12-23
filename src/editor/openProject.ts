@@ -1,5 +1,6 @@
 import { migrateProject } from "../model/migrate";
 import { newFill } from "../model/photoFit";
+import { putPhoto } from "../model/shapes";
 import type { Project } from "../model/types";
 import type { ImportedPhoto } from "../photos/importPhoto";
 import { exifDate, wallClock } from "../photos/exifDate";
@@ -75,7 +76,7 @@ async function oldPhotoDate(photo: StoredPhoto): Promise<number> {
   }
 }
 
-/** Where a photo goes: a template frame, or a slide of the canvas (0-based). */
+/** Where a photo goes: a frame, a shape or a photo to replace, or a slide of the canvas (0-based). */
 export type Place = { frameId: string } | { slide?: number };
 
 /** Photos picked together. They share one undo step, unless something else is changed in between. */
@@ -107,7 +108,7 @@ export function placePhoto(projectId: string, photo: ImportedPhoto, place: Place
     const store = useEditorStore.getState();
     if (store.meta.id === projectId) {
       const added = frameId ? [] : newElements(store.doc);
-      inBatch(batch, () => (frameId ? store.commitFill(frameId, newFill(photo.id, photo.takenAt)) : store.addElements(added, false)));
+      inBatch(batch, () => (frameId ? store.putPhoto(frameId, newFill(photo.id, photo.takenAt)) : store.addElements(added, false)));
       if (autosavedId !== projectId) {
         await keepDraft(projectId);
         const { doc, fills } = useEditorStore.getState();
@@ -119,13 +120,10 @@ export function placePhoto(projectId: string, photo: ImportedPhoto, place: Place
     await keepDraft(projectId);
     const stored = await getProject(projectId);
     if (!stored) return null; // deleted meanwhile
-    const { doc, fills } = migrateProject(stored);
-    await updateProject(
-      projectId,
-      frameId
-        ? { fills: { ...fills, [frameId]: newFill(photo.id, photo.takenAt) } }
-        : { doc: { ...doc, elements: [...doc.elements, ...newElements(doc)] } },
-    );
+    const { doc, fills, mode } = migrateProject(stored);
+    const added = () => newElements(doc).map((el) => (mode === "template" ? { ...el, added: true } : el));
+    const next = frameId ? putPhoto(doc, fills, frameId, newFill(photo.id, photo.takenAt)) : { doc: { ...doc, elements: [...doc.elements, ...added()] } };
+    if (next) await updateProject(projectId, next);
     return null;
   });
 }

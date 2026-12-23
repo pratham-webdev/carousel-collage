@@ -683,3 +683,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .xp-crops div { position: relative; flex: none; overflow: hidden; border-radius: 8px; background: var(--well); }
 .xp-crops img { position: absolute; display: block; max-width: none; height: auto; }
 .xp-crops + .xp-note { margin-top: 0; }
+
+/* Your own touches: a long More menu goes on two rows. */
+.menu-tools:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }

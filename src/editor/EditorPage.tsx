@@ -10,6 +10,7 @@ import { forgetSlides } from "../export/keptSlides";
 import { PerfOverlay } from "../perf/PerfOverlay";
 import { importPhoto } from "../photos/importPhoto";
 import { holdPhotos } from "../storage/photoLock";
+import { isFree } from "../model/shapes";
 import { emptyFrameIds, useEditorStore } from "../store/editorStore";
 import { ActionBar } from "./ActionBar";
 import { redo, undo } from "./liveEdit";
@@ -104,9 +105,10 @@ export default function EditorPage() {
         if (!hasCloseRequest()) select(null); // otherwise it closes the open menu
       } else if ((e.key === "Delete" || e.key === "Backspace")) {
         const st = useEditorStore.getState();
-        if (st.meta.mode === "freeform" && st.selectedId) {
+        const el = st.doc.elements.find((x) => x.id === st.selectedId);
+        if (el && isFree(el, st.meta.mode)) {
           e.preventDefault();
-          st.removeElement(st.selectedId);
+          st.removeElement(el.id);
         }
       }
     };
@@ -121,9 +123,14 @@ export default function EditorPage() {
   }, [notice, importing]);
 
   // ----- photos -----
-  const openPicker = useCallback((frameId: string | null) => {
-    pickTarget.current = frameId;
-    fileRef.current?.click();
+  /** `target` is the frame, shape or added photo the picture is for; null for "Photos". */
+  const openPicker = useCallback((target: string | null) => {
+    pickTarget.current = target;
+    const input = fileRef.current;
+    if (!input) return;
+    // One picture for a shape or in place of another; an empty frame may start a batch.
+    input.multiple = !target || emptyFrameIds(useEditorStore.getState()).includes(target);
+    input.click();
   }, []);
 
   const onFrameTap = useCallback(
@@ -145,35 +152,26 @@ export default function EditorPage() {
     setNotice(null);
 
     const state = useEditorStore.getState();
-    if (state.meta.mode === "freeform") {
-      // One per slide from the one on screen. A single photo is selected; several aren't, as they spread out.
-      const first = state.viewSlide;
-      const placed = await importPhotos(files, (i) => ({ slide: (first + i) % state.doc.slideCount }));
-      const { meta: open, doc: now } = useEditorStore.getState();
-      const id = placed[0];
-      if (files.length === 1 && open.id === state.meta.id && now.elements.some((el) => el.id === id)) {
-        select(id);
-        requestAnimationFrame(() => stageApi.current?.reveal(id));
-      }
-      return;
-    }
-
-    // Target frame first, then the empty frames in order (auto-fill).
+    const template = state.meta.mode === "template";
     const target = pickTarget.current;
-    const order = [
-      ...(target ? [target] : []),
-      ...emptyFrameIds(state).filter((id) => id !== target),
-    ];
-    if (order.length === 0) {
-      setNotice("Every frame already has a photo. Tap a photo, then Replace.");
-      return;
-    }
-    await importPhotos(files, (i) => (i < order.length ? { frameId: order[i] } : null));
-    // After several photos nothing is selected, so a swipe moves along the slides.
+    const empty = emptyFrameIds(state);
+    const single = !!target && !empty.includes(target);
+    // The frame tapped first; in a template then the other empty frames, in reading order.
+    const order = [...(target ? [target] : []), ...(template && !single ? empty.filter((id) => id !== target) : [])];
+    // Extras go on top, one per slide from the one on screen.
+    const first = state.viewSlide;
+    const placed = await importPhotos(files, (i) =>
+      i < order.length ? { frameId: order[i] } : single ? null : { slide: (first + i - order.length) % state.doc.slideCount },
+    );
     const now = useEditorStore.getState();
     if (now.meta.id !== state.meta.id) return;
-    if (files.length > 1) select(null);
-    else if (target && now.fills[target]) select(target);
+    // A single photo is selected. After several nothing is, as they spread out and a swipe should move along the slides.
+    if (files.length > 1) return select(null);
+    const el = now.doc.elements.find((x) => x.id === placed[0]);
+    // One that filled a template's frame from "Photos" isn't, for the same reason.
+    if (!el || (!target && el.kind === "photoFrame")) return;
+    select(el.id);
+    if (!target) requestAnimationFrame(() => stageApi.current?.reveal(el.id));
   };
 
   /**
@@ -210,12 +208,7 @@ export default function EditorPage() {
       hold.release();
       setImporting(null);
     }
-    const skipped = files.length - done - failed;
-    const messages = [
-      skipped > 0 && `Every frame is full, so ${skipped} photo${skipped === 1 ? " was" : "s were"} skipped.`,
-      failed > 0 && `${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`,
-    ].filter(Boolean);
-    if (messages.length) setNotice(messages.join(" "));
+    if (failed > 0) setNotice(`${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`);
     return placed;
   };
 

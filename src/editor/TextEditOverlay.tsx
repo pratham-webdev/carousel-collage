@@ -3,6 +3,7 @@ import type Konva from "konva";
 import type { StageApi } from "../canvas/EditorStage";
 import { cssFont } from "../canvas/fonts";
 import { DEFAULT_LINE_HEIGHT, withMeasuredHeight } from "../canvas/textLayout";
+import { isFree } from "../model/shapes";
 import type { TextElement } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
 import { useCloseRequest } from "../ui/useCloseRequest";
@@ -108,7 +109,7 @@ function Editor({ el, stageRef, apiRef }: Props & { el: TextElement }) {
     const current = st.doc.elements.find((e) => e.id === el.id);
     if (!current || current.kind !== "text") return;
     if (!text.trim()) {
-      if (st.meta.mode === "freeform") st.removeElement(el.id);
+      if (isFree(current, st.meta.mode)) st.removeElement(el.id);
       else if (st.editingTextId === el.id) st.setEditingText(null);
       return;
     }

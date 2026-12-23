@@ -43,6 +43,12 @@ function Photo({ el, fill }: { el: PhotoElement | PhotoFrameElement; fill: Photo
     g.save();
     g.scale(PX / short, PX / short);
     g.translate((short - w) / 2, (short - h) / 2);
+    g.save();
+    if (el.kind === "photoFrame" && el.shape === "circle") {
+      g.beginPath();
+      g.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+      g.clip();
+    } else if (el.kind === "photoFrame" && el.shape === "path" && el.svgPath) g.clip(new Path2D(el.svgPath));
     const p = fillPlacement(clampFill(fill, w, h, image.width, image.height), w, h, image.width, image.height);
     g.save();
     g.translate(p.x, p.y);
@@ -52,6 +58,7 @@ function Photo({ el, fill }: { el: PhotoElement | PhotoFrameElement; fill: Photo
     g.drawImage(image, -image.width / 2, -image.height / 2);
     g.restore();
     if (look && looked) drawLook(g, { look, id: el.id, photo: fill.blobId, leak: el.leak, shape, w, h });
+    g.restore();
     g.restore();
     if (!el.stamp) return;
     // Placed on the tile's own square, so the date isn't cropped away.
@@ -97,7 +104,7 @@ function Shape({ el, behind, slide }: { el: ShapeElement; behind: string; slide:
   return (
     <span className="ly-pic" style={{ background: behind }}>
       <svg width="32" height="32" viewBox={`${x} 0 ${vw} ${h}`} aria-hidden>
-        {el.shape === "rect" && <rect width={w} height={h} fill={colour} />}
+        {el.shape === "rect" && <rect width={w} height={h} rx={el.cornerRadius} fill={colour} />}
         {el.shape === "ellipse" && <ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill={colour} />}
         {el.shape === "path" && <path d={el.svgPath} fill={colour} />}
         {el.shape === "line" && <line x1="0" x2={w} y1={h / 2} y2={h / 2} stroke={colour} strokeWidth={vw / 16} />}

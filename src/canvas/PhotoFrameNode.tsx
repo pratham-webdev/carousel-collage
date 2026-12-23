@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Circle, Ellipse, Group, Image as KImage, Rect, Text } from "react-konva";
+import { Group, Image as KImage, Rect, Text } from "react-konva";
 import type Konva from "konva";
 import { clampFill, fillPlacement, resetFill } from "../model/photoFit";
+import { isFree } from "../model/shapes";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
 import { wallClock } from "../photos/exifDate";
 import { isPhotoLook, lookId, LOOK_KIND } from "../photos/looks";
 import { useEditorHandlers } from "./editorContext";
 import { FrameOverlay } from "./FilmOverlay";
+import { clipOutline, InsideBorder, OutlinePaint, shadowPaint, type OutlineOf } from "./Outline";
 import { useFrameCache } from "./useFrameCache";
 import { usePhotoImage } from "./PhotoSource";
 import { showTurn, startTurn } from "./turning";
@@ -23,8 +25,8 @@ type Props = { el: FrameLike; fill?: PhotoFill };
  * A photo frame: the photo clipped to the frame shape, with shadow behind and
  * border on top (PLAN.md §6.4).
  *
- * Gestures (while the frame is being adjusted: selected in template mode, or in
- * crop mode for a freeform photo):
+ * Gestures (while the frame is being adjusted: a template's own frame when
+ * selected, anything that can be moved only in crop mode):
  * drag to pan, pinch to zoom, two-finger rotate (held level until meant, see turning.ts), wheel to zoom, double-tap to reset.
  * Konva nodes are updated directly during a gesture; the store gets one commit
  * at the end (one undo step).
@@ -50,6 +52,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const shape = el.kind === "photoFrame" ? el.shape : "rect";
   const radius =
     el.kind === "photoFrame" ? (el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0) : (el.cornerRadius ?? 0);
+  const outline: OutlineOf = { shape, w, h, radius, path: el.kind === "photoFrame" ? el.svgPath : undefined };
   const active = !!handlers && handlers.adjustId === el.id && !!fill && !!image;
   const exportMode = !handlers;
 
@@ -207,7 +210,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
     if (!active || !live.current) return;
     // Ctrl + scroll zooms the canvas, except while cropping, when the view is held on the photo.
-    if ((e.evt.ctrlKey || e.evt.metaKey) && !handlers?.movable) return;
+    if ((e.evt.ctrlKey || e.evt.metaKey) && !(handlers && isFree(el, handlers.mode))) return;
     e.cancelBubble = true;
     e.evt.preventDefault();
     live.current = clamp({ ...live.current, zoom: live.current.zoom * Math.exp(-e.evt.deltaY * 0.0015) });
@@ -222,22 +225,21 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const onClick = (e: Konva.KonvaEventObject<PointerEvent>) => {
     if (!handlers || active) return;
     e.cancelBubble = true;
-    if (el.kind === "photoFrame" && !handlers.movable) handlers.onFrameTap(el.id);
+    // A tap on a frame fills it, takes a swap or selects it, whether or not it can be moved.
+    if (el.kind === "photoFrame") handlers.onFrameTap(el.id);
     else handlers.onSelect(el.id);
   };
   const onDoubleTap = (e: Konva.KonvaEventObject<Event>) => {
-    if (!handlers || active || el.kind !== "photo") return;
+    if (!handlers || active || !fill || !isFree(el, handlers.mode)) return;
     e.cancelBubble = true;
     handlers.onEnterCrop(el.id);
   };
 
   // Clamp at render time too: after a box is resized its saved fit may no longer cover it.
   const placement = fill && image ? fillPlacement(clamp(fill), w, h, image.width, image.height) : null;
-  const shadow = el.shadow;
-  const border = el.border;
   const labelSize = Math.max(24, Math.min(w, h) * 0.08);
   // Freeform crop mode shows it all the time; a template frame while a finger is down.
-  const showGhost = active && !!placement && (el.kind === "photo" || gesturing);
+  const showGhost = active && !!placement && (gesturing || isFree(el, handlers.mode));
 
   return (
     <Group
@@ -249,21 +251,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
       onDblClick={onDoubleTap}
       onDblTap={onDoubleTap}
     >
-      {shadow && (
-        shape === "circle" ? (
-          <Ellipse
-            x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} fill={PLACEHOLDER_FILL}
-            shadowColor={shadow.color} shadowBlur={shadow.blur} shadowOffsetY={shadow.offsetY}
-            listening={false} perfectDrawEnabled={false}
-          />
-        ) : (
-          <Rect
-            width={w} height={h} cornerRadius={radius} fill={PLACEHOLDER_FILL}
-            shadowColor={shadow.color} shadowBlur={shadow.blur} shadowOffsetY={shadow.offsetY}
-            listening={false} perfectDrawEnabled={false}
-          />
-        )
-      )}
+      {el.shadow && <OutlinePaint outline={outline} fill={PLACEHOLDER_FILL} {...shadowPaint(el.shadow)} />}
       {showGhost && placement && image && (
         <KImage
           ref={ghostRef}
@@ -282,16 +270,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
       )}
       <Group
         ref={cached}
-        clipFunc={(ctx) => {
-          if (shape === "circle") {
-            ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-          } else if (shape === "path" && el.kind === "photoFrame" && el.svgPath) {
-            return [new Path2D(el.svgPath)];
-          } else {
-            ctx.roundRect(0, 0, w, h, Math.min(radius, w / 2, h / 2));
-          }
-          return undefined;
-        }}
+        clipFunc={clipOutline(outline)}
       >
         {/* Hit area and placeholder. */}
         <Rect width={w} height={h} fill={PLACEHOLDER_FILL} perfectDrawEnabled={false} />
@@ -329,23 +308,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
           />
         )}
       </Group>
-      {border && border.width > 0 && (
-        shape === "circle" ? (
-          <Circle
-            x={w / 2} y={h / 2} radius={(Math.min(w, h) - border.width) / 2}
-            stroke={border.color} strokeWidth={border.width}
-            listening={false} perfectDrawEnabled={false} shadowForStrokeEnabled={false}
-          />
-        ) : (
-          <Rect
-            x={border.width / 2} y={border.width / 2}
-            width={w - border.width} height={h - border.width}
-            cornerRadius={Math.max(0, radius - border.width / 2)}
-            stroke={border.color} strokeWidth={border.width}
-            listening={false} perfectDrawEnabled={false} shadowForStrokeEnabled={false}
-          />
-        )
-      )}
+      <InsideBorder outline={outline} border={el.border} />
     </Group>
   );
 }
