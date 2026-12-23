@@ -1,6 +1,6 @@
 # docs-reader
 
-A documentation reader you drop in next to an app. Give it Markdown files and it gives you the whole screen: an outline that follows the scroll, your place kept in each document, callouts, pictures for light and dark mode, reading time, and tabs between documents.
+A documentation reader you drop in next to an app. Give it Markdown files and it gives you the whole screen: an outline that follows the scroll, your place and opened sections kept in each document (also over a reload, for as long as the tab lives), callouts, pictures for light and dark mode, reading time, and tabs between documents.
 
 It is plain JavaScript with one dependency, [marked](https://marked.js.org), so it works in any framework or none.
 

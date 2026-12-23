@@ -19,6 +19,9 @@ export const escapeHtml = (s) =>
 const plainText = (html) =>
   html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 
+/** @param {string} html */
+const countWords = (html) => plainText(html.replace(/></g, "> <")).split(/\s+/).filter(Boolean).length;
+
 /** Relative addresses and a few known schemes; anything else (javascript:, data:) is refused. @param {string} url */
 export function isSafeUrl(url) {
   // Browsers ignore control characters and spaces inside a scheme.
@@ -66,6 +69,13 @@ export function renderDoc(markdown, options = {}) {
     return unique;
   };
 
+  let unreadWords = 0;
+  /** Keep a fence's text out of the reading time. */
+  const unread = (/** @type {string} */ html) => {
+    unreadWords += countWords(html);
+    return html;
+  };
+
   const marked = new Marked({
     gfm: true,
     renderer: {
@@ -93,7 +103,7 @@ export function renderDoc(markdown, options = {}) {
       },
       code({ text, lang }) {
         const name = /^[\w+#.-]+/.exec(lang ?? "")?.[0] ?? "";
-        if (Object.hasOwn(fences, name)) return fences[name](text, { heading: addHeading });
+        if (Object.hasOwn(fences, name)) return fences[name](text, { heading: addHeading, unread });
         const inner = (name && highlight?.(text, name)) || escapeHtml(text);
         return `<pre tabindex="0"><code${name ? ` class="language-${escapeHtml(name)}"` : ""}>${inner}\n</code></pre>\n`;
       },
@@ -127,6 +137,6 @@ export function renderDoc(markdown, options = {}) {
   });
 
   const html = /** @type {string} */ (marked.parse(body, { async: false }));
-  const words = plainText(html.replace(/></g, "> <")).split(/\s+/).filter(Boolean).length;
+  const words = countWords(html) - unreadWords;
   return { title, meta, html, headings, words, minutes: Math.max(1, Math.round(words / wordsPerMinute)) };
 }

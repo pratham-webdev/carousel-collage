@@ -16,6 +16,8 @@ export type Doc = {
 export type FenceTools = {
   /** Add an outline entry and get its id, for the element it points at. Level 2 unless said. */
   heading: (text: string, at?: { level?: number; id?: string }) => string;
+  /** Returns the HTML as it is and leaves its words out of the reading time: for what may never be opened. */
+  unread: (html: string) => string;
 };
 
 export type RenderOptions = {

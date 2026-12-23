@@ -107,27 +107,49 @@ export function createReader(root, options) {
 
   let stopTracking = () => {};
   let turn = 0;
-  const pages = keepPages((/** @type {import("./render.js").Doc} */ doc) => {
-    const article = make("article", "doc");
-    article.innerHTML = doc.html;
-    return article;
-  });
+  // Kept for the tab's life. The path keeps two apps on one site apart.
+  const noteKey = (/** @type {string} */ slug) => `docs-reader:${location.pathname}:${slug}`;
+  const pages = keepPages(
+    (/** @type {import("./render.js").Doc} */ doc) => {
+      const article = make("article", "doc");
+      article.innerHTML = doc.html;
+      return article;
+    },
+    {
+      getItem: (slug) => sessionStorage.getItem(noteKey(slug)),
+      setItem: (slug, value) => sessionStorage.setItem(noteKey(slug), value),
+    },
+  );
   /** The document on screen, if one is. */
   let reading = "";
+  // Followed as it scrolls: once the reader is off the page it can't be asked.
+  let top = 0;
+  scroller.addEventListener("scroll", () => {
+    top = scroller.scrollTop;
+  }, { passive: true });
+
+  /** Note how far down the page is and which of its rows are open. */
+  const note = () => {
+    if (!reading) return;
+    const opened = [...scroller.querySelectorAll("details")].flatMap((d, i) => (d.open ? [i] : []));
+    pages.leave(reading, scroller.isConnected ? scroller.scrollTop : top, opened);
+  };
+  addEventListener("pagehide", note); // a reload, or leaving the site
 
   /** Note the place, and shut any dialog: taken off the page while open, it would come back broken. */
   const leave = () => {
-    if (!reading) return;
-    pages.leave(reading, scroller.scrollTop);
+    note();
     scroller.querySelectorAll("dialog[open]").forEach((d) => /** @type {HTMLDialogElement} */ (d).close());
     reading = "";
   };
 
   /** @param {string} slug @param {import("./render.js").Doc} doc */
   const render = (slug, doc) => {
-    const { page, top } = pages.open(slug, doc);
-    scroller.replaceChildren(page);
-    scroller.scrollTop = top;
+    const kept = pages.open(slug, doc);
+    scroller.replaceChildren(kept.page);
+    const rows = kept.page.querySelectorAll("details");
+    kept.opened?.forEach((i) => rows[i] && (rows[i].open = true));
+    scroller.scrollTop = top = kept.top;
     reading = slug;
     if (pageTitle) document.title = pageTitle(doc);
     minutes.textContent = `${doc.minutes} ${text.minutes}`;
@@ -150,7 +172,8 @@ export function createReader(root, options) {
       return [...list.querySelectorAll("button")];
     });
     stopTracking = trackHeadings(scroller, doc.headings, (active) => {
-      section.textContent = doc.headings[active]?.text ?? "";
+      // Above the first section it is still the page itself.
+      section.textContent = doc.headings[active]?.text ?? heading.textContent;
       for (const buttons of lists) {
         buttons.forEach((b, i) => (i === active ? b.setAttribute("aria-current", "location") : b.removeAttribute("aria-current")));
       }
@@ -199,6 +222,8 @@ export function createReader(root, options) {
   return {
     show,
     destroy() {
+      note();
+      removeEventListener("pagehide", note);
       turn++;
       stopTracking();
       root.removeEventListener("keydown", onKey);

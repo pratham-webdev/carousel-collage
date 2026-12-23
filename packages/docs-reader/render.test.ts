@@ -105,3 +105,12 @@ describe("outline entries from a fence", () => {
     expect(doc.headings.map((h) => h.id)).toEqual(["x-two", "x-two-1", "x-old-name"]);
   });
 });
+
+describe("reading time", () => {
+  it("leaves out what a fence marks as unread", () => {
+    const fences = { aside: (code: string, { unread }: { unread: (html: string) => string }) => `<p>seen</p>${unread(`<dialog><p>${code}</p></dialog>`)}` };
+    const doc = renderDoc("one two\n\n```aside\nthree four five\n```", { fences });
+    expect(doc.words).toBe(3);
+    expect(doc.html).toContain("three four five");
+  });
+});
