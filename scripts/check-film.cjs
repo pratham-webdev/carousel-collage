@@ -142,7 +142,7 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
 
   // Reset and reopening keep the look
   await pick(page, 'Reel'); await tool(page).tap();
-  const reset = async () => { await page.getByRole('button', { name: 'Adjust photo' }).tap(); await page.getByRole('button', { name: 'Reset crop' }).tap(); await page.keyboard.press('Escape'); await page.waitForTimeout(100); };
+  const reset = async () => { await page.getByRole('button', { name: 'Crop photo' }).tap(); await page.getByRole('button', { name: 'Reset crop' }).tap(); await page.keyboard.press('Escape'); await page.waitForTimeout(100); };
   await reset();
   ok((await first(page)).look === 'reel' && !!(await first(page)).takenAt, 'Reset keeps the look and the photo\'s date');
   await page.waitForTimeout(1500); await page.reload(); await page.waitForSelector('canvas'); await page.waitForTimeout(1500);

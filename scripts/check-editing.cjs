@@ -93,8 +93,8 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     ok(/1 photo couldn't be read/.test(await p.locator('.toast').innerText()), 'and is reported');
     ok(s.sel === null, 'nothing is selected after filling several frames', s.sel);
     await shot(p, 'filled');
-    const hint = await p.locator('.ab-hint-only').boundingBox(); const w = p.viewportSize().width;
-    ok(Math.abs(hint.x + hint.width / 2 - w / 2) < 2, 'the hint is centred once every frame is full');
+    const tools = await p.locator('.dock .tool span').allInnerTexts();
+    ok(tools.join() === 'Photos,Text,Shape,Background', 'once every frame is full the tools are still there, with no count', tools);
     // Swap, then a look on every photo and off again
     const ids = s.doc.elements.filter((e) => e.kind === 'photoFrame').map((e) => e.id);
     const tapFrame = async (id) => { const c = await p.evaluate((i) => { const st = Konva.stages.at(-1), b = window.__collage.store.getState().doc.elements.find((e) => e.id === i).box, r = st.container().getBoundingClientRect(); return [r.x + st.x() + (b.x + b.w / 2) * st.scaleX(), r.y + st.y() + (b.y + b.h / 5) * st.scaleY()]; }, id); await p.touchscreen.tap(...c); await p.waitForTimeout(250); };
@@ -112,8 +112,8 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     ok((await state(p)).doc.elements.filter((e) => e.look === 'reel').length === frames, 'a look goes on every photo');
     await look('Off').tap(); await p.waitForTimeout(300); await shot(p, 'film-off'); await all.tap();
     ok((await state(p)).doc.elements.every((e) => !e.look), 'and comes off every photo');
-    await p.getByRole('button', { name: 'Adjust photo' }).tap(); await p.waitForTimeout(400); await shot(p, 'adjust');
-    ok((await p.getByRole('button', { name: 'Reset crop' }).count()) === 1, 'Reset is in Adjust');
+    await p.getByRole('button', { name: 'Crop photo' }).tap(); await p.waitForTimeout(400); await shot(p, 'crop');
+    ok((await p.getByRole('button', { name: 'Reset crop' }).count()) === 1, 'Reset is in Crop');
     await p.keyboard.press('Escape');
     // Rename in the editor, then from the project list
     const name = p.locator('#project-name');

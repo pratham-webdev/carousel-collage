@@ -108,7 +108,7 @@ async function freeform(browser) {
   const up = page.getByRole('button', { name: 'Move forward' });
   await up.tap(); await wait(300);
   ok((await rows()).join() === 'words,under,over,band' && (await state()).past === 1, 'Move forward passes one row, one undo step', await rows());
-  ok((await page.locator('.ly-panel [role=status]').textContent()) === 'Ellipse, 2 of 4', 'the move is announced', await page.locator('.ly-panel [role=status]').textContent());
+  ok((await page.locator('.ly-panel [role=status]').textContent()) === 'Oval, 2 of 4', 'the move is announced', await page.locator('.ly-panel [role=status]').textContent());
   ok(await up.evaluate((e) => e === document.activeElement), 'the focus stays on the button');
   await grip('under').focus(); await page.keyboard.press('ArrowUp'); await wait(250); await page.keyboard.press('ArrowUp'); await wait(250);
   ok((await rows()).join() === 'under,words,over,band' && await grip('under').evaluate((e) => e === document.activeElement), 'arrow keys on the grip move it and keep the focus, and stop at the end', await rows());
@@ -452,18 +452,21 @@ async function template(browser) {
   const { page, wait, state, rows, row, layers, shot } = t;
   let picked = 0;
   page.on('filechooser', () => picked++);
+  ok(await layers().count() === 0, 'a template has no Layers button until something is added');
+  await page.evaluate(() => { window.__collage.store.getState().addElements([{ kind: 'shape', id: 'mine', shape: 'rect', fill: '#e0457b', box: { x: 300, y: 300, w: 300, h: 300, rotation: 0 } }], false); });
   await layers().tap(); await wait(500);
-  const kinds = await page.evaluate(() => { const d = window.__collage.store.getState().doc; return [...document.querySelectorAll('.ly li')].map((li) => d.elements.find((e) => e.id === li.dataset.id).kind); });
-  ok(kinds.length > 10 && !kinds.includes('shape'), `a template lists frames and words, no shapes (${kinds.length})`);
-  ok(await page.locator('.ly-grip, .ly-panel [aria-label^="Move"]').count() === 0, 'and has no grips or arrows');
+  const listed = await page.evaluate(() => { const d = window.__collage.store.getState().doc; return [...document.querySelectorAll('.ly li')].map((li) => { const e = d.elements.find((x) => x.id === li.dataset.id); return `${e.added ? 'added ' : ''}${e.kind}${li.querySelector('.ly-grip') ? ' grip' : ''}`; }); });
+  ok(listed[0] === 'added shape grip' && listed.length > 1 && listed.slice(1).every((k) => k === 'photoFrame'), 'then it lists additions and frames, no lettering, with a grip only on the addition', listed);
   const order = (await state()).ids.join();
   await row('photo1').locator('.ly-row').scrollIntoViewIfNeeded(); await row('photo1').locator('.ly-row').tap(); await wait(400);
   ok((await state()).selected === 'photo1' && picked === 0 && (await state()).ids.join() === order, 'tapping an empty frame selects it, without opening the picker');
   ok((await row('photo1').textContent()).includes('Empty frame'), 'named as an empty frame');
   await shot('ly-template');
-  const text = (await rows()).find((id) => id.startsWith('a'));
-  await row(text).locator('.ly-row').scrollIntoViewIfNeeded(); await row(text).locator('.ly-row').tap(); await wait(400);
-  ok((await state()).selected === text && await page.locator('.ly-panel').count() === 1 && await page.getByRole('button', { name: 'Edit text' }).count() === 1, 'a text row brings its tools, and the list stays');
+  await page.evaluate(() => { const g = window.__collage.store.getState(); g.addElements([{ kind: 'text', id: 'words', text: 'Mine', size: 80, color: '#ffffff', align: 'left', font: { family: 'Inter', weight: 700, style: 'normal' }, box: { x: 100, y: 700, w: 500, h: 100, rotation: 0 } }], false); g.select(null); });
+  await wait(300);
+  await row('words').locator('.ly-row').scrollIntoViewIfNeeded(); await row('words').locator('.ly-row').tap(); await wait(400);
+  ok((await state()).selected === 'words' && await page.locator('.ly-panel').count() === 1 && await page.getByRole('button', { name: 'Edit text' }).count() === 1, 'a text row brings its tools, and the list stays');
+  ok((await rows()).includes('words'), 'your words are listed');
   await shot('ly-template-text');
   await t.page.context().close();
 }

@@ -595,7 +595,7 @@ function ShapeMenu({ onDone, visibleCentre }: { onDone: () => void; visibleCentr
   const add = useEditorStore((s) => s.addElements);
   return (
     <DropUp title="Add shape" onClose={onDone}>
-      <div className="menu-tools">
+      <div className="menu-tools shape-picks">
         {NEW_SHAPES.map(({ label, icon, w, h, make }) => (
           <Tool
             key={label}

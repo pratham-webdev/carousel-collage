@@ -276,7 +276,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 
 .ab-hint { flex: 1; min-width: 0; align-self: center; padding: 0 8px; font-size: 0.8125rem; color: var(--muted); text-wrap: balance; }
 
-.ab-hint-only { display: grid; place-items: center; min-height: 50px; text-align: center; }
 
 .ab-ask { font-size: 0.9375rem; font-weight: 500; color: var(--ink); padding-left: 12px; }
 .ab-cancel { align-self: center; min-height: 44px; margin: 3px 6px; background: var(--fill-2); }
@@ -686,3 +685,5 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 
 /* Your own touches: a long More menu goes on two rows. */
 .menu-tools:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Five shapes, each as wide as its name needs. */
+.shape-picks .tool { flex: 1 0 auto; }

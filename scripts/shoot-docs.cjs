@@ -54,7 +54,7 @@ async function shoot(browser, scheme) {
   await page.waitForFunction(() => Object.keys(window.__collage.store.getState().fills).length === 4);
   const select = (kind) => page.evaluate((k) => { const s = window.__collage.store.getState(); s.select(s.doc.elements.find((e) => e.kind === k).id); }, kind);
   await select('text'); await page.getByRole('button', { name: 'Text colour' }).click(); await page.waitForTimeout(700); await save('colour');
-  await select('photoFrame'); await page.getByRole('button', { name: 'Adjust photo' }).click(); await page.waitForTimeout(700); await save('crop');
+  await select('photoFrame'); await page.getByRole('button', { name: 'Crop photo' }).click(); await page.waitForTimeout(700); await save('crop');
   await page.getByRole('button', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Choose…' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.pick img').length === 3 && document.querySelector('.xp-slide img'));
