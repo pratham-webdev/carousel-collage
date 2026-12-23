@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SLIDE_W } from "../model/geometry";
 import type { Box } from "../model/types";
-import { dateText, dustPath, grainPixels, leakPixels, scratches, stampLayout } from "./overlays";
+import type { PhotoLook } from "../photos/looks";
+import { dateText, drawLook, dustPath, grainPixels, leakPixels, scratches, stampLayout } from "./overlays";
 
 const hex = async (text: string) =>
   [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((v) => v.toString(16).padStart(2, "0")).join("").slice(0, 16);
@@ -191,5 +192,35 @@ describe("light leak's strength", () => {
     }
     // Neighbours on the 200px map.
     expect(steepest).toBeLessThan(12);
+  });
+});
+
+describe("the date stamp", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** What a look does, in order: each blend it sets, and the stamp. */
+  const order = (look: PhotoLook) => {
+    const done: string[] = [];
+    const context = (): CanvasRenderingContext2D => new Proxy({} as Record<string | symbol, unknown>, {
+      get: (set, key) => set[key] ?? (key === "getTransform" ? () => ({ a: 1, b: 0 }) : () => context()),
+      set: (set, key, value) => {
+        if (key === "globalCompositeOperation") done.push(value as string);
+        set[key] = value;
+        return true;
+      },
+    }) as unknown as CanvasRenderingContext2D;
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: context }) });
+    vi.stubGlobal("ImageData", class {});
+    vi.stubGlobal("DOMMatrix", class { scale() { return this; } });
+    vi.stubGlobal("Path2D", class {});
+    drawLook(context(), { look, id: "a", photo: "b", shape: "rect", w: 900, h: 1200, stamp: () => done.push("stamp") });
+    return done;
+  };
+
+  it.each(["reel", "flash2", "sunburn2", "movie2"] as const)("%s burns it in under the grain", (look) => {
+    const done = order(look);
+    expect(done.filter((d) => d === "stamp")).toHaveLength(1);
+    // Grain is what is drawn with "overlay".
+    expect(done.indexOf("stamp")).toBeLessThan(done.indexOf("overlay"));
   });
 });

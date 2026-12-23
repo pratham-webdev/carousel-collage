@@ -19,7 +19,7 @@
   "elements": [
     {"kind": "shape", "id": "scratch1", "box": {"x": 70, "y": 508, "w": 940, "h": 2, "rotation": 0}, "shape": "rect", "fill": "rgba(255,235,225,.10)"},
     {"kind": "shape", "id": "scratch2", "box": {"x": 70, "y": 1514, "w": 940, "h": 2, "rotation": 0}, "shape": "rect", "fill": "rgba(255,235,225,.14)"},
-    {"kind": "photoFrame", "id": "photo1", "box": {"x": 90, "y": 522, "w": 900, "h": 980, "rotation": 0}, "shape": "rect", "look": "film"},
+    {"kind": "photoFrame", "id": "photo1", "box": {"x": 90, "y": 522, "w": 900, "h": 980, "rotation": 0}, "shape": "rect", "look": "reel"},
     {"kind": "text", "id": "edge1", "box": {"x": 76, "y": 470, "w": 120, "h": 42, "rotation": 0}, "text": "400", "font": {"family": "Archivo", "weight": 700, "style": "normal"}, "size": 34, "color": "#fdeedd", "align": "left", "letterSpacing": 1, "lineHeight": 1.2},
     {"kind": "text", "id": "edge2", "box": {"x": 440, "y": 470, "w": 200, "h": 42, "rotation": 0}, "text": "44", "font": {"family": "Archivo", "weight": 700, "style": "normal"}, "size": 34, "color": "#fdeedd", "align": "center", "letterSpacing": 1, "lineHeight": 1.2},
     {"kind": "text", "id": "edge3", "box": {"x": 640, "y": 470, "w": 364, "h": 42, "rotation": 0}, "text": "CAROUSEL", "font": {"family": "Archivo", "weight": 700, "style": "normal"}, "size": 34, "color": "#fdeedd", "align": "right", "letterSpacing": 2, "lineHeight": 1.2},

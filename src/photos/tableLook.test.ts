@@ -1,0 +1,47 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { TABLE_BYTES, tablePixels, type TableLook } from "./tableLook";
+
+const table = (name: string) => new Uint8Array(readFileSync(new URL(`./tables/${name}.bin`, import.meta.url)));
+const FILES = { reel: "reel", flash2: "flash", sunburn2: "sunburn", movie2: "movie" } as const;
+const LOOKS = Object.keys(FILES) as TableLook[];
+
+/** One flat colour, so sharpening and fringe change nothing. */
+const flat = (r: number, g: number, b: number) => Uint8ClampedArray.from({ length: 16 * 4 }, (_, i) => [r, g, b, 200][i % 4]);
+const colour = (look: TableLook, r: number, g = r, b = r, t = table(FILES[look])) => {
+  const src = flat(r, g, b);
+  return [...tablePixels(src, src, 4, 4, look, t).slice(20, 24)];
+};
+
+describe("colour tables", () => {
+  it.each(LOOKS)("%s has a table of 17 points a side", (look) => {
+    expect(table(FILES[look]).length).toBe(TABLE_BYTES);
+  });
+
+  it.each(LOOKS)("%s reads the table's own points at the corners and keeps transparency", (look) => {
+    const t = table(FILES[look]);
+    const node = (r: number, g: number, b: number) => [...t.slice(((b * 17 + g) * 17 + r) * 3, ((b * 17 + g) * 17 + r) * 3 + 3), 200];
+    expect(colour(look, 0, 0, 0)).toEqual(node(0, 0, 0));
+    expect(colour(look, 255, 255, 255)).toEqual(node(16, 16, 16));
+    expect(colour(look, 255, 0, 0)).toEqual(node(16, 0, 0));
+    expect(colour(look, 0, 255, 255)).toEqual(node(0, 16, 16));
+  });
+
+  it("blends between the points: a table that changes nothing changes nothing", () => {
+    const same = new Uint8Array(TABLE_BYTES);
+    for (let i = 0; i < 17 ** 3; i++) same.set([i % 17, ((i / 17) | 0) % 17, (i / 289) | 0].map((v) => Math.round((v * 255) / 16)), i * 3);
+    for (const c of [[0, 0, 0], [13, 200, 77], [100, 101, 102], [250, 3, 129], [255, 255, 254]]) {
+      const out = colour("reel", c[0], c[1], c[2], same);
+      out.slice(0, 3).forEach((v, i) => expect(Math.abs(v - c[i])).toBeLessThanOrEqual(1));
+    }
+  });
+
+  it("is close to film: greys stay near grey, and black and white nearly reach the ends", () => {
+    for (const look of ["reel", "flash2", "movie2"] as const) {
+      const [r, g, b] = colour(look, 128);
+      expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(10);
+      expect(Math.max(...colour(look, 0).slice(0, 3))).toBeLessThan(16);
+      expect(Math.min(...colour(look, 255).slice(0, 3))).toBeGreaterThan(232);
+    }
+  });
+});

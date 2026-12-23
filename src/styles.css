@@ -512,6 +512,21 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
   .look.on canvas { outline: 2px solid Highlight; outline-offset: 2px; }
 }
 
+/* Film looks: a small waiting ring over a thumbnail while its look is being made. */
+.look canvas, .look.busy::after { grid-area: 1 / 1; }
+.look span { grid-area: 2 / 1; }
+.look.busy::after {
+  content: ""; align-self: center; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; pointer-events: none;
+  border: 2px solid rgb(255 255 255 / 0.45); border-top-color: #fff; box-shadow: 0 0 0 3px rgb(0 0 0 / 0.45); background: rgb(0 0 0 / 0.45);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .look.busy::after { animation: look-wait 0.9s linear infinite; }
+}
+@keyframes look-wait { to { rotate: 1turn; } }
+@media (forced-colors: active) {
+  .look.busy::after { border-color: GrayText; border-top-color: CanvasText; }
+}
+
 /* Menus whose own list scrolls (fonts) */
 .dropup-fixed { overflow: hidden; min-height: 0; flex: 1; }
 .dropup-fixed .font-list { min-height: 0; }

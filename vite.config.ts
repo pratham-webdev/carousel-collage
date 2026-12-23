@@ -32,7 +32,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        // .bin: the film looks' colour tables, so they work offline.
+        globPatterns: ["**/*.{js,css,html,svg,png,woff2,bin}"],
         // The HEIC converter is large and rarely needed: fetch it only when a HEIC photo arrives.
         globIgnores: ["**/heic2any-*.js"],
         // The guide's pictures aren't needed up front: keep each one once it has been seen.

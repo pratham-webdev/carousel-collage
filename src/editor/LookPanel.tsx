@@ -1,14 +1,14 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { transfer } from "comlink";
-import { Calendar, Check, CopyCheck } from "lucide-react";
+import { Calendar, CopyCheck } from "lucide-react";
 import { stampFits } from "../canvas/FilmOverlay";
 import { drawLook } from "../canvas/overlays";
 import { clampFill, fillPlacement } from "../model/photoFit";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
 import { wallClock } from "../photos/exifDate";
 import { imageWorker } from "../photos/imageWorker";
-import { isPhotoLook, lookId, LOOK_LABELS, PHOTO_LOOKS, type PhotoLook } from "../photos/looks";
-import { hasFailed, retryPreview, subscribe } from "../photos/photoCache";
+import { isPhotoLook, lookId, LOOK_KIND, LOOK_LABELS, MENU_LOOKS, menuLook, type PhotoLook } from "../photos/looks";
+import { hasFailed, hasPreview, retryPreview, subscribe } from "../photos/photoCache";
 import { db } from "../storage/db";
 import { photoElements, useEditorStore } from "../store/editorStore";
 import { tick } from "../ui/haptics";
@@ -33,13 +33,16 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
     el?.kind === "photo" ? { blobId: el.blobId, takenAt: el.takenAt, ...el.fit } : fills[id];
   const [today] = useState(() => wallClock(Date.now()));
   const look = isPhotoLook(el?.look) ? el.look : undefined;
+  // An older version shows as its current entry, which then keeps drawing what the photo has.
+  const chosen = menuLook(look);
   const failed = useSyncExternalStore(subscribe, () => !!look && !!fill && hasFailed(lookId(fill.blobId, look)));
-  const thumbs = useThumbs(el, fill);
+  const ready = useSyncExternalStore(subscribe, () => !look || !fill || hasPreview(lookId(fill.blobId, look)));
+  const thumbs = useThumbs(el, fill, look);
 
   // The row scrolls: open it with the chosen look in sight.
   useLayoutEffect(() => {
-    const chosen = row.current?.querySelector<HTMLElement>(".on");
-    if (row.current && chosen) row.current.scrollLeft = chosen.offsetLeft - (row.current.clientWidth - chosen.offsetWidth) / 2;
+    const on = row.current?.querySelector<HTMLElement>(".on");
+    if (row.current && on) row.current.scrollLeft = on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2;
   }, []);
 
   if (!el || !fill) return null;
@@ -60,28 +63,34 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
   return (
     <DropUp title="Film" onClose={onClose}>
       <div className="look-row" role="radiogroup" aria-label="Film look" ref={row}>
-        {[undefined, ...PHOTO_LOOKS].map((name) => (
-          <button
-            key={name ?? "off"}
-            className={`look${name === look ? " on" : ""}`}
-            role="radio"
-            aria-checked={name === look}
-            aria-describedby={name === "sunburn" && look === "sunburn" ? hint : undefined}
-            onClick={() => {
-              tick();
-              // A look that couldn't be made gets another try.
-              const again = !!name && hasFailed(lookId(fill.blobId, name));
-              if (again) retryPreview(lookId(fill.blobId, name));
-              if (name === "sunburn" && look === "sunburn" && !again) newLeak(id);
-              else setLook([id], name);
-            }}
-          >
-            <Thumb thumbs={thumbs} look={name} el={el} photo={fill.blobId} />
-            <span>{name ? LOOK_LABELS[name] : "Off"}</span>
-          </button>
-        ))}
+        {[undefined, ...MENU_LOOKS].map((name) => {
+          const on = name ? name === chosen : !look;
+          const shown = name && on ? look : name;
+          const busy = !!shown && !(on && failed) && !thumbs.failed && (!thumbs[shown] || (on && !ready));
+          return (
+            <button
+              key={name ?? "off"}
+              className={`look${on ? " on" : ""}${busy ? " busy" : ""}`}
+              role="radio"
+              aria-checked={on}
+              aria-busy={busy || undefined}
+              aria-describedby={on && look && LOOK_KIND[look] === "sunburn" ? hint : undefined}
+              onClick={() => {
+                tick();
+                // A look that couldn't be made gets another try.
+                const again = !!shown && hasFailed(lookId(fill.blobId, shown));
+                if (again) retryPreview(lookId(fill.blobId, shown));
+                if (!on) setLook([id], name);
+                else if (shown && LOOK_KIND[shown] === "sunburn" && !again) newLeak(id);
+              }}
+            >
+              <Thumb thumbs={thumbs} look={shown} el={el} photo={fill.blobId} />
+              <span>{name ? LOOK_LABELS[name] : "Off"}</span>
+            </button>
+          );
+        })}
       </div>
-      {look === "sunburn" && <p className="dropup-hint look-hint" id={hint}>Tap Sunburn again for a new leak</p>}
+      {look && LOOK_KIND[look] === "sunburn" && <p className="dropup-hint look-hint" id={hint}>Tap Sunburn again for a new leak</p>}
       {failed && <p className="dropup-hint look-hint warn" role="status">Couldn't make this look. Tap it to try again.</p>}
       {noRoom && <p className="dropup-hint look-hint" role="status">This frame is too small to show the date. It shows once the frame is bigger.</p>}
       <div className="look-acts">
@@ -89,10 +98,10 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
           <Calendar size={20} aria-hidden />
           {el.stamp ? "Date stamp on" : "Date stamp"}
         </button>
-        {photos.length > 1 && (
-          <button className="look-all" disabled={onAll} onClick={() => { tick(); useOnAll(id); }}>
-            {onAll ? <Check size={20} aria-hidden /> : <CopyCheck size={20} aria-hidden />}
-            {onAll ? `On all ${photos.length} photos` : `Use on all ${photos.length}`}
+        {!onAll && (
+          <button className="look-all" onClick={() => { tick(); useOnAll(id); }}>
+            <CopyCheck size={20} aria-hidden />
+            Use on all {photos.length}
           </button>
         )}
       </div>
@@ -101,9 +110,10 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
 }
 
 /** The cropped photo, plain and in each look, small. Kept only while the drop-up is open. */
-type Thumbs = { plain?: HTMLCanvasElement } & Partial<Record<PhotoLook, CanvasImageSource>>;
+type Thumbs = { plain?: HTMLCanvasElement; failed?: boolean } & Partial<Record<PhotoLook, CanvasImageSource>>;
 
-function useThumbs(el: PhotoElement | PhotoFrameElement | undefined, fill: PhotoFill | undefined): Thumbs {
+/** The menu's looks, and the older one the photo has, if any. */
+function useThumbs(el: PhotoElement | PhotoFrameElement | undefined, fill: PhotoFill | undefined, has: PhotoLook | undefined): Thumbs {
   const [thumbs, setThumbs] = useState<Thumbs>({});
   const blobId = fill?.blobId;
   const { zoom, offsetX, offsetY, rotation } = fill ?? {};
@@ -136,19 +146,46 @@ function useThumbs(el: PhotoElement | PhotoFrameElement | undefined, fill: Photo
       if (gone) return;
       setThumbs({ plain });
       // One at a time; each fills in as it's ready.
-      for (const name of PHOTO_LOOKS) {
+      for (const name of MENU_LOOKS) {
         const source = await createImageBitmap(plain);
         const result = await imageWorker().look(transfer(source, [source]), name);
         if (gone) return result.close();
         made.push(result);
         setThumbs((t) => ({ ...t, [name]: result }));
       }
-    })().catch((err) => console.warn("No look thumbnails", err));
+    })().catch((err) => {
+      console.warn("No look thumbnails", err);
+      setThumbs((t) => ({ ...t, failed: true }));
+    });
     return () => {
       gone = true;
       for (const bitmap of made) bitmap.close();
     };
   }, [blobId, zoom, offsetX, offsetY, rotation, aspect]);
+
+  // An older look is made too, to show on its entry. Apart, so that leaving it doesn't remake the rest.
+  const older = has && menuLook(has) !== has && menuLook(has) ? has : undefined;
+  const { plain } = thumbs;
+  useEffect(() => {
+    if (!older || !plain) return;
+    let gone = false;
+    let made: ImageBitmap | undefined;
+    void (async () => {
+      const source = await createImageBitmap(plain);
+      const result = await imageWorker().look(transfer(source, [source]), older);
+      if (gone) return result.close();
+      made = result;
+      setThumbs((t) => ({ ...t, [older]: result }));
+    })().catch((err) => {
+      console.warn("No look thumbnail", err);
+      setThumbs((t) => ({ ...t, failed: true }));
+    });
+    return () => {
+      gone = true;
+      made?.close();
+      setThumbs((t) => ({ ...t, [older]: undefined }));
+    };
+  }, [older, plain]);
 
   return thumbs;
 }

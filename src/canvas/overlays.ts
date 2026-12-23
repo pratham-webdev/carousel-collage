@@ -7,7 +7,7 @@
  */
 import { SLIDE_W } from "../model/geometry";
 import type { Box, PhotoFrameElement } from "../model/types";
-import type { PhotoLook } from "../photos/looks";
+import { LOOK_KIND, type PhotoLook } from "../photos/looks";
 
 type Shape = PhotoFrameElement["shape"];
 type Ctx = CanvasRenderingContext2D;
@@ -330,10 +330,11 @@ function drawScratches(g: Ctx, seed: string, w: number, h: number) {
   }
 }
 
-function drawMovie(g: Ctx, seed: string, photo: string, w: number, h: number, framed: boolean) {
+function drawMovie(g: Ctx, seed: string, photo: string, w: number, h: number, framed: boolean, stamp?: () => void) {
   g.save();
   g.fillStyle = radial(g, w / 2, h / 2, Math.hypot(w, h) / 2, [[0, "rgba(20,8,0,0)"], [0.55, "rgba(20,8,0,0.04)"], [1, "rgba(20,8,0,0.32)"]]);
   g.fillRect(0, 0, w, h);
+  stamp?.();
   drawGrain(g, w, h, 1.6, 0.42);
   drawScratches(g, `${seed}:${photo}`, w, h);
   g.strokeStyle = "rgba(24,14,6,0.6)";
@@ -385,33 +386,43 @@ export type LookDrawing = {
   shape: Shape;
   w: number;
   h: number;
+  /** Draws the date stamp where the film would have taken it: under the grain. */
+  stamp?: () => void;
 };
 
 /** Everything a look draws over a frame. Circles and drawn outlines get no gate or strip edges. */
-export function drawLook(g: Ctx, { look, id, photo, leak, shape, w, h }: LookDrawing) {
+export function drawLook(g: Ctx, { look, id, photo, leak, shape, w, h, stamp }: LookDrawing) {
   const framed = shape === "rect" || shape === "rounded";
-  if (look === "film") {
+  const kind = LOOK_KIND[look];
+  if (kind === "film") {
     g.save();
     g.fillStyle = radial(g, w / 2, h / 2, Math.hypot(w, h) / 2, [0, 2, 4].map((i) => [REEL_VIGNETTE[i], REEL_VIGNETTE[i + 1]] as [number, string]));
     g.fillRect(0, 0, w, h);
-    const pattern = g.createPattern(reelGrainTile(), "repeat");
-    if (pattern) {
-      g.fillStyle = pattern;
-      g.fillRect(0, 0, w, h);
+    if (look === "reel") {
+      stamp?.();
+      drawGrain(g, w, h, 1.2, 0.4);
+    } else {
+      const pattern = g.createPattern(reelGrainTile(), "repeat");
+      if (pattern) {
+        g.fillStyle = pattern;
+        g.fillRect(0, 0, w, h);
+      }
     }
     g.strokeStyle = REEL_DUST;
     g.lineWidth = 1.8;
     g.lineCap = "round";
     g.stroke(new Path2D(dustPath(id, w, h)));
     g.restore();
-  } else if (look === "flash") {
+  } else if (kind === "flash") {
     drawFlash(g, w, h);
+    stamp?.();
     drawGrain(g, w, h, 1.3, 0.5);
-  } else if (look === "sunburn") {
+  } else if (kind === "sunburn") {
     drawLeak(g, `${id}:${photo}`, leak, w, h);
+    stamp?.();
     drawGrain(g, w, h, 1.4, 0.48);
-  } else if (look === "movie") {
-    drawMovie(g, id, photo, w, h, framed);
+  } else if (kind === "movie") {
+    drawMovie(g, id, photo, w, h, framed, stamp);
   } else {
     drawGrain(g, w, h, 1.2, 0.55);
     if (framed) drawStripEdges(g, id, w, h);

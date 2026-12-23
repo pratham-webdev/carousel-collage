@@ -6,7 +6,8 @@
  */
 import type { PhotoLook } from "./looks";
 
-export type GradedLook = Exclude<PhotoLook, "film">;
+/** The older looks that are curves here. "film" is in film.ts, the current ones in tableLook.ts. */
+export type GradedLook = Extract<PhotoLook, "flash" | "sunburn" | "movie" | "strip">;
 
 /**
  * One colour in, one colour out, written to `out` at `i`. This is all of a look's
@@ -80,17 +81,17 @@ const GLOW = [1, 0.22, 0.01];
 /** Linear light above this blooms: about 210 of 255. */
 const THRESHOLD = 0.64;
 
-const LINEAR = Float32Array.from({ length: 256 }, (_, v) => (v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+export const LINEAR = Float32Array.from({ length: 256 }, (_, v) => (v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
 const STEPS = 4095;
-const ENCODED = Uint8ClampedArray.from({ length: STEPS + 1 }, (_, i) => {
+export const ENCODED = Uint8ClampedArray.from({ length: STEPS + 1 }, (_, i) => {
   const v = i / STEPS;
   return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 });
 
 /** How far above the threshold a pixel's light is, 0 to 1. */
-function excess(data: Uint8ClampedArray, i: number) {
+function excess(data: Uint8ClampedArray, i: number, threshold: number) {
   const light = LINEAR[data[i]] * 0.2126 + LINEAR[data[i + 1]] * 0.7152 + LINEAR[data[i + 2]] * 0.0722;
-  return light > THRESHOLD ? (light - THRESHOLD) / (1 - THRESHOLD) : 0;
+  return light > threshold ? (light - threshold) / (1 - threshold) : 0;
 }
 
 /**
@@ -99,7 +100,7 @@ function excess(data: Uint8ClampedArray, i: number) {
  * out on a small map sized from the photo, so a preview and an export agree.
  * Null when nothing in the photo is bright enough.
  */
-export function halationMap(src: Uint8ClampedArray, w: number, h: number, spread: number) {
+export function halationMap(src: Uint8ClampedArray, w: number, h: number, spread: number, threshold = THRESHOLD) {
   const cell = Math.max(1, Math.round(Math.max(w, h) / 160));
   const mw = Math.ceil(w / cell);
   const mh = Math.ceil(h / cell);
@@ -110,7 +111,7 @@ export function halationMap(src: Uint8ClampedArray, w: number, h: number, spread
     const row = Math.floor(y / cell) * mw;
     for (let x = 0; x < w; x++, i += 4) {
       const m = row + Math.floor(x / cell);
-      const e = excess(src, i);
+      const e = excess(src, i, threshold);
       count[m]++;
       if (e > 0) {
         map[m] += e;
@@ -135,7 +136,7 @@ export function halationMap(src: Uint8ClampedArray, w: number, h: number, spread
       const fx = u - i;
       const top = map[j * mw + i] * (1 - fx) + map[j * mw + i1] * fx;
       const bottom = map[j1 * mw + i] * (1 - fx) + map[j1 * mw + i1] * fx;
-      const glow = top + (bottom - top) * (v - j) - excess(src, (y * w + x) * 4);
+      const glow = top + (bottom - top) * (v - j) - excess(src, (y * w + x) * 4, threshold);
       return glow > 0 ? glow : 0;
     },
   };
