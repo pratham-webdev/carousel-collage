@@ -1,5 +1,5 @@
-// Browser check for the development diary: the way to its timeline and changelog and
-// back, links between them, keeping your place (also over a reload), pictures, and no
+// Browser check for the development diary: the tabs for its story, timeline and
+// changelog, links between them, keeping your place (also over a reload), pictures, and no
 // sideways overflow.
 //   npm run build && npm run preview   (in another terminal)
 //   node scripts/check-diary.cjs
@@ -32,13 +32,15 @@ async function phone(b) {
   const p = await open(b, 'story');
   ok(await title(p) === 'Development diary', 'the page is called Development diary', await title(p));
   const tools = await p.locator('.doc-dock .doc-tool').allTextContents();
-  ok(tools.join() === 'Contents,Guide,Diary,Diagram', 'the timeline and changelog have no tab', tools);
-  const link = p.locator('.doc').getByRole('link', { name: 'The timeline' });
-  await link.scrollIntoViewIfNeeded();
-  const left = await top(p);
+  ok(tools.join() === 'Contents,Guide,Diary,Diagram', 'they share one place in the bar', tools);
+  const parts = p.locator('.doc-parts');
+  const part = () => parts.locator('[aria-current]').textContent();
+  const go = async (name) => { await parts.getByRole('button', { name }).tap(); await settle(p); };
+  ok((await parts.locator('button').allTextContents()).join() === 'Story,Timeline,Changelog' && await part() === 'Story', 'tabs for the three pages', await part());
   await shot(p, 'diary');
-  await link.tap(); await settle(p);
-  ok(await title(p) === 'The timeline' && await current(p) === 'Development diary' && await top(p) === 0, 'the timeline opens at its top, inside the diary', [await title(p), await current(p), await top(p)]);
+  await p.evaluate(() => (document.querySelector('.doc-scroll').scrollTop = 600));
+  await go('Timeline');
+  ok(await part() === 'Timeline' && await title(p) === 'Development diary' && await current(p) === 'Development diary' && await top(p) === 0, 'the timeline opens at its top, still in the diary', [await part(), await title(p), await top(p)]);
   const days = await p.locator('.doc h2').allTextContents();
   ok(days.join() === '23 December,22 December,21 December', 'three days, newest first', days);
   await shot(p, 'timeline');
@@ -58,16 +60,15 @@ async function phone(b) {
   // To a release and back.
   await p.locator('.doc a[href*="release-10-"]').tap(); await settle(p);
   const release = await p.getByRole('heading', { name: 'Release 10' }).boundingBox();
-  ok(await title(p) === 'Changelog' && release.y > 0 && release.y < 200, 'a release link opens the changelog there', [await title(p), release]);
+  ok(await part() === 'Changelog' && release.y > 0 && release.y < 200, 'a release link opens the changelog there', [await part(), release]);
   await shot(p, 'changelog');
   await p.goBack(); await settle(p);
-  ok(await title(p) === 'The timeline' && await top(p) > 1000, 'Back returns to the same place in the timeline', [await title(p), await top(p)]);
-  await p.getByRole('link', { name: 'Back to the diary' }).tap(); await settle(p);
-  ok(await title(p) === 'Development diary', 'the arrow leads to the diary', await title(p));
-  ok(await p.getByRole('link', { name: 'Back to home' }).isVisible(), 'and from there home');
-  await p.goto(`${B}#/docs/guide`); await settle(p);
-  await p.getByRole('button', { name: 'Development diary' }).tap(); await settle(p);
-  ok(await title(p) === 'Development diary' && left > 0, 'the tab opens the diary');
+  ok(await part() === 'Timeline' && await top(p) > 1000, 'Back returns to the same place in the timeline', [await part(), await top(p)]);
+  await go('Story');
+  ok(Math.abs(await top(p) - 600) < 2, 'the story kept its place too', await top(p));
+  ok(await p.getByRole('link', { name: 'Back to home' }).isVisible(), 'the arrow leads home');
+  await p.getByRole('button', { name: 'How to use it' }).tap(); await settle(p);
+  ok(!(await parts.isVisible()) && await p.locator('.doc-where').isVisible(), 'the Guide has no such row');
   await p.context().close();
 
   // Every link inside the reader leads somewhere.
@@ -92,7 +93,7 @@ async function fits(b, name, options) {
       await Promise.all(pictures.map((i) => i.decode().catch(() => {})));
       const edge = s.getBoundingClientRect().left + s.clientWidth + 1;
       return {
-        over: s.scrollWidth - s.clientWidth,
+        over: Math.max(...[s, ...document.querySelectorAll('.doc-parts, .doc-parts button, .doc-bar')].map((e) => e.scrollWidth - e.clientWidth)),
         wide: [...s.querySelectorAll('.doc *')].filter((e) => !e.closest('.doc-table table') && e.getBoundingClientRect().right > edge).map((e) => e.outerHTML.slice(0, 80)),
         broken: pictures.filter((i) => !i.naturalWidth || Math.abs(i.clientWidth / i.clientHeight - i.naturalWidth / i.naturalHeight) > 0.05).map((i) => i.src),
       };

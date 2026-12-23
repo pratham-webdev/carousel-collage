@@ -20,11 +20,6 @@ The brain fart became a full-scale project, done mostly on my phone. Claude Code
 
 You're reading this inside the app it describes, which lives at [pratham-webdev.github.io/carousel-collage](https://pratham-webdev.github.io/carousel-collage/). The code is on GitHub at [pratham-webdev/carousel-collage](https://github.com/pratham-webdev/carousel-collage).
 
-## How it was built
-
-- [The timeline](#/docs/timeline): every sketch and change of mind, newest first.
-- [The changelog](#/docs/changelog): what each release added, changed and fixed.
-
 ## Tools for a life of one
 
 The future looks to be very specialised, personal tools, built on adaptive MCPs and APIs. This one and the five others I've built in December target a specific set of my day-to-day needs, and may or may not fit in someone else's life.
