@@ -128,7 +128,7 @@ title: Under the hood
 - IndexedDB, so projects and photos stay on the device, with zip backup and restore
 - A web worker that decodes and resizes photos without freezing the editor
 
-It was about 6,000 lines of TypeScript at the 100-minute mark. It's about 8,900 now, with 228 tests.
+It was about 6,000 lines of TypeScript at the 100-minute mark. It was about 9,000 at release 18, with 233 tests.
 
 [See the parts and how they fit together](#/how-it-works).
 
