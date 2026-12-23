@@ -1,4 +1,6 @@
 /* The diary's timeline and its full-screen view (markup: timeline.ts). */
+/* Contents opens over the sticky day headings. */
+.app-docs .doc-tray { z-index: 2; }
 .app-docs .diary { margin-top: 34px; }
 .app-docs .diary-lead blockquote { margin: 0 0 8px; padding: 0; border: 0; font-size: 1.375rem; line-height: 1.25; font-weight: 650; letter-spacing: -0.015em; }
 .app-docs .diary-lead > p { color: var(--muted); margin: 0 0 16px; }

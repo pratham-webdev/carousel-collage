@@ -55,6 +55,23 @@ async function phone(b) {
 
   const naming = () => p.evaluate(() => [document.querySelector('.doc-where-section').textContent, document.querySelectorAll('.doc-outline [aria-current]').length]);
   ok((await naming()).join() === 'Development diary,0', 'above the first heading the page is named, not a section', await naming());
+  // Contents opens over the sticky day headings, wherever the page is
+  await p.getByRole('button', { name: 'Contents' }).tap(); await settle(p);
+  const covered = await p.evaluate(() => {
+    const s = document.querySelector('.doc-scroll'), menu = document.querySelector('.doc-menu'), from = s.scrollTop, at = [];
+    for (let y = 0; y < s.scrollHeight; y += 60) {
+      s.scrollTop = y;
+      for (const li of menu.querySelectorAll('li')) {
+        const r = li.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (hit && r.top > 60 && hit.closest('.doc-scroll')) { at.push(y); break; }
+      }
+    }
+    s.scrollTop = from;
+    return at;
+  });
+  ok(covered.length === 0, 'nothing on the page covers the Contents menu', covered);
+  await p.getByRole('button', { name: 'Contents' }).tap(); await settle(p);
+
   const thumbs = await p.locator('.diary-thumbs img').evaluateAll((l) => l.map((i) => {
     const r = i.getBoundingClientRect();
     return { src: i.getAttribute('src'), h: r.height, off: Math.abs(r.width / r.height - i.width / i.height) };
