@@ -38,6 +38,8 @@ In your own layout:
 
 In a template, tap a photo, then **Crop** to move, zoom and straighten it inside its frame. **Replace** picks a new photo for the frame. **Swap** trades places with another photo: tap **Swap**, then the other one.
 
+![Cropping a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
+
 **Film**, in the same row, shows this photo in each look. Tap one and the canvas changes; **Off** brings back the original.
 
 - **Reel:** quiet film colour, with grain and a little dust.
@@ -49,7 +51,7 @@ The colour in each comes from a model of real film, so it is gentle. A photo giv
 
 **Date stamp** adds the day the photo was taken, in orange, with any look or none. If the photo doesn't say, it uses the file's date. In a frame too small to read it in, the Film menu says so, and the date shows once the frame is bigger. If a look can't be made, the photo stays plain: tap the look to try again. **Use on all** shows when your other photos differ, and gives them the same look and stamp; each keeps its own date and leak. Your photo itself is never changed, and nothing else in its details, such as where it was taken, is read.
 
-![Cropping a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
+![The Film menu, with the photo in each look](docs/film-*.webp "560x1141")
 
 Drag an empty part of the canvas to move along the slides.
 
@@ -108,6 +110,8 @@ Tap the title at the top to rename a project. On the home screen, the **⋯** un
 ## Save and send your templates
 
 **Save as template** shows your carousel with the photos faint. They are left out; tap one to keep it in the template. Then **Save template**. If you started from one of your own templates, you can also **Replace** it.
+
+![The Save as template sheet, with the photos faint](docs/save-*.webp "560x1141")
 
 A saved template works like the others: its pieces stay where you put them, and empty frames fill on a tap. A shape you added and never put a photo in is saved as the coloured shape it is.
 
