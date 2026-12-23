@@ -143,9 +143,10 @@ async function reel(browser) {
   await wait();
   await swipes('your unselected arch', await at(arch));
   // Selected, it moves, and one undo puts it back.
+  const asked = t.pickers.length;
   await tap(await at(arch));
   s = await state();
-  ok(s.sel === arch, 'a tap selects it', s.sel);
+  ok(s.sel === arch && s.handles && t.pickers.length === asked + 1, 'a tap on your empty arch selects it and asks for a photo', [s.sel, t.pickers.length]);
   let a = await at(arch);
   await drag(a, [a[0] + 50, a[1] - 40]);
   let now = await state();
@@ -203,6 +204,38 @@ async function reel(browser) {
     g.select(null);
   }, arch);
 
+  // The date stamp is drawn inside the border, not under it.
+  const clear = await p.evaluate(async (id) => {
+    const { doc, fills } = window.__collage.store.getState();
+    const el = { ...doc.elements.find((e) => e.id === id), look: undefined, shadow: undefined, box: { x: 100, y: 100, w: 800, h: 900, rotation: 0 } };
+    el.svgPath = 'M0 900V400A400 400 0 0 1 800 400V900Z';
+    const images = await window.__collage.previewImages([fills[id].blobId]);
+    const draw = async (stamp) => (await window.__collage.renderRegion({ doc: { ...doc, elements: [{ ...el, stamp }] }, fills: { [id]: fills[id] }, images, x0: 0, widthRpx: 1080, pxPerRpx: 0.5 }))
+      .getContext('2d').getImageData(0, 0, 540, 600).data;
+    const [a, b] = [await draw(undefined), await draw(true)];
+    let n = 0, right = 0, bottom = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) < 40) continue;
+      n++; right = Math.max(right, ((i / 4) % 540) * 2); bottom = Math.max(bottom, Math.floor(i / 4 / 540) * 2);
+    }
+    return { n, right: 900 - right, bottom: 1000 - bottom };
+  }, arch);
+  ok(clear.n > 20 && clear.bottom >= 26, 'the date stamp keeps clear of the border', clear);
+
+  // Two fingers away from the selected arch zoom the canvas and leave it alone.
+  await p.evaluate((id) => window.__collage.store.getState().select(id), arch);
+  await wait();
+  const scaleNow = () => p.evaluate(() => window.Konva.stages.at(-1).scaleX());
+  const [size, fitted, top] = [(await t.el(arch)).box, await scaleNow(), (await at(arch, 0.5, 0))[1]];
+  await t.pinch([120, top - 50], [260, top - 50], [60, top - 50], [330, top - 50]);
+  ok((await scaleNow()) > fitted * 1.3 && JSON.stringify((await t.el(arch)).box) === JSON.stringify(size) && (await state()).sel === arch,
+    'a pinch away from your selected arch zooms the canvas, not the arch', [fitted, await scaleNow(), (await t.el(arch)).box]);
+  await p.getByRole('button', { name: /Fit the slide/ }).tap();
+  await wait(600);
+  await p.evaluate(() => window.Konva.stages.at(-1).x(16));
+  await home();
+  await wait();
+
   // Photos fills the empty frames in reading order, then puts the extras on top, in one step.
   s = await state();
   await tool('Add photos');
@@ -213,6 +246,16 @@ async function reel(browser) {
   ok(frames.every((id) => now.fills[id]) && extras.length === 1 && extras[0].added && now.doc.elements.at(-1) === now.doc.elements.find((e) => e.id === extras[0].id) && now.past === s.past + 1,
     `${count} frames are filled and the extra goes on top, in one step`, [Object.keys(now.fills), extras, now.past - s.past]);
   ok((await tools()).join() === 'Photos,Text,Shape,Background', 'no count once every frame is full', await tools());
+  // More extras step along the slide in view, small enough to leave the template showing.
+  const H = 1350;
+  const slideOf = (b) => Math.floor((b.x + b.w / 2) / 1080);
+  const within = (b) => b.w <= 454.5 && b.h <= H * 0.42 + 0.5 && b.y >= 0 && b.y + b.h <= H && b.x >= slideOf(b) * 1080 && b.x + b.w <= (slideOf(b) + 1) * 1080;
+  await tool('Add photos');
+  await pick(sample(...names.slice(0, 3)));
+  const added = (await state()).doc.elements.filter((e) => e.kind === 'photo').map((e) => e.box);
+  ok(added.length === 4 && added.every(within) && new Set(added.map(slideOf)).size === 1 && added[1].x + added[1].w / 2 - (added[0].x + added[0].w / 2) === 56,
+    'extras are small, whole on the slide in view and stepped', added);
+  await tool('Undo');
 
   // A template's own frame stays put: its photo moves inside it, and the tools are as before.
   await home();
@@ -254,6 +297,16 @@ async function reel(browser) {
   ok(under.indexOf(arch) < under.indexOf(frames[0]) && under.indexOf(arch) > 0, 'an addition can go between the pieces of the template', [under.indexOf(arch), under.indexOf(frames[0])]);
   let far = await differs(p);
   ok(far < 0.004, 'export equals the canvas with it underneath', far);
+  await p.evaluate((id) => window.__collage.store.getState().select(id), arch);
+  await wait();
+  s = await state();
+  const hidden = await at(arch);
+  const asks = t.pickers.length;
+  await drag(hidden, [hidden[0] - 60, hidden[1]]);
+  now = await state();
+  ok((await t.el(arch)).box.x < s.doc.elements.find((e) => e.id === arch).box.x - 60 && Math.abs(now.x - s.x) < 1 && now.sel === arch && now.past === s.past + 1 && t.pickers.length === asks,
+    'selected, it can be dragged from behind a frame', [s.x, now.x, now.past - s.past, now.sel]);
+  await tool('Undo');
   for (let i = 0; i < moves; i++) await tool('Undo');
   await p.evaluate(() => window.__collage.store.getState().setLayersSlide(null));
   await wait();
@@ -299,6 +352,16 @@ async function reel(browser) {
   await pick(sample(names[0]));
   now = await state();
   ok(now.fills[arch] && now.sel === arch && now.handles, 'and is selected, ready to move', now.sel);
+  await tool('Undo');
+  await p.evaluate(() => window.__collage.store.getState().select(null));
+  await wait();
+  await tap(await at(arch, 0.5, 0.3));
+  s = await state();
+  const a2 = await at(arch);
+  await drag(a2, [a2[0] - 50, a2[1]]);
+  now = await state();
+  ok(s.sel === arch && !now.fills[arch] && (await t.el(arch)).box.x < s.doc.elements.find((e) => e.id === arch).box.x - 50 && Math.abs(now.x - s.x) < 1,
+    'left empty, it stays selected and moves', [s.sel, now.sel]);
   await t.close();
 }
 
@@ -322,6 +385,14 @@ async function own(browser) {
   s = await state();
   await drag(a, [a[0] + 40, a[1]]);
   ok((await t.el(id)).box.x > s.doc.elements[0].box.x, 'a drag moves it without selecting first', await t.el(id));
+  // Let go off the canvas, it comes back far enough to be picked up again.
+  const shown = () => p.evaluate((id) => window.Konva.stages.at(-1).findOne(`#${id}`).y(), id);
+  for (let i = 0; i < 2; i++) {
+    a = await at(id);
+    await drag(a, [a[0], 20]);
+    const b = (await t.el(id)).box;
+    ok(b.y + b.h / 2 === 0 && (await shown()) === 0, `dragged off the top${i ? ' again' : ''}, its middle stays on the canvas`, [b, await shown()]);
+  }
   // An empty frame fills on a tap, although it can move.
   await p.evaluate(() => {
     const g = window.__collage.store.getState();

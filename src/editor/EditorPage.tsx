@@ -135,12 +135,17 @@ export default function EditorPage() {
 
   const onFrameTap = useCallback(
     (frameId: string) => {
-      const { swapId, fills, swapPhotos } = useEditorStore.getState();
+      const { swapId, fills, swapPhotos, doc } = useEditorStore.getState();
+      const el = doc.elements.find((x) => x.id === frameId);
       if (swapId && fills[swapId]) {
-        if (frameId !== swapId) swapPhotos(swapId, frameId);
+        if (frameId !== swapId && el?.kind === "photoFrame") swapPhotos(swapId, frameId);
         select(frameId); // the photo stays selected in its new place
       } else if (fills[frameId]) select(frameId);
-      else openPicker(frameId);
+      else {
+        // One you added is selected too, so it can be moved while still empty.
+        if (el?.added) select(frameId);
+        openPicker(frameId);
+      }
     },
     [select, openPicker],
   );
@@ -158,10 +163,12 @@ export default function EditorPage() {
     const single = !!target && !empty.includes(target);
     // The frame tapped first; in a template then the other empty frames, in reading order.
     const order = [...(target ? [target] : []), ...(template && !single ? empty.filter((id) => id !== target) : [])];
-    // Extras go on top, one per slide from the one on screen.
+    // Extras go on top: in a template on the slide on screen, else one per slide from it.
     const first = state.viewSlide;
     const placed = await importPhotos(files, (i) =>
-      i < order.length ? { frameId: order[i] } : single ? null : { slide: (first + i - order.length) % state.doc.slideCount },
+      i < order.length
+        ? { frameId: order[i] }
+        : single ? null : { slide: template ? first : (first + i - order.length) % state.doc.slideCount },
     );
     const now = useEditorStore.getState();
     if (now.meta.id !== state.meta.id) return;

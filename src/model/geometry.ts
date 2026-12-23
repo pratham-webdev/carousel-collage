@@ -36,6 +36,16 @@ export function boxBounds(box: Box) {
   return { minX: cx - hw, maxX: cx + hw, minY: cy - hh, maxY: cy + hh };
 }
 
+/** Whether a canvas point is in the box, turned as it is, or within the margins beside and above it. */
+export function inBox(box: Box, p: { x: number; y: number }, mx = 0, my = 0) {
+  const t = (-box.rotation * Math.PI) / 180;
+  const dx = p.x - box.x - box.w / 2;
+  const dy = p.y - box.y - box.h / 2;
+  return (
+    Math.abs(dx * Math.cos(t) - dy * Math.sin(t)) <= box.w / 2 + mx && Math.abs(dx * Math.sin(t) + dy * Math.cos(t)) <= box.h / 2 + my
+  );
+}
+
 /** The box moved as little as it takes to have its middle on the canvas, so it can't be lost off it. */
 export function keepOnCanvas(box: Box, doc: Pick<Template, "slideCount" | "aspect">): Box {
   const { width, height } = canvasSize(doc);
