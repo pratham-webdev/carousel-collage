@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Element, Project, Template } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
-import { anchorFor, canReorder, isListed, itemsOnSlide, reorder } from "./layers";
+import { anchorFor, canReorder, isListed, itemName, itemsOnSlide, reorder } from "./layers";
 
 const item = (id: string, x: number, w = 100, rotation = 0): Element => ({ kind: "shape", id, shape: "rect", box: { x, y: 0, w, h: 100, rotation } });
 /** Slide 1 has a, Q, R, U (front first: U, R, Q, a); slide 2 has P, Q, T. */
@@ -44,6 +44,19 @@ describe("the list of a slide", () => {
   it("can be reordered only outside templates", () => {
     expect(canReorder(item("a", 0), "freeform")).toBe(true);
     expect(canReorder(item("a", 0), "template")).toBe(false);
+  });
+});
+
+describe("row names", () => {
+  it("names text by its words and a frame by what is in it", () => {
+    const box = { x: 0, y: 0, w: 10, h: 10, rotation: 0 };
+    const frame: Element = { kind: "photoFrame", id: "f", shape: "rect", box };
+    const text: Element = { kind: "text", id: "t", text: " Golden\nhour ", box, size: 20, color: "#000000", align: "left", font: { family: "Inter", weight: 400, style: "normal" } };
+    expect(itemName(text, {})).toBe("Golden hour");
+    expect(itemName({ ...text, text: " " }, {})).toBe("Text");
+    expect(itemName(frame, {})).toBe("Empty frame");
+    expect(itemName(frame, { f: { blobId: "b", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 } })).toBe("Photo");
+    expect(itemName(item("s", 0), {})).toBe("Rectangle");
   });
 });
 

@@ -1,5 +1,5 @@
 import { SLIDE_W, boxBounds } from "../model/geometry";
-import type { Element, ProjectMode, Template } from "../model/types";
+import type { Element, PhotoFill, ProjectMode, Template } from "../model/types";
 
 /** Whether this item can change its place in the order. Everything about that is decided here. */
 export function canReorder(_el: Element, mode: ProjectMode): boolean {
@@ -19,6 +19,22 @@ export function itemsOnSlide(doc: Pick<Template, "elements">, slide: number, mod
       return isListed(el, mode) && maxX > slide * SLIDE_W + 0.5 && minX < (slide + 1) * SLIDE_W - 0.5;
     })
     .reverse();
+}
+
+/** What a row calls its item: text by its words. */
+export function itemName(el: Element, fills: Record<string, PhotoFill>): string {
+  switch (el.kind) {
+    case "text":
+      return el.text.replace(/\s+/g, " ").trim() || "Text";
+    case "photo":
+      return "Photo";
+    case "photoFrame":
+      return fills[el.id] ? "Photo" : "Empty frame";
+    case "shape":
+      return { rect: "Rectangle", ellipse: "Ellipse", line: "Line", path: "Shape" }[el.shape];
+    case "sticker":
+      return "Sticker";
+  }
 }
 
 export type Side = "front" | "behind";

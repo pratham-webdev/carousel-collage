@@ -1,0 +1,269 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, GripVertical } from "lucide-react";
+import { clamp } from "../model/geometry";
+import { useEditorStore } from "../store/editorStore";
+import { tick } from "../ui/haptics";
+import { DropUp } from "./DropUp";
+import { LayerPic } from "./LayerPic";
+import { anchorFor, canReorder, itemName, itemsOnSlide } from "./layers";
+
+/** Dragging this close to the top or bottom of the list scrolls it, px. */
+const EDGE_PX = 48;
+/** The list starts to scroll only once the finger has moved this far. */
+const SLOP_PX = 6;
+/** Fastest scroll while dragging, px a second. */
+const SPEED = 500;
+
+type Drag = {
+  pointer: number;
+  row: HTMLElement;
+  from: number;
+  to: number;
+  startY: number;
+  y: number;
+  startScroll: number;
+  moved: boolean;
+  frame: number;
+  stop: () => void;
+};
+
+/**
+ * The Layers drop-up: what is on the slide, front first. Tap a row to select it;
+ * drag its grip, or use the arrows, to change the order. The list shows the slide
+ * it was opened on until you swipe the canvas.
+ */
+export function LayersPanel({ focusOnOpen, onShow }: {
+  /** Set when the button was pressed from a keyboard: the focus moves into the panel, once. */
+  focusOnOpen: React.RefObject<boolean>;
+  onShow: (id: string, cover: number) => void;
+}) {
+  const doc = useEditorStore((s) => s.doc);
+  const fills = useEditorStore((s) => s.fills);
+  const mode = useEditorStore((s) => s.meta.mode);
+  const selectedId = useEditorStore((s) => s.selectedId);
+  const pinned = useEditorStore((s) => s.layersSlide) ?? 0;
+  const setLayersSlide = useEditorStore((s) => s.setLayersSlide);
+  const select = useEditorStore((s) => s.select);
+  const moveElement = useEditorStore((s) => s.moveElement);
+  const slide = Math.min(pinned, doc.slideCount - 1);
+  const rows = itemsOnSlide(doc, slide, mode);
+  const order = rows.map((e) => e.id).join();
+  const list = useRef<HTMLOListElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const [said, setSaid] = useState("");
+
+  // Sit on top of the tray, whatever its height.
+  const [bottom, setBottom] = useState(0);
+  const measure = () => setBottom(document.querySelector(".actionbar")?.getBoundingClientRect().height ?? 0);
+  useLayoutEffect(measure);
+  useEffect(() => {
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+
+  const rowOf = (id: string) => list.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+  /** Bring the item out from under this panel. */
+  const show = (id: string) => {
+    const panel = document.querySelector<HTMLElement>(".ly-panel");
+    const tray = document.querySelector<HTMLElement>(".actionbar");
+    if (panel && tray) onShow(id, tray.offsetHeight + panel.offsetHeight);
+  };
+  useEffect(() => {
+    if (selectedId && rows.some((e) => e.id === selectedId)) show(selectedId);
+    if (focusOnOpen.current) (list.current?.querySelector<HTMLElement>("[aria-current] .ly-row") ?? list.current?.querySelector<HTMLElement>(".ly-row"))?.focus();
+    focusOnOpen.current = false;
+    // Only as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The selected row, chosen here or on the canvas, is always in sight.
+  useLayoutEffect(() => {
+    if (selectedId) rowOf(selectedId)?.scrollIntoView({ block: "nearest" });
+  }, [selectedId, slide, order, bottom]);
+
+  // ----- moving rows -----
+  /** Where the rows were before a move, to slide them from there. */
+  const before = useRef<Map<string, number> | null>(null);
+  /** The button that was used, to keep the focus on: moving its row drops it. */
+  const refocus = useRef<HTMLElement | null>(null);
+  const remember = () => {
+    before.current = new Map(
+      [...(list.current?.children ?? [])].map((li) => [(li as HTMLElement).dataset.id!, li.getBoundingClientRect().top]),
+    );
+  };
+  useLayoutEffect(() => {
+    const from = before.current;
+    before.current = null;
+    if (refocus.current?.isConnected) refocus.current.focus({ preventScroll: true });
+    refocus.current = null;
+    if (!from || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const li of list.current?.children ?? []) {
+      const dy = (from.get((li as HTMLElement).dataset.id!) ?? NaN) - li.getBoundingClientRect().top;
+      if (dy) li.animate([{ translate: `0 ${dy}px` }, { translate: "0 0" }], { duration: 180, easing: "ease-out" });
+    }
+  });
+
+  /** Move the row at `from` to `to`: one step of undo. */
+  const move = (from: number, to: number) => {
+    const target = anchorFor(rows, from, to);
+    if (!target) return;
+    remember();
+    moveElement(rows[from].id, target.anchorId, target.side);
+    setSaid(`${itemName(rows[from], fills)}, ${to + 1} of ${rows.length}`);
+  };
+  const step = (from: number, by: number, button: HTMLElement) => {
+    refocus.current = button;
+    move(from, from + by);
+  };
+
+  /** Lay the lifted row under the finger and mark where it would land. */
+  const follow = () => {
+    const d = drag.current;
+    const ol = list.current;
+    if (!d || !ol) return;
+    const items = [...ol.children] as HTMLElement[];
+    const last = items[items.length - 1];
+    const dy = d.y - d.startY + ol.scrollTop - d.startScroll;
+    d.row.style.translate = `0 ${clamp(dy, -d.row.offsetTop, last.offsetTop + last.offsetHeight - d.row.offsetTop - d.row.offsetHeight)}px`;
+    const box = ol.getBoundingClientRect();
+    const at = clamp(d.y, box.top, box.bottom) - box.top + ol.scrollTop;
+    d.to = items.filter((li) => li !== d.row && li.offsetTop + li.offsetHeight / 2 < at).length;
+    for (const li of items) delete li.dataset.drop;
+    if (d.to !== d.from) items[d.to].dataset.drop = d.to < d.from ? "above" : "below";
+  };
+
+  const drop = (keep: boolean) => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    d.stop();
+    remember();
+    for (const li of list.current?.children ?? []) delete (li as HTMLElement).dataset.drop;
+    delete d.row.dataset.lift;
+    d.row.style.translate = "";
+    if (keep && d.to !== d.from) move(d.from, d.to);
+    else setSaid(""); // a render, which slides the row back
+  };
+  // An item deleted or undone mid-drag: let go, the rows are not what they were.
+  useEffect(() => () => drop(false), [order]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const grab = (e: React.PointerEvent<HTMLButtonElement>, from: number) => {
+    if (drag.current || e.button !== 0) return;
+    const row = e.currentTarget.closest("li")!;
+    const ol = list.current!;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    row.dataset.lift = "";
+    tick();
+    // Escape puts the row back, and must not also close the panel.
+    const onKey = (k: KeyboardEvent) => {
+      if (k.key !== "Escape") return;
+      k.preventDefault();
+      k.stopPropagation();
+      drop(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    let then = performance.now();
+    const scroll = (now: number) => {
+      const d = drag.current;
+      if (!d) return;
+      const box = ol.getBoundingClientRect();
+      const edge = Math.min(EDGE_PX, box.height / 3);
+      const over = d.moved ? Math.min(0, d.y - box.top - edge) + Math.max(0, d.y - box.bottom + edge) : 0;
+      if (over) {
+        ol.scrollTop += clamp(over / edge, -1.5, 1.5) * SPEED * ((now - then) / 1000);
+        follow();
+      }
+      then = now;
+      d.frame = requestAnimationFrame(scroll);
+    };
+    const d: Drag = {
+      pointer: e.pointerId, row, from, to: from, startY: e.clientY, y: e.clientY, startScroll: ol.scrollTop, moved: false,
+      frame: requestAnimationFrame(scroll),
+      stop: () => {
+        cancelAnimationFrame(d.frame);
+        window.removeEventListener("keydown", onKey, true);
+      },
+    };
+    drag.current = d;
+  };
+  const dragging = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    d.y = e.clientY;
+    d.moved ||= Math.abs(e.clientY - d.startY) > SLOP_PX;
+    if (d.moved) follow();
+  };
+  const release = (e: React.PointerEvent, keep: boolean) => {
+    if (drag.current?.pointer === e.pointerId) drop(keep);
+  };
+
+  const close = () => {
+    const inside = !!document.activeElement?.closest(".ly-panel");
+    setLayersSlide(null);
+    if (inside) requestAnimationFrame(() => document.querySelector<HTMLElement>(".layers-btn")?.focus());
+  };
+
+  return (
+    <DropUp title="Layers" onClose={close} fixed className="ly-panel" style={{ bottom }}>
+      {rows.length === 0 ? (
+        <p className="ly-empty">Nothing on this slide yet.</p>
+      ) : (
+        <ol className="ly" ref={list} aria-label={`Slide ${slide + 1}, front first`}>
+          {rows.map((el, i) => {
+            const name = itemName(el, fills);
+            const place = `${name}, ${i + 1} of ${rows.length}`;
+            const chosen = el.id === selectedId;
+            const movable = canReorder(el, mode);
+            return (
+              <li key={el.id} data-id={el.id} aria-current={chosen || undefined}>
+                <button
+                  className="ly-row"
+                  aria-label={place}
+                  aria-pressed={chosen}
+                  onClick={() => {
+                    select(el.id);
+                    show(el.id);
+                  }}
+                >
+                  <LayerPic el={el} fill={fills[el.id]} background={doc.background} slide={slide} />
+                  <span className="ly-name">{name}</span>
+                </button>
+                {movable && chosen && (
+                  <>
+                    <button className="ly-btn" aria-label="Move forward" aria-disabled={i === 0} onClick={(e) => step(i, -1, e.currentTarget)}>
+                      <ChevronUp size={20} aria-hidden />
+                    </button>
+                    <button className="ly-btn" aria-label="Move back" aria-disabled={i === rows.length - 1} onClick={(e) => step(i, 1, e.currentTarget)}>
+                      <ChevronDown size={20} aria-hidden />
+                    </button>
+                  </>
+                )}
+                {movable && (
+                  <button
+                    className="ly-btn ly-grip"
+                    aria-label={`Reorder ${place}. Use the up and down arrow keys.`}
+                    onPointerDown={(e) => grab(e, i)}
+                    onPointerMove={dragging}
+                    onPointerUp={(e) => release(e, true)}
+                    onPointerCancel={(e) => release(e, false)}
+                    onLostPointerCapture={(e) => release(e, false)}
+                    onKeyDown={(e) => {
+                      const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+                      if (!by) return;
+                      e.preventDefault();
+                      step(i, by, e.currentTarget);
+                    }}
+                  >
+                    <GripVertical size={20} aria-hidden />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <p className="xp-sr" role="status">{said}</p>
+    </DropUp>
+  );
+}
