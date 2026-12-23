@@ -32,4 +32,6 @@ there gives the exposure used for each. Only those tables were used; none of tha
 
 Each file is 17 × 17 × 17 points of red, green, blue bytes, red changing fastest.
 
+The tables come with no warranties (section 5 of the licence).
+
 Pictures made with these tables are yours; no credit is needed on them.

@@ -45,7 +45,7 @@ In a template, tap a photo, then **Adjust** to move, zoom and straighten it insi
 - **Sunburn:** a little warm, with light leaking in. Tap **Sunburn** again for a different leak.
 - **Home movie:** slide film colour, coarse grain, scratches and rounded black corners.
 
-The colour in each comes from a model of real film, so it is gentle. A photo given a look before this keeps it just as it was, and the menu marks the look of the same name. To get the new one, tap **Off** and then the look. **Strip**, the older film strip edge, stays on photos that have it but is no longer offered.
+The colour in each comes from a model of real film, so it is gentle. A photo given a look before this keeps it just as it was until you tap the look of the same name, which the menu marks: that moves it to the new one, and Undo brings it back. **Strip**, the older film strip edge, stays on photos that have it but is no longer offered.
 
 **Date stamp** adds the day the photo was taken, in orange, with any look or none. If the photo doesn't say, it uses the file's date. In a frame too small to read it in, the Film menu says so, and the date shows once the frame is bigger. If a look can't be made, the photo stays plain: tap the look to try again. **Use on all** shows when your other photos differ, and gives them the same look and stamp; each keeps its own date and leak. Your photo itself is never changed, and nothing else in its details, such as where it was taken, is read.
 
@@ -118,7 +118,7 @@ Your projects live only in this browser, on this device. Uninstalling the app or
 
 ## Film colour credit
 
-The colour tables of the film looks are derived from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), by way of tables rendered by the [M-Film project](https://github.com/HNGSeries/mfilm-canon-film-simulation). We changed them: one level stretch each, a curve that suits a phone photo, fewer points, and for Sunburn a warm tint. [The full list](https://github.com/pratham-webdev/carousel-collage/blob/main/src/photos/tables/NOTICE.md). The pictures you make are yours; they need no credit.
+The colour tables of the film looks are derived from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The tables are changed from the source: one level stretch each, a curve that suits a phone photo, fewer points, and for Sunburn a warm tint. [Where they came from and every change](https://github.com/pratham-webdev/carousel-collage/blob/main/src/photos/tables/NOTICE.md). The pictures you make are yours; they need no credit.
 
 ## Photo credits
 
