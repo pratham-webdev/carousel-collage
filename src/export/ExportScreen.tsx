@@ -153,6 +153,9 @@ export function ExportScreen({ onClose, onFix }: Props) {
     }
   }, [due]);
 
+  // An edit under the preview (a photo still being added), or a failed render, ends what was asked.
+  useEffect(reset, [doc, fills, render.error]);
+
   const chooseScope = (next: typeof scope) => {
     reset();
     setScope(next);

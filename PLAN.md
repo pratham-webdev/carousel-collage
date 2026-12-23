@@ -204,13 +204,14 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - "Save as template" from any project, including freeform: photos become empty frames.
 
 ### 5.5 Export
-- **Resolution: 2× (2160 px wide) by default**, or 1× (1080 px).
-- **Any slides:** every slide starts ticked; untick the ones to leave out. File names keep each slide's own number.
-- **Two steps.** Web Share only works straight after a tap, and rendering takes time:
-  1. **"Render"** renders the slides one at a time into JPEG blobs (quality 0.92), with a progress bar.
-  2. Then pick one:
-     - **"Download all":** saves `name-01.jpg … name-NN.jpg` to Downloads, where they appear in Google Photos and Gallery. On desktop, a single .zip.
-     - **"Share":** `navigator.share({ files })` opens the Android share sheet, for example to Instagram. Check that `navigator.canShare({ files })` is true first. If one share fails, send batches of up to 10.
+- **Export opens a preview**, full screen: the slides swipe in a plain post frame of our own, with a counter and dots. Drawing the slides starts at once (never before), one at a time into JPEG blobs (quality 0.92).
+- **Share and Save are one tap.** The row above them picks the slides: all, the one on screen, or a chosen few. File names keep each slide's own number.
+  - **Share:** `navigator.share({ files })` opens the Android share sheet. Without file sharing there is no Share button. More than 10 slides go in batches of 10 (`SHARE_LIMIT`, from a search excerpt, not checked on a phone), and Save is then the main button.
+  - **Save:** `name-01.jpg … name-NN.jpg` to Downloads, where they appear in Google Photos and Gallery. Options has a single .zip.
+- **A tap before the slides are ready** shows "Preparing 2/3" and runs when they are. Web Share only works a few seconds after a tap, so if that has passed the button reads "Share now".
+- **Resolution: 2× (2160 px wide) by default**, or 1× (1080 px), under Options and remembered.
+- Finished slides are kept until the project is edited, so reopening is instant. Closing the preview stops the drawing.
+- **Edge warnings**, one at a time, with **Fix** (back to the item) and **It's meant** (saved with the project; moving the item brings it back). They never block Share or Save. In slide units (1080 wide): a word cut by a seam by more than 4 on both sides; a text line under 16 from a slide edge; a level shape or photo poking 1–24 over a seam; a photo stopping 1–15 short of an edge. Text of size 300 or more is lettering, and exempt. No bundled template warns.
 - File names carry the project name and the time of the download, so they never repeat (Chrome on Android stops on a repeated name). They are zero-padded and numbered, so they sort in slide order when picked in Instagram.
 - Optional (not built yet): the full panorama as one PNG.
 
@@ -279,7 +280,7 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 - **Back and Escape** close the open menu, crop or typing before anything else (`src/ui/useCloseRequest.ts`, CloseWatcher).
 - Reach is tested: `scripts/check-tray.cjs` asserts in a real browser that every control in every menu, and the bottom bar, sit in the bottom 45 % of a Pixel 7 screen, in both themes, along with undo, the Slides menu, the slide indicator, Done and the theme switch.
 
-**Motion and feel.** Menus rise on a short spring and follow the finger when dragged down. A light haptic tick on every dock tap and when an element snaps to a guide. Export still fans the slides out once. Everything respects `prefers-reduced-motion`.
+**Motion and feel.** Menus rise on a short spring and follow the finger when dragged down. A light haptic tick on every dock tap and when an element snaps to a guide. Everything respects `prefers-reduced-motion`.
 
 **One look, not an editor.** Photos have a single on/off film look: teal shadows, cream highlights, crisp edges, a slight red and blue fringe, grain, dust and soft corners. It is a property of the frame (`look: "film"`), so resetting or replacing a photo keeps it and the stored photo never changes. The colour part runs in the image worker, once per photo, and is cached beside the preview. Grain, dust and corners are drawn in rpx, so preview and export match. `scripts/check-film.cjs` checks the switch, the exports and the template previews in a real browser.
 
@@ -419,7 +420,7 @@ The README's [Where things are](README.md#where-things-are) lists the folders an
 | **M4** ✅ | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
 | **M5** ✅ | Text | Text tool, the bundled Google Fonts set (loaded on demand), font picker (names in their own face), wrap-once text. |
 | **M6** ✅ | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
-| **M7** ✅ | Design refresh: "Studio" | The first visual language (replaced in M8): graphite wall, frosted floating dock and sheets, champagne accent, Instrument Sans and Serif, swipe-to-close sheets, haptics, the export fan-out. Old and new screenshots reviewed side by side. |
+| **M7** ✅ | Design refresh: "Studio" | The first visual language (replaced in M8): graphite wall, frosted floating dock and sheets, champagne accent, Instrument Sans and Serif, swipe-to-close sheets, haptics, the export fan-out (since replaced by the preview). Old and new screenshots reviewed side by side. |
 | **M8** ✅ | Menus in thumb reach, light and dark | §5.7: the tray (undo, slide indicator, a five-tool dock), menus joined to their tab with no title bars, Font, Style, Colour and More reworked, colours from your photos, Hanken Grotesk, light and dark themes following the phone with a manual switch. A browser check covers reach, tabs, menus and both themes. |
 | **M9** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |
 | **M10** | Polish | Instagram preview mode, seam warnings, custom gradients and stickers. Grow the library to 15–20 templates. (Photo filters dropped: see the end of §5.7.) |
@@ -458,7 +459,7 @@ These were the first ideas. The library was redone in December 2026 around the p
 | Coordinates normalized to the whole canvas broke when slides were added, and distorted shapes | One uniform unit (rpx on a 1080-wide slide). Adding a slide just widens the canvas (§4) |
 | The editor stage could exhaust memory | Large-stage pattern, `pixelRatio` cap of 2 (§5.3) |
 | Decoding full-size photos at export could crash | Decode per slide, only overlapping photos, at the needed size, then `close()` (§6.2) |
-| Share fails after a long render | Two-step export: Render, then Download or Share (§5.5) |
+| Share fails after a long render | Drawing starts with the preview; a tap that has aged asks for one more (§5.5) |
 | No saving until M4 risked losing work | Autosave, backup and undo moved to M1–M2 (§9) |
 | The rotated cover clamp was underspecified | Formula and corner-based clamp (§6.3) |
 | Text could wrap differently in the export | Wrap once at reference size, then scale (§6.6) |
