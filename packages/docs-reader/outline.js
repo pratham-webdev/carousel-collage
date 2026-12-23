@@ -10,6 +10,12 @@ export function activeHeading(tops, line) {
   return active;
 }
 
+/** As `activeHeading`, but none while the first heading is still below the line. @type {typeof import("./outline.js").sectionAt} */
+export function sectionAt(tops, line, atEnd) {
+  if (atEnd) return tops.length - 1;
+  return tops.length === 0 || tops[0] > line ? -1 : activeHeading(tops, line);
+}
+
 /** @type {typeof import("./outline.js").trackHeadings} */
 export function trackHeadings(root, headings, onChange, line = 0.3) {
   let frame = 0;
@@ -23,7 +29,7 @@ export function trackHeadings(root, headings, onChange, line = 0.3) {
     });
     // A short last section never reaches the line: the end of the page counts as being in it.
     const atEnd = root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 4;
-    const now = atEnd ? tops.length - 1 : activeHeading(tops, root.clientHeight * line);
+    const now = sectionAt(tops, root.clientHeight * line, atEnd);
     if (now === last) return;
     last = now;
     onChange(now);

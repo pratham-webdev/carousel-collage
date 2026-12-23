@@ -113,7 +113,7 @@ Your projects live only in this browser, on this device. Uninstalling the app or
 
 ## Look under the hood
 
-[See how the app works](#/how-it-works), drawn as a carousel, or read [how it was built](#/docs/story).
+[See how the app works](#/how-it-works), drawn as a carousel, or read the [development diary](#/docs/story).
 
 ## Photo credits
 

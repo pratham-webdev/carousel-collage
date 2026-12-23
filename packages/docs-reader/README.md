@@ -1,6 +1,6 @@
 # docs-reader
 
-A documentation reader you drop in next to an app. Give it Markdown files and it gives you the whole screen: an outline that follows the scroll, callouts, pictures for light and dark mode, reading time, and tabs between documents.
+A documentation reader you drop in next to an app. Give it Markdown files and it gives you the whole screen: an outline that follows the scroll, your place and opened sections kept in each document (also over a reload, for as long as the tab lives), callouts, pictures for light and dark mode, reading time, and tabs between documents.
 
 It is plain JavaScript with one dependency, [marked](https://marked.js.org), so it works in any framework or none.
 
@@ -66,7 +66,7 @@ Everything in GitHub Flavored Markdown, plus:
 - **Picture size:** `![Alt](shot.webp "560x1141")`, so the page doesn't jump as pictures load.
 - **Front matter:** `key: value` lines between two `---` at the top end up in `doc.meta`.
 
-The Vite plugin and `fromUrl` take options for the rest: `resolveUrl` rewrites links, `fences` draws a fenced block yourself (for diagrams or math), and `highlight` colours code. They are in [`render.d.ts`](render.d.ts), along with `renderDoc` for using the Markdown side alone.
+The Vite plugin and `fromUrl` take options for the rest: `resolveUrl` rewrites links, `fences` draws a fenced block yourself (for diagrams or math; it can add its own entries to the outline), and `highlight` colours code. They are in [`render.d.ts`](render.d.ts), along with `renderDoc` for using the Markdown side alone.
 
 ## Text you didn't write
 

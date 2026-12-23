@@ -13,6 +13,13 @@ export type Doc = {
   minutes: number;
 };
 
+export type FenceTools = {
+  /** Add an outline entry and get its id, for the element it points at. Level 2 unless said. */
+  heading: (text: string, at?: { level?: number; id?: string }) => string;
+  /** Returns the HTML as it is and leaves its words out of the reading time: for what may never be opened. */
+  unread: (html: string) => string;
+};
+
 export type RenderOptions = {
   /**
    * Keep raw HTML in the Markdown. Off by default: tags show as text. Turn it on
@@ -26,8 +33,9 @@ export type RenderOptions = {
   /**
    * Draw a fenced block yourself, by language: `{ mermaid: (code) => html }`.
    * The result is used as it is, so escape anything that came from the text.
+   * A block can put entries of its own in the outline with `tools.heading`.
    */
-  fences?: Record<string, (code: string) => string>;
+  fences?: Record<string, (code: string, tools: FenceTools) => string>;
   /** Colour a code block. Return HTML, or undefined to leave it plain. */
   highlight?: (code: string, lang: string) => string | undefined;
   /** Default 220. */
