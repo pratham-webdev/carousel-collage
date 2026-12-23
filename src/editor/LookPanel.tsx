@@ -33,11 +33,11 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
     el?.kind === "photo" ? { blobId: el.blobId, takenAt: el.takenAt, ...el.fit } : fills[id];
   const [today] = useState(() => wallClock(Date.now()));
   const look = isPhotoLook(el?.look) ? el.look : undefined;
-  // An older version shows as its current entry, which then keeps drawing what the photo has.
+  // An older version shows as its current entry; tapping that moves the photo to the current one.
   const chosen = menuLook(look);
   const failed = useSyncExternalStore(subscribe, () => !!look && !!fill && hasFailed(lookId(fill.blobId, look)));
   const ready = useSyncExternalStore(subscribe, () => !look || !fill || hasPreview(lookId(fill.blobId, look)));
-  const thumbs = useThumbs(el, fill, look);
+  const { thumbs, retry } = useThumbs(el, fill);
 
   // The row scrolls: open it with the chosen look in sight.
   useLayoutEffect(() => {
@@ -65,8 +65,8 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
       <div className="look-row" role="radiogroup" aria-label="Film look" ref={row}>
         {[undefined, ...MENU_LOOKS].map((name) => {
           const on = name ? name === chosen : !look;
-          const shown = name && on ? look : name;
-          const busy = !!shown && !(on && failed) && !thumbs.failed && (!thumbs[shown] || (on && !ready));
+          // Waiting: for its thumbnail, or for the photo in the chosen look. A thumbnail that failed is null.
+          const busy = !!name && !(on && failed) && (thumbs[name] === undefined || (on && !ready));
           return (
             <button
               key={name ?? "off"}
@@ -78,13 +78,14 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
               onClick={() => {
                 tick();
                 // A look that couldn't be made gets another try.
-                const again = !!shown && hasFailed(lookId(fill.blobId, shown));
-                if (again) retryPreview(lookId(fill.blobId, shown));
-                if (!on) setLook([id], name);
-                else if (shown && LOOK_KIND[shown] === "sunburn" && !again) newLeak(id);
+                const again = !!name && hasFailed(lookId(fill.blobId, name));
+                if (again) retryPreview(lookId(fill.blobId, name));
+                if (name && thumbs[name] === null) retry(name);
+                if (name !== look) setLook([id], name);
+                else if (name && LOOK_KIND[name] === "sunburn" && !again) newLeak(id);
               }}
             >
-              <Thumb thumbs={thumbs} look={shown} el={el} photo={fill.blobId} />
+              <Thumb thumbs={thumbs} look={name} el={el} photo={fill.blobId} />
               <span>{name ? LOOK_LABELS[name] : "Off"}</span>
             </button>
           );
@@ -110,23 +111,43 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
 }
 
 /** The cropped photo, plain and in each look, small. Kept only while the drop-up is open. */
-type Thumbs = { plain?: HTMLCanvasElement; failed?: boolean } & Partial<Record<PhotoLook, CanvasImageSource>>;
+type Thumbs = { plain?: HTMLCanvasElement } & Partial<Record<PhotoLook, CanvasImageSource | null>>;
+/** One opening of the menu on one crop of a photo. */
+type Job = { gone: boolean; made: ImageBitmap[]; plain?: HTMLCanvasElement };
 
-/** The menu's looks, and the older one the photo has, if any. */
-function useThumbs(el: PhotoElement | PhotoFrameElement | undefined, fill: PhotoFill | undefined, has: PhotoLook | undefined): Thumbs {
+function useThumbs(el: PhotoElement | PhotoFrameElement | undefined, fill: PhotoFill | undefined) {
   const [thumbs, setThumbs] = useState<Thumbs>({});
+  const current = useRef<Job>({ gone: true, made: [] });
   const blobId = fill?.blobId;
   const { zoom, offsetX, offsetY, rotation } = fill ?? {};
   const aspect = el ? el.box.w / el.box.h : 1;
 
+  /** Each look on its own: one that fails, or is slow to fetch its table, leaves the others be. */
+  const make = async (job: Job, name: PhotoLook) => {
+    try {
+      const source = await createImageBitmap(job.plain!);
+      const result = await imageWorker().look(transfer(source, [source]), name);
+      if (job.gone) return result.close();
+      job.made.push(result);
+      setThumbs((t) => ({ ...t, [name]: result }));
+    } catch (err) {
+      console.warn(`No ${name} thumbnail`, err);
+      if (!job.gone) setThumbs((t) => ({ ...t, [name]: null }));
+    }
+  };
+  const retry = (name: PhotoLook) => {
+    setThumbs((t) => ({ ...t, [name]: undefined }));
+    void make(current.current, name);
+  };
+
   useEffect(() => {
     if (!blobId) return;
-    let gone = false;
-    const made: ImageBitmap[] = [];
+    const job: Job = { gone: false, made: [] };
+    current.current = job;
     setThumbs({});
     void (async () => {
       const stored = await db.photos.get(blobId);
-      if (!stored || gone) return;
+      if (!stored || job.gone) return;
       const photo = await createImageBitmap(stored.thumb);
       // Crop as the frame does, then take the middle of that at the thumbnail's shape.
       const plain = document.createElement("canvas");
@@ -143,51 +164,22 @@ function useThumbs(el: PhotoElement | PhotoFrameElement | undefined, fill: Photo
       g.scale(p.scale, p.scale);
       g.drawImage(photo, -photo.width / 2, -photo.height / 2);
       photo.close();
-      if (gone) return;
+      if (job.gone) return;
+      job.plain = plain;
       setThumbs({ plain });
-      // One at a time; each fills in as it's ready.
-      for (const name of MENU_LOOKS) {
-        const source = await createImageBitmap(plain);
-        const result = await imageWorker().look(transfer(source, [source]), name);
-        if (gone) return result.close();
-        made.push(result);
-        setThumbs((t) => ({ ...t, [name]: result }));
-      }
+      for (const name of MENU_LOOKS) void make(job, name);
     })().catch((err) => {
       console.warn("No look thumbnails", err);
-      setThumbs((t) => ({ ...t, failed: true }));
+      if (!job.gone) setThumbs(Object.fromEntries(MENU_LOOKS.map((name) => [name, null])));
     });
     return () => {
-      gone = true;
-      for (const bitmap of made) bitmap.close();
+      job.gone = true;
+      for (const bitmap of job.made) bitmap.close();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blobId, zoom, offsetX, offsetY, rotation, aspect]);
 
-  // An older look is made too, to show on its entry. Apart, so that leaving it doesn't remake the rest.
-  const older = has && menuLook(has) !== has && menuLook(has) ? has : undefined;
-  const { plain } = thumbs;
-  useEffect(() => {
-    if (!older || !plain) return;
-    let gone = false;
-    let made: ImageBitmap | undefined;
-    void (async () => {
-      const source = await createImageBitmap(plain);
-      const result = await imageWorker().look(transfer(source, [source]), older);
-      if (gone) return result.close();
-      made = result;
-      setThumbs((t) => ({ ...t, [older]: result }));
-    })().catch((err) => {
-      console.warn("No look thumbnail", err);
-      setThumbs((t) => ({ ...t, failed: true }));
-    });
-    return () => {
-      gone = true;
-      made?.close();
-      setThumbs((t) => ({ ...t, [older]: undefined }));
-    };
-  }, [older, plain]);
-
-  return thumbs;
+  return { thumbs, retry };
 }
 
 /** One thumbnail: the pixels, then the look's overlay as on a frame one slide wide. */

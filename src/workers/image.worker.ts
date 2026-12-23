@@ -71,7 +71,8 @@ const tables = new Map<TableLook, Promise<Uint8Array>>();
 function colourTable(look: TableLook): Promise<Uint8Array> {
   let table = tables.get(look);
   if (!table) {
-    table = fetch(TABLES[look]).then(async (response) => {
+    // A request that hangs would hold up every look after it: give up, and let a tap try again.
+    table = fetch(TABLES[look], { signal: AbortSignal.timeout(20_000) }).then(async (response) => {
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (!response.ok || bytes.length !== TABLE_BYTES) throw new Error(`No colour table for ${look}`);
       return bytes;
