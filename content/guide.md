@@ -103,7 +103,15 @@ Tap the title at the top to rename a project. On the home screen, the **⋯** un
 
 **Slides**, at the bottom left, shows every slide. Tap one to go to it, **Add** a new one at the end, or remove the last.
 
-**Settings**, next to it, has light or dark mode and **Save as template**, which keeps your layout and leaves out the photos.
+**Settings**, next to it, has light or dark mode and **Save as template**.
+
+## Save and send your templates
+
+**Save as template** shows your carousel with the photos faint. They are left out; tap one to keep it in the template. Then **Save template**. If you started from one of your own templates, you can also **Replace** it.
+
+A saved template works like the others: its pieces stay where you put them, and empty frames and shapes fill on a tap.
+
+You find it under **Yours** on the Templates page. **⋯** renames it, deletes it or sends it as a file. The file holds the layout, your words and the photos you kept, without when or where they were taken. To use one you were sent, tap **Open a template file**, look at it, then **Add to Templates**.
 
 ## Export and post
 

@@ -140,9 +140,7 @@ export function ReceiveSheet({ read, onClose, onAdded }: { read: ReadTemplate; o
     <BottomSheet label="Add this template?" onClose={onClose}>
       <div className="tpl-sheet">
         <h2>Add this template?</h2>
-        <TemplatePicture doc={template} fills={template.kept ?? {}} photoOf={photoOf} style={GREY}>
-          <Ticks template={template} />
-        </TemplatePicture>
+        <TemplatePicture doc={template} fills={template.kept ?? {}} photoOf={photoOf} style={GREY} />
         <div>
           <strong className="tpl-name">{template.name}</strong>
           <p className="muted tpl-hint">

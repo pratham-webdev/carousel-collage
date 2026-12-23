@@ -37,9 +37,15 @@ export function SaveTemplateSheet({ onClose, onSaved }: { onClose: () => void; o
     void db.templates.toArray().catch(() => []).then((all) => {
       const found = all.find((t) => t.id === from);
       setTarget(found);
+      // What that template keeps is still ticked, so Replace doesn't drop it unasked.
+      const kept = photos.filter((e) => {
+        const blobId = e.kind === "photo" ? e.blobId : fills[e.id]?.blobId;
+        return found?.kept?.[e.id]?.blobId === blobId;
+      });
+      if (kept.length) setKeep((prev) => new Set([...prev, ...kept.map((e) => e.id)]));
       if (!typed.current) setName(freeName(found?.name ?? meta.name, all.map((t) => t.name)));
     });
-  }, [meta]);
+  }, [meta, photos, fills]);
 
   const save = async (replace?: StoredTemplate) => {
     if (busy.current) return;

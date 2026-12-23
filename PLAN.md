@@ -136,7 +136,7 @@ type Element =
       fill?: string; stroke?: { width: number; color: string } };
 ```
 
-A `photo` element is only used in projects. Saving a project as a template turns each `photo` into an empty `photoFrame` with the same box.
+A `photo` element is only used in projects. Saving a project as a template turns each `photo` into an empty `photoFrame` with the same box, and each shape you added that could hold a photo likewise. The photos you choose to keep are listed by frame in `kept`. Nothing saved keeps `added`: it is all the template's own.
 
 ### Project
 
@@ -174,7 +174,8 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - **Guide and article** (`/docs/guide`, `/docs/story`): written in Markdown in `content/`, turned into HTML at build time by `packages/docs-reader` (made to be reused in other projects), and shown in its reader, with callouts and an outline that follows the scroll. The story page is the **development diary**: one `timeline` block in `content/story.md`, drawn by `src/diary/` (big points open full screen, the rest unfold in place). Its pictures are in `public/docs/diary/`, with 168 px copies in `thumb/`. `scripts/shoot-docs.cjs` retakes the pictures.
 
 ### 5.2 Template picker
-- Each card shows the whole carousel, with slide breaks as ticks below it, and opens on a tap. One-slide templates sit two across; your own come first.
+- Each card shows the whole carousel, with slide breaks as ticks below it, and opens on a tap. One-slide templates sit two across.
+- **Yours** comes first, under its own heading: your saved templates, with dashed slide lines. **⋯** on one renames it, sends it as a file or deletes it (asked first), and **Open a template file** takes one in.
 - One row of filters: slide count, Film, Yours. Search (behind its icon) finds names, tags and shapes.
 - The home screen shows three of them as ready-made pictures (`src/app/featured/`, redrawn by `scripts/shoot-featured.cjs`), so it never loads the canvas code.
 - A saved carousel too long to show whole keeps a readable height and scrolls sideways.
@@ -201,7 +202,9 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 ### 5.4 Template editor
 - Same canvas, placing empty **photo frames** plus text, stickers and shapes. Snap to slide edges, centres and a grid.
 - Save as template. Import and export template JSON, so templates live in this repo under `/templates/*.json` and ship with the app.
-- "Save as template" from any project, including freeform: photos become empty frames.
+- "Save as template" from any project, including freeform: a sheet shows the carousel with your photos faint, and tapping one keeps it. The name is filled in. From a carousel made with one of your templates, **Save as new** comes first and **Replace** second.
+- Kept photos are ordinary stored photos. The clean-up counts them, in a transaction that includes the templates, and backups hold them.
+- **Template files** (`src/storage/templateFile.ts`): JSON with the kept photos inside, named `.txt` and typed `text/plain`, because Android's share sheet turns `.json` away. It leaves out when a photo was taken, its date stamp, and all hidden data in the picture (`src/photos/imageBytes.ts`). An opened file is treated as hostile: its size is checked before it is read, each picture's size before it is decoded, only known fields with bounded values are copied, everything gets new ids, and nothing is stored until **Add to Templates**.
 
 ### 5.5 Export
 - **Export opens a preview**, full screen: the slides swipe in a plain post frame of our own, with a counter and dots. Drawing the slides starts at once (never before), one at a time into JPEG blobs (quality 0.92).
@@ -333,7 +336,7 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
    - Call `navigator.storage.persist()`. Installed PWAs are usually granted it on Chrome.
    - Chrome can still clear data under storage pressure, and clearing site data or uninstalling deletes everything.
    - So **"Back up everything" (a .zip of JSON and photo blobs) and "Restore a backup" arrive with persistence (M2), not at the end.**
-   - **Photo cleanup:** when the home screen opens, and after deleting a project, photos that no project refers to are deleted. Open editors (whose undo history may still need a photo) and running imports hold a shared Web Lock, in any tab, and cleanup is skipped while one does. This mark-and-sweep is simpler than reference counts and just as safe.
+   - **Photo cleanup:** when the home screen opens, and after deleting a project, photos that no project, draft or saved template refers to are deleted. Open editors (whose undo history may still need a photo) and running imports hold a shared Web Lock, in any tab, and cleanup is skipped while one does. This mark-and-sweep is simpler than reference counts and just as safe.
 
 ---
 

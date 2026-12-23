@@ -128,14 +128,13 @@ async function saving(browser, scheme, width) {
   ok((await p.getByLabel('Template name').inputValue()) === 'Prints on a view 2', 'with a free name', await p.getByLabel('Template name').inputValue());
   f = await fits(p);
   ok(!f.bad.length && !f.wide, 'both buttons fit', f);
+  ok((await (await camera()).getAttribute('aria-pressed')) === 'true' && (await p.locator('button.tpl-keep[aria-pressed="true"]').count()) === 1, 'the photo you kept is still ticked');
   await shot('save-again');
   await p.getByRole('button', { name: /^Replace/ }).tap();
   await wait(900);
   saved = await rows('templates');
-  ok(saved.length === 1 && saved[0].id === first.id && saved[0].name === first.name && saved[0].createdAt === first.createdAt && !saved[0].kept, 'Replace keeps its name and place', saved);
-  // Keep the camera's photo again, and save as new.
+  ok(saved.length === 1 && saved[0].id === first.id && saved[0].name === first.name && saved[0].createdAt === first.createdAt && JSON.stringify(saved[0].kept) === JSON.stringify(first.kept), 'Replace keeps its name, its place and the kept photo', saved);
   await openSheet();
-  await (await camera()).tap();
   await p.getByRole('button', { name: 'Save as new' }).tap();
   await wait(900);
   saved = await rows('templates');
@@ -157,8 +156,8 @@ async function sending(browser, scheme) {
   const { p, wait, rows, shot, picker, state } = t;
   await p.evaluate(async () => {
     const all = await window.__collage.db.templates.toArray();
-    await window.__collage.db.templates.bulkDelete(all.filter((x) => !x.kept).map((x) => x.id));
-    const a = all.find((x) => x.kept);
+    const a = all.find((x) => x.name === 'Prints on a view 2');
+    await window.__collage.db.templates.bulkDelete(all.filter((x) => x !== a).map((x) => x.id));
     // The one left keeps the camera's photo and stamps it.
     a.elements.filter((e) => a.kept?.[e.id]).forEach((e) => { e.stamp = true; });
     await window.__collage.db.templates.put(a);
