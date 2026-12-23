@@ -109,7 +109,7 @@ export function LayersPanel({ focusOnOpen, onShow }: {
 
   /** Move the row at `from` to `to`: one step of undo. `button` keeps the focus. */
   const move = (from: number, to: number, button: HTMLElement | null = null) => {
-    const target = anchorFor(rows, from, to);
+    const target = anchorFor(rows, from, to, mode === "template" ? doc.elements.at(-1)?.id : undefined);
     if (!target) return;
     refocus.current = button;
     remember();

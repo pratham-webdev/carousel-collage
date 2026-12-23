@@ -45,18 +45,20 @@ type Props = {
   leak?: number;
   /** When to stamp the frame with the date, ms. Left out for no stamp. */
   date?: number;
+  /** Width of the frame's border: the stamp keeps inside it. */
+  border?: number;
 };
 
 const insideFrame = (shape: Props["shape"], w: number, h: number, radius: number, path?: string) =>
   shape === "path" && path ? insidePath(path) : insideShape(shape, w, h, radius);
 
 /** Whether a frame has room for a date stamp with digits that can be read. */
-export function stampFits({ box, shape, radius, path, date }: Pick<Props, "box" | "shape" | "radius" | "path"> & { date: number }) {
-  return !!stampLayout(box, shape, dateText(date), insideFrame(shape, box.w, box.h, radius, path));
+export function stampFits({ box, shape, radius, path, date, border }: Pick<Props, "box" | "shape" | "radius" | "path" | "border"> & { date: number }) {
+  return !!stampLayout(box, shape, dateText(date), insideFrame(shape, box.w, box.h, radius, path), border);
 }
 
 /** What a photo's look and date stamp draw over its frame. */
-export function FrameOverlay({ id, photo, box, shape, radius, path, look, leak, date }: Props) {
+export function FrameOverlay({ id, photo, box, shape, radius, path, look, leak, date, border }: Props) {
   const { w, h } = box;
   const inside = useMemo(() => insideFrame(shape, w, h, radius, path), [shape, path, w, h, radius]);
   return (
@@ -71,7 +73,7 @@ export function FrameOverlay({ id, photo, box, shape, radius, path, look, leak, 
             const stamp = () => {
               if (date === undefined) return;
               const text = dateText(date);
-              const place = stampLayout(box, shape, text, inside);
+              const place = stampLayout(box, shape, text, inside, border);
               if (place) drawStamp(g, text, place);
             };
             // A look puts the stamp under its grain; with "film" or no look it goes on top.

@@ -1,6 +1,7 @@
 import { migrateProject } from "../model/migrate";
 import { newFill } from "../model/photoFit";
-import type { Project } from "../model/types";
+import { putPhoto } from "../model/shapes";
+import type { Project, ProjectMode } from "../model/types";
 import type { ImportedPhoto } from "../photos/importPhoto";
 import { exifDate, wallClock } from "../photos/exifDate";
 import { db, type StoredPhoto } from "../storage/db";
@@ -75,7 +76,7 @@ async function oldPhotoDate(photo: StoredPhoto): Promise<number> {
   }
 }
 
-/** Where a photo goes: a template frame, or a slide of the canvas (0-based). */
+/** Where a photo goes: a frame, a shape or a photo to replace, or a slide of the canvas (0-based). */
 export type Place = { frameId: string } | { slide?: number };
 
 /** Photos picked together. They share one undo step, unless something else is changed in between. */
@@ -101,13 +102,20 @@ export function placePhoto(projectId: string, photo: ImportedPhoto, place: Place
   return inOrder(async () => {
     const frameId = "frameId" in place ? place.frameId : null;
     const slide = "slide" in place ? place.slide : undefined;
-    const newElements = (doc: Project["doc"]) =>
-      layoutNewPhotos(doc, [{ blobId: photo.id, width: photo.width, height: photo.height, takenAt: photo.takenAt }], slide);
+    const newElements = (doc: Project["doc"], mode: ProjectMode) =>
+      layoutNewPhotos(doc, [{ blobId: photo.id, width: photo.width, height: photo.height, takenAt: photo.takenAt }], slide, mode);
+    /** What it was for was deleted or undone meanwhile: drop it, and don't keep the file. */
+    const gone = async (doc: Project["doc"]) => {
+      if (!frameId || doc.elements.some((el) => el.id === frameId)) return false;
+      await db.photos.delete(photo.id);
+      return true;
+    };
 
     const store = useEditorStore.getState();
     if (store.meta.id === projectId) {
-      const added = frameId ? [] : newElements(store.doc);
-      inBatch(batch, () => (frameId ? store.commitFill(frameId, newFill(photo.id, photo.takenAt)) : store.addElements(added, false)));
+      if (await gone(store.doc)) return null;
+      const added = frameId ? [] : newElements(store.doc, store.meta.mode);
+      inBatch(batch, () => (frameId ? store.putPhoto(frameId, newFill(photo.id, photo.takenAt)) : store.addElements(added, false)));
       if (autosavedId !== projectId) {
         await keepDraft(projectId);
         const { doc, fills } = useEditorStore.getState();
@@ -119,13 +127,11 @@ export function placePhoto(projectId: string, photo: ImportedPhoto, place: Place
     await keepDraft(projectId);
     const stored = await getProject(projectId);
     if (!stored) return null; // deleted meanwhile
-    const { doc, fills } = migrateProject(stored);
-    await updateProject(
-      projectId,
-      frameId
-        ? { fills: { ...fills, [frameId]: newFill(photo.id, photo.takenAt) } }
-        : { doc: { ...doc, elements: [...doc.elements, ...newElements(doc)] } },
-    );
+    const { doc, fills, mode } = migrateProject(stored);
+    if (await gone(doc)) return null;
+    const added = () => newElements(doc, mode).map((el) => (mode === "template" ? { ...el, added: true } : el));
+    const next = frameId ? putPhoto(doc, fills, frameId, newFill(photo.id, photo.takenAt)) : { doc: { ...doc, elements: [...doc.elements, ...added()] } };
+    if (next) await updateProject(projectId, next);
     return null;
   });
 }

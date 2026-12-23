@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxBounds, canvasSize, elementsOutside, overlapsRange, slideHeight } from "./geometry";
+import { boxBounds, canvasSize, elementsOutside, overlapsRange, slideHeight, inBox } from "./geometry";
 import type { Element } from "./types";
 
 describe("canvas size", () => {
@@ -49,5 +49,15 @@ describe("overlapsRange", () => {
     expect(overlapsRange(0, 100, 100, 200)).toBe(true);
     expect(overlapsRange(0, 99, 100, 200)).toBe(false);
     expect(overlapsRange(250, 300, 100, 200)).toBe(false);
+  });
+});
+
+describe("inBox", () => {
+  const box = { x: 100, y: 100, w: 200, h: 40, rotation: 90 };
+  it("follows the box as it is turned, with a margin if asked", () => {
+    expect(inBox(box, { x: 200, y: 30 })).toBe(true);
+    expect(inBox(box, { x: 290, y: 120 })).toBe(false);
+    expect(inBox(box, { x: 230, y: 120 })).toBe(false);
+    expect(inBox(box, { x: 230, y: 120 }, 0, 15)).toBe(true);
   });
 });

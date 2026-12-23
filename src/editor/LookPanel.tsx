@@ -57,6 +57,7 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
       radius: el.kind === "photoFrame" ? (el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0) : (el.cornerRadius ?? 0),
       path: el.kind === "photoFrame" ? el.svgPath : undefined,
       date: fill.takenAt ?? today,
+      border: el.border?.width,
     });
 
   return (

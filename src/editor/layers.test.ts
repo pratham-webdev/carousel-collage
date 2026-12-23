@@ -30,20 +30,18 @@ describe("the list of a slide", () => {
     expect(slide([item("touch", 980)], 1)).toEqual([]);
   });
 
-  it("leaves a template's shapes out, and keeps its frames and text", () => {
+  it("in a template lists your additions and the frames, not its own lettering or shapes", () => {
     const box = { x: 0, y: 0, w: 10, h: 10, rotation: 0 };
-    const all: Element[] = [
-      item("s", 0),
-      { kind: "photoFrame", id: "f", shape: "rect", box },
-      { kind: "text", id: "t", text: "Hi", box, size: 20, color: "#000000", align: "left", font: { family: "Inter", weight: 400, style: "normal" } },
-    ];
-    expect(ids(itemsOnSlide(doc(all), 0, "template"))).toEqual(["t", "f"]);
-    expect(all.map((e) => isListed(e, "freeform"))).toEqual([true, true, true]);
+    const text = (id: string): Element => ({ kind: "text", id, text: "Hi", box, size: 20, color: "#000000", align: "left", font: { family: "Inter", weight: 400, style: "normal" } });
+    const all: Element[] = [item("s", 0), { kind: "photoFrame", id: "f", shape: "rect", box }, text("t"), { ...item("mine", 0), added: true }, { ...text("words"), added: true }];
+    expect(ids(itemsOnSlide(doc(all), 0, "template"))).toEqual(["words", "mine", "f"]);
+    expect(all.map((e) => isListed(e, "freeform"))).toEqual([true, true, true, true, true]);
   });
 
-  it("can be reordered only outside templates", () => {
+  it("reorders everything in your own carousel, and only additions in a template", () => {
     expect(canReorder(item("a", 0), "freeform")).toBe(true);
     expect(canReorder(item("a", 0), "template")).toBe(false);
+    expect(canReorder({ ...item("a", 0), added: true }, "template")).toBe(true);
   });
 });
 
@@ -119,5 +117,22 @@ describe("in the store", () => {
     expect(history().pastStates).toHaveLength(0);
     store().loadProject(project());
     expect(store().layersSlide).toBeNull();
+  });
+});
+
+describe("an addition in a template", () => {
+  const box = { x: 0, y: 0, w: 100, h: 100, rotation: 0 };
+  const frame: Element = { kind: "photoFrame", id: "f", shape: "rect", box };
+  const lettering = item("lettering", 0);
+  const mine: Element = { ...item("mine", 0), added: true };
+
+  it("can go under the template's own lettering, and back over all of it", () => {
+    const rows = itemsOnSlide(doc([frame, lettering, mine]), 0, "template");
+    const down = anchorFor(rows, 0, 1)!;
+    const under = reorder([frame, lettering, mine], "mine", down.anchorId, down.side);
+    expect(ids(under)).toEqual(["mine", "f", "lettering"]);
+    const listed = itemsOnSlide(doc(under), 0, "template");
+    const up = anchorFor(listed, 1, 0, under.at(-1)!.id)!;
+    expect(ids(reorder(under, "mine", up.anchorId, up.side))).toEqual(["f", "lettering", "mine"]);
   });
 });

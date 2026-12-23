@@ -39,3 +39,40 @@ describe("layoutNewPhotos", () => {
     expect(els[3].box.x).toBe(els[0].box.x + 48);
   });
 });
+
+describe("extra photos in a template", () => {
+  const extras = (n: number, from = 1, elements: Template["elements"] = []) =>
+    layoutNewPhotos(doc(elements), Array.from({ length: n }, (_, i) => ({ blobId: `p${i}`, width: 3000, height: 4000 })), from, "template");
+  const slideOf = (el: { box: { x: number; w: number } }) => Math.floor((el.box.x + el.box.w / 2) / 1080);
+  const inside = (el: { box: { x: number; y: number; w: number; h: number } }) =>
+    el.box.x >= slideOf(el) * 1080 && el.box.x + el.box.w <= (slideOf(el) + 1) * 1080 && el.box.y >= 0 && el.box.y + el.box.h <= 1350;
+
+  it("fit within 454 wide and 0.42 of the slide's height, keeping their shape", () => {
+    const [tall] = extras(1);
+    expect(tall.box.h).toBeLessThanOrEqual(1350 * 0.42 + 0.5);
+    expect(tall.box.w / tall.box.h).toBeCloseTo(3 / 4, 2);
+    const [wide] = layoutNewPhotos(doc(), [{ blobId: "w", width: 4000, height: 1000 }], 0, "template");
+    expect(wide.box.w).toBe(454);
+  });
+
+  it("go on the slide in view, each 56 further on", () => {
+    const [a, b, c] = extras(3);
+    expect([a, b, c].map(slideOf)).toEqual([1, 1, 1]);
+    expect([b.box.x - a.box.x, b.box.y - a.box.y, c.box.x - b.box.x]).toEqual([56, 56, 56]);
+  });
+
+  it("carry on to the next slides after five, then start the steps again", () => {
+    const els = extras(17);
+    expect(els.map(slideOf)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 1, 1]);
+    expect(els[5].box.x - 1080).toBe(els[0].box.x);
+    expect(els[15].box.x).toBe(els[0].box.x);
+    expect(els.every(inside)).toBe(true);
+  });
+
+  it("count the ones already there, and no template frames", () => {
+    const frame = { kind: "photoFrame" as const, id: "f", shape: "rect" as const, box: { x: 1080, y: 0, w: 1080, h: 1350, rotation: 0 } };
+    const [first] = extras(1, 1, [frame]);
+    const [second] = extras(1, 1, [frame, first]);
+    expect(second.box.x - first.box.x).toBe(56);
+  });
+});

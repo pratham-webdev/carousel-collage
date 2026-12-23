@@ -1,4 +1,4 @@
-export type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | "film" | "slides" | "settings" | null;
+export type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "crop" | "film" | "slides" | "settings" | null;
 
 /** The open menu, the selection it was opened for, and whether it shows the colour picker. */
 export type MenuOpen = { menu: Menu; for: string | null; picker: boolean };

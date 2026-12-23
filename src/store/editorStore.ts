@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
-import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside } from "../model/geometry";
+import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside, keepOnCanvas } from "../model/geometry";
 import { resetFill } from "../model/photoFit";
+import { putPhoto, readingOrder, reshape, takePhoto } from "../model/shapes";
 import { reorder, type Side } from "../editor/layers";
 import { menuLook } from "../photos/looks";
 import type { Background, Box, Element, PhotoElement, PhotoFrameElement, PhotoFill, PhotoFit, PhotoLook, Project, ProjectMode, Template } from "../model/types";
@@ -44,6 +45,10 @@ export type EditorState = {
   commitBox: (id: string, box: Partial<Box>) => void;
   /** Set (or clear, with null) the photo in a frame. One undo step. */
   commitFill: (frameId: string, fill: PhotoFill | null) => void;
+  /** Put a photo in a frame or a shape, or replace the photo of one you added. One undo step. */
+  putPhoto: (id: string, photo: PhotoFill) => void;
+  /** Take a frame's photo out; a frame made from a shape turns back into it. One undo step. */
+  takePhoto: (id: string) => void;
   /** Set several fills at once (auto-fill). One undo step. */
   commitFills: (fills: Record<string, PhotoFill>) => void;
   select: (id: string | null) => void;
@@ -177,7 +182,9 @@ export const useEditorStore = create<EditorState>()(
         let changed = false;
         const elements = doc.elements.map((el) => {
           if (el.id !== id) return el;
-          const box = { ...el.box, ...patch };
+          let box = { ...el.box, ...patch };
+          // Only once it is moved or resized: what an old project left further out stays.
+          if (box.x !== el.box.x || box.y !== el.box.y || box.w !== el.box.w || box.h !== el.box.h) box = keepOnCanvas(box, doc);
           if (
             box.x === el.box.x && box.y === el.box.y && box.w === el.box.w &&
             box.h === el.box.h && box.rotation === el.box.rotation
@@ -185,7 +192,7 @@ export const useEditorStore = create<EditorState>()(
             return el;
           }
           changed = true;
-          return { ...el, box } as Element;
+          return reshape({ ...el, box } as Element);
         });
         if (changed) set({ doc: { ...doc, elements } });
       },
@@ -201,6 +208,18 @@ export const useEditorStore = create<EditorState>()(
         }
         if (current && sameFill(current, fill)) return;
         set({ fills: { ...fills, [frameId]: fill } });
+      },
+
+      putPhoto: (id, photo) => {
+        const { doc, fills } = get();
+        const next = putPhoto(doc, fills, id, photo);
+        if (next) set(next);
+      },
+
+      takePhoto: (id) => {
+        const { doc, fills, meta, cropId } = get();
+        const next = takePhoto(doc, fills, id, meta.mode);
+        if (next) set({ ...next, cropId: cropId === id ? null : cropId });
       },
 
       commitFills: (next) => {
@@ -235,7 +254,10 @@ export const useEditorStore = create<EditorState>()(
         const looks = new Map([[a, looked(fb)], [b, looked(fa)]]);
         const alike = fa.look === fb.look && fa.stamp === fb.stamp && fa.leak === fb.leak;
         const elements = alike ? doc.elements : doc.elements.map((e) => (looks.has(e.id) ? ({ ...e, ...looks.get(e.id) } as Element) : e));
-        set({ fills: next, doc: elements === doc.elements ? doc : { ...doc, elements } });
+        let after = { doc: elements === doc.elements ? doc : { ...doc, elements }, fills: next };
+        // A shape whose photo moved away is a shape again.
+        for (const id of [a, b]) if (!next[id]) after = takePhoto(after.doc, after.fills, id, get().meta.mode) ?? after;
+        set(after);
       },
 
       setEditingText: (id) => set({ editingTextId: id, selectedId: id ?? get().selectedId, cropId: null }),
@@ -244,8 +266,9 @@ export const useEditorStore = create<EditorState>()(
 
       addElements: (els, select = true) => {
         if (els.length === 0) return;
-        const { doc } = get();
-        set({ doc: { ...doc, elements: [...doc.elements, ...els] }, ...(select && { selectedId: els[els.length - 1].id }) });
+        const { doc, meta } = get();
+        const added = meta.mode === "template" ? els.map((el) => ({ ...el, added: true })) : els;
+        set({ doc: { ...doc, elements: [...doc.elements, ...added] }, ...(select && { selectedId: added[added.length - 1].id }) });
       },
 
       updateElement: (id, patch) => {
@@ -408,11 +431,9 @@ export function photoElements(state: Pick<EditorState, "doc" | "fills">): (Photo
   return state.doc.elements.filter((el) => el.kind === "photo" || (el.kind === "photoFrame" && !!state.fills[el.id])) as (PhotoElement | PhotoFrameElement)[];
 }
 
-/** Empty photo frames in drawing order. */
+/** Empty photo frames in reading order. */
 export function emptyFrameIds(state: Pick<EditorState, "doc" | "fills">): string[] {
-  return state.doc.elements
-    .filter((el) => el.kind === "photoFrame" && !state.fills[el.id])
-    .map((el) => el.id);
+  return readingOrder(state.doc.elements.filter((el) => el.kind === "photoFrame" && !state.fills[el.id])).map((el) => el.id);
 }
 
 function emptyDoc(): Template {

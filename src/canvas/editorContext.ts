@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type Konva from "konva";
-import type { Element, PhotoFill, PhotoFit } from "../model/types";
+import type { Element, PhotoFill, PhotoFit, ProjectMode } from "../model/types";
 
 /**
  * Callbacks from canvas nodes to the editor. Absent when rendering for export,
@@ -11,13 +11,13 @@ export type EditorHandlers = {
   onSelect: (id: string) => void;
   onDragBegin: (id: string) => void;
   onCommitMove: (id: string, x: number, y: number) => void;
-  /** Tap on a photo frame: open the picker if empty, select it if filled. */
+  /** Tap on a photo frame: open the picker if empty, else swap with it or select it. */
   onFrameTap: (frameId: string) => void;
   /** End of a pan/zoom/rotate gesture inside a frame: one undo step. */
   onCommitFill: (frameId: string, fill: PhotoFill) => void;
-  /** End of a crop gesture on a freeform photo: one undo step. */
+  /** End of a crop gesture on a photo you can move: one undo step. */
   onCommitFit: (id: string, fit: PhotoFit) => void;
-  /** Double-tap on a freeform photo: start adjusting its crop. */
+  /** Double-tap on a photo you can move: start adjusting its crop. */
   onEnterCrop: (id: string) => void;
   /** Double-tap on text: type into it. */
   onEditText: (id: string) => void;
@@ -27,8 +27,8 @@ export type EditorHandlers = {
   onDragSnap: (node: Konva.Node, el: Element) => void;
   /** The element whose photo is being panned/zoomed (gestures go to the photo, not the box). */
   adjustId: string | null;
-  /** Whether frames can be moved as boxes (freeform) or only filled (template). */
-  movable: boolean;
+  /** With each item's own mark, decides whether it can be moved (model/shapes.ts). */
+  mode: ProjectMode;
 };
 
 const Ctx = createContext<EditorHandlers | null>(null);

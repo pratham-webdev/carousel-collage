@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { useEditorStore } from "./editorStore";
 import type { Project, Template } from "../model/types";
 import { emptyFrameIds, photoElements } from "./editorStore";
+import { archPath } from "../model/shapes";
 
 const doc = (): Template => ({
   schemaVersion: 1, id: "t", name: "T", tags: [], slideCount: 2, aspect: "4:5",
@@ -119,7 +120,7 @@ describe("photo fills", () => {
 });
 
 describe("emptyFrameIds", () => {
-  it("lists frames without a photo, in drawing order", () => {
+  it("lists frames without a photo, in reading order", () => {
     const d = doc();
     d.elements = [
       { kind: "photoFrame", id: "f1", shape: "rect", box: { x: 0, y: 0, w: 1, h: 1, rotation: 0 } },
@@ -299,5 +300,93 @@ describe("swapping photos", () => {
     store().swapPhotos("a", "wide");
     expect(store().doc.elements.find((e) => e.id === "wide")).toMatchObject({ look: "film", stamp: true, leak: 1 });
     expect(store().fills.wide).toMatchObject({ blobId: "p1", zoom: 1, takenAt: 1234 });
+  });
+});
+
+describe("additions to a template", () => {
+  const box = { x: 500, y: 500, w: 300, h: 400, rotation: 0 };
+  const arch = () => ({ kind: "shape" as const, id: "arch", shape: "path" as const, outline: "arch" as const, svgPath: archPath(300, 400), fill: "#e0457b", box });
+  const fill = { blobId: "p1", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
+  const el = (id: string) => store().doc.elements.find((e) => e.id === id)!;
+
+  it("marks what you add, and nothing in your own carousel", () => {
+    store().addElements([arch()]);
+    expect(el("arch").added).toBe(true);
+    expect(el("a").added).toBeUndefined();
+    store().loadProject({ ...project(), mode: "freeform" });
+    store().addElements([arch()]);
+    expect(el("arch").added).toBeUndefined();
+  });
+
+  it("keeps the mark on a copy", () => {
+    store().addElements([arch()]);
+    const copy = store().duplicateElement("arch")!;
+    expect(el(copy).added).toBe(true);
+  });
+
+  it("puts a photo in a shape and takes it out, one step each", () => {
+    store().addElements([arch()]);
+    const shape = el("arch");
+    store().putPhoto("arch", fill);
+    expect(history().pastStates).toHaveLength(2);
+    expect(el("arch").kind).toBe("photoFrame");
+    expect(store().fills.arch).toEqual(fill);
+    store().takePhoto("arch");
+    expect(history().pastStates).toHaveLength(3);
+    expect(el("arch")).toEqual(shape);
+    expect(store().fills).toEqual({});
+    history().undo();
+    expect(el("arch").kind).toBe("photoFrame");
+    history().undo();
+    expect(el("arch")).toEqual(shape);
+  });
+
+  it("turns a shape back when its photo is moved away", () => {
+    store().addElements([arch()]);
+    store().addElements([{ kind: "photoFrame", id: "own", shape: "rect", box }]);
+    store().putPhoto("arch", fill);
+    store().swapPhotos("arch", "own");
+    expect(el("arch").kind).toBe("shape");
+    expect(store().fills).toEqual({ own: expect.objectContaining({ blobId: "p1" }) });
+  });
+
+  it("draws an arch again when it is resized", () => {
+    store().addElements([arch()]);
+    store().commitBox("arch", { w: 600 });
+    expect(el("arch")).toMatchObject({ svgPath: archPath(600, 400) });
+  });
+});
+
+describe("moving things off the canvas", () => {
+  const box = (id = "a") => store().doc.elements.find((e) => e.id === id)!.box;
+  const centre = () => [box().x + box().w / 2, box().y + box().h / 2];
+
+  it.each(["template", "freeform"] as const)("keeps the middle on the canvas (%s)", (mode) => {
+    store().loadProject({ ...project(), mode });
+    store().commitBox("a", { x: -900, y: 5000 });
+    expect(centre()).toEqual([0, 1350]);
+    store().commitBox("a", { x: 9000, y: -500, w: 400 });
+    expect(centre()).toEqual([2160, 0]);
+    store().commitBox("a", { w: 9000, h: 100 }); // bigger than the canvas is fine
+    expect(box().w).toBe(9000);
+  });
+
+  it("leaves what is already further out until it is moved", () => {
+    const far = doc();
+    far.elements[0].box = { x: -900, y: 0, w: 100, h: 100, rotation: 0 };
+    store().loadProject({ ...project(), doc: far });
+    store().commitBox("a", { x: -900, y: 0 });
+    store().commitBox("a", { rotation: 10 });
+    expect(box().x).toBe(-900);
+  });
+});
+
+describe("a photo for something that is gone", () => {
+  it("changes nothing, so redo stays", () => {
+    store().commitBox("a", { x: 50 });
+    history().undo();
+    store().putPhoto("gone", { blobId: "x", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 });
+    expect(store().fills).toEqual({});
+    expect(history().futureStates).toHaveLength(1);
   });
 });

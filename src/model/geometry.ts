@@ -36,6 +36,24 @@ export function boxBounds(box: Box) {
   return { minX: cx - hw, maxX: cx + hw, minY: cy - hh, maxY: cy + hh };
 }
 
+/** Whether a canvas point is in the box, turned as it is, or within the margins beside and above it. */
+export function inBox(box: Box, p: { x: number; y: number }, mx = 0, my = 0) {
+  const t = (-box.rotation * Math.PI) / 180;
+  const dx = p.x - box.x - box.w / 2;
+  const dy = p.y - box.y - box.h / 2;
+  return (
+    Math.abs(dx * Math.cos(t) - dy * Math.sin(t)) <= box.w / 2 + mx && Math.abs(dx * Math.sin(t) + dy * Math.cos(t)) <= box.h / 2 + my
+  );
+}
+
+/** The box moved as little as it takes to have its middle on the canvas, so it can't be lost off it. */
+export function keepOnCanvas(box: Box, doc: Pick<Template, "slideCount" | "aspect">): Box {
+  const { width, height } = canvasSize(doc);
+  const x = clamp(box.x + box.w / 2, 0, width) - box.w / 2;
+  const y = clamp(box.y + box.h / 2, 0, height) - box.h / 2;
+  return x === box.x && y === box.y ? box : { ...box, x, y };
+}
+
 /** Elements that would extend past a canvas of the given width (rpx). */
 export function elementsOutside(elements: Element[], width: number): Element[] {
   return elements.filter((el) => boxBounds(el.box).maxX > width + 0.5);

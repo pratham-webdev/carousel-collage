@@ -36,7 +36,7 @@ In your own layout:
 - **Ratio** keeps the proportions. Tap it to switch to **Free** and stretch the sides.
 - **Crop** lets you move and zoom the photo inside its box.
 
-In a template, tap a photo, then **Adjust** to move, zoom and straighten it inside its frame. **Replace** picks a new photo for the frame. **Swap** trades places with another photo: tap **Swap**, then the other one.
+In a template, tap a photo, then **Crop** to move, zoom and straighten it inside its frame. **Replace** picks a new photo for the frame. **Swap** trades places with another photo: tap **Swap**, then the other one.
 
 **Film**, in the same row, shows this photo in each look. Tap one and the canvas changes; **Off** brings back the original.
 
@@ -49,21 +49,32 @@ The colour in each comes from a model of real film, so it is gentle. A photo giv
 
 **Date stamp** adds the day the photo was taken, in orange, with any look or none. If the photo doesn't say, it uses the file's date. In a frame too small to read it in, the Film menu says so, and the date shows once the frame is bigger. If a look can't be made, the photo stays plain: tap the look to try again. **Use on all** shows when your other photos differ, and gives them the same look and stamp; each keeps its own date and leak. Your photo itself is never changed, and nothing else in its details, such as where it was taken, is read.
 
-![Adjusting a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
+![Cropping a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
 
 Drag an empty part of the canvas to move along the slides.
+
+## Add your own touches
+
+In any template you can add your own things on top. With nothing selected:
+
+- **Photos** fills the empty frames, in reading order; the number says how many are left. Any extra photos go on top of the slide you are looking at, a little apart, ready to move.
+- **Text** and **Shape** add words and shapes. **Background** changes the colour behind.
+
+What the template came with stays where it is. What you added can be moved, resized, turned, copied and deleted. Tap it first, then drag: a swipe over anything you haven't selected still moves along the slides. Once it is selected you can drag it even where a part of the template covers it.
+
+**Shapes hold photos**, in templates and in your own layouts. Add a rectangle, rounded corners, an oval or an arch, then tap **Photo**. **Crop**, **Film** and **Border** follow the outline. Under **More**, **Remove** takes the photo out and gives you the shape back. A line stays a line.
 
 ## See and reorder the layers
 
 **Layers**, beside the magnifying glass, lists what is on the slide you are looking at, with the front item at the top. Tap a row to select it, even one that is completely hidden behind something else. Swipe the canvas and the list follows to that slide.
 
-In your own layout you can also change the order: drag the dots on the right of a row, or tap the arrows on the selected row. An item that crosses onto another slide has one place in the order, so it moves there too. In a template the order is fixed: the list shows its frames and text, to select them.
+In your own layout you can also change the order: drag the dots on the right of a row, or tap the arrows on the selected row. An item that crosses onto another slide has one place in the order, so it moves there too. In a template, **Layers** appears once you have added something. It lists your additions and the frames; only your additions can be moved, and they can go behind the template's own pieces.
 
 ## Zoom in for detail
 
 - Tap the magnifying glass at the bottom to go in on whatever is selected. It turns into **Fit**, which brings the whole slide back.
 - With nothing selected, **pinch** the canvas to zoom, up to 300%, and drag to look around.
-- With something selected, a pinch resizes that instead, or zooms the photo in a template. Tap **Done** to let go of it first.
+- With something selected, a pinch resizes that instead, or zooms the photo in a template's own frame. Tap **Done** to let go of it first. In a template, something you added is resized only if a finger starts on it; a pinch elsewhere still zooms.
 
 On a computer, hold Ctrl and scroll. Photos can look a little soft up close. Your exports still use the originals.
 
