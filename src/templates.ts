@@ -15,7 +15,7 @@ import eightAndAWord1 from "../templates/eight-and-a-word-1.json";
 import backFromTheLab3 from "../templates/back-from-the-lab-3.json";
 import whoCameOver3 from "../templates/who-came-over-3.json";
 import dayTrip2 from "../templates/day-trip-2.json";
-import polaroid1 from "../templates/polaroid-1.json";
+import instantPrint1 from "../templates/instant-print-1.json";
 
 /** Templates bundled with the app (JSON files in /templates), in picker order. */
 const BUNDLED: Record<string, unknown> = {
@@ -25,7 +25,7 @@ const BUNDLED: Record<string, unknown> = {
   "who-came-over-3": whoCameOver3,
   // One-slide layouts sit two across in the picker, so they come in pairs
   "film-frame-1": filmFrame1,
-  "polaroid-1": polaroid1,
+  "instant-print-1": instantPrint1,
   "day-trip-2": dayTrip2,
   "good-things-3": goodThings3,
   "back-from-the-lab-3": backFromTheLab3,

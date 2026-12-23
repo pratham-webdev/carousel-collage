@@ -458,7 +458,7 @@ These were the first ideas. The library was redone in December 2026 around the p
 
 1. **Film strip:** 3 slides, a run of equal frames with a black border and sprocket-hole stickers.
 2. **Hero spill:** 2 slides, one large photo crossing the seam plus 2 small photos on slide 2.
-3. **Staggered polaroids:** 4 slides, rotated white-bordered frames placed across each seam.
+3. **Staggered instant prints:** 4 slides, rotated white-bordered frames placed across each seam.
 4. **Panorama + caption:** 3 slides, one full-bleed photo with a title in the middle of slide 1.
 5. **Grid diary:** 5 slides, a 2×3 grid on each slide with date text.
 6. **Circle spotlight:** 2 slides, a big circular frame centred on the seam.

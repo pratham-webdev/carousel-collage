@@ -16,7 +16,7 @@
   },
   "elements": [
     {"kind": "photoFrame", "id": "photo1", "box": {"x": 0, "y": 0, "w": 1500, "h": 1350, "rotation": 0}, "shape": "rect"},
-    {"kind": "text", "id": "title", "box": {"x": 1570, "y": 80, "w": 520, "h": 220, "rotation": 0}, "text": "Out on\nthe 9:40", "font": {"family": "Fraunces", "weight": 600, "style": "normal"}, "size": 94, "color": "#20302a", "align": "left", "letterSpacing": -1, "lineHeight": 1.08},
+    {"kind": "text", "id": "title", "box": {"x": 1570, "y": 50, "w": 520, "h": 220, "rotation": 0}, "text": "Out on\nthe 9:40", "font": {"family": "Fraunces", "weight": 600, "style": "normal"}, "size": 94, "color": "#20302a", "align": "left", "letterSpacing": -1, "lineHeight": 1.08},
     {"kind": "text", "id": "list", "box": {"x": 1570, "y": 350, "w": 520, "h": 330, "rotation": 0}, "text": "11:05  wrong path\n13:20  chips on the wall\n15:45  swam anyway\n18:02  last train home", "font": {"family": "DM Sans", "weight": 400, "style": "normal"}, "size": 40, "color": "#20302a", "align": "left", "lineHeight": 1.9},
     {"kind": "photoFrame", "id": "photo2", "box": {"x": 1570, "y": 730, "w": 520, "h": 540, "rotation": 0}, "shape": "rect"}
   ]

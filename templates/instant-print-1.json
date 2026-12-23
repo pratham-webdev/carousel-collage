@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "instant-print-1",
+  "name": "Instant print",
+  "tags": [
+    "1-slide",
+    "instant",
+    "simple"
+  ],
+  "slideCount": 1,
+  "aspect": "4:5",
+  "background": {
+    "type": "solid",
+    "color": "#dfe3dc"
+  },
+  "elements": [
+    {"kind": "shape", "id": "card", "box": {"x": 140, "y": 120, "w": 800, "h": 1070, "rotation": -2.5}, "shape": "rect", "fill": "#fdfcf8", "shadow": {"color": "rgba(30,34,32,0.28)", "blur": 46, "offsetY": 18}},
+    {"kind": "photoFrame", "id": "photo1", "box": {"x": 184.3, "y": 168.1, "w": 704, "h": 774, "rotation": -2.5}, "shape": "rect"},
+    {"kind": "text", "id": "caption", "box": {"x": 218, "y": 1004.5, "w": 680, "h": 110, "rotation": -2.5}, "text": "the good one", "font": {"family": "Caveat", "weight": 600, "style": "normal"}, "size": 88, "color": "#2c2f33", "align": "center", "lineHeight": 0.92}
+  ]
+}

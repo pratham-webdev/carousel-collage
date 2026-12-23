@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { findFamily } from "./fonts/loadFonts";
 import { dateText, stampLayout } from "./canvas/overlays";
 import { findEdges } from "./export/edgeCheck";
-import { boxBounds, canvasSize } from "./model/geometry";
+import { boxBounds, canvasSize, SLIDE_W } from "./model/geometry";
 import { MENU_LOOKS } from "./photos/looks";
 import { sampleNames, samplesFor } from "./render/samplePhotos";
 import { bundledTemplateIds, loadBundledTemplate } from "./templates";
@@ -11,7 +11,7 @@ import { bundledTemplateIds, loadBundledTemplate } from "./templates";
 describe("bundled templates", () => {
   it("offers sixteen layouts", () => {
     expect(bundledTemplateIds().length).toBeGreaterThanOrEqual(16);
-    expect(bundledTemplateIds()).toEqual(expect.arrayContaining(["back-from-the-lab-3", "who-came-over-3", "day-trip-2", "polaroid-1"]));
+    expect(bundledTemplateIds()).toEqual(expect.arrayContaining(["back-from-the-lab-3", "who-came-over-3", "day-trip-2", "instant-print-1"]));
   });
 
   // The picker puts one-slide cards two across: a lone one would leave a hole.
@@ -52,6 +52,20 @@ describe("bundled templates", () => {
       expect(e.box.w - (at.x + at.width) - e.border!.width, e.id).toBeGreaterThanOrEqual(8);
       expect(e.box.h - (at.y + at.size) - e.border!.width, e.id).toBeGreaterThanOrEqual(8);
     }
+  });
+
+  // A print or arch whose middle sits near a cut shows a face in two halves.
+  it.each(["back-from-the-lab-3", "who-came-over-3", "day-trip-2", "instant-print-1"])("%s keeps each frame's middle clear of the slide edges", (id) => {
+    const t = loadBundledTemplate(id)!;
+    const near: string[] = [];
+    for (const { id: frame, kind, box } of t.elements) {
+      // Wider than a slide: it fills most of both, as the sea in Day trip does.
+      if (kind !== "photoFrame" || box.w > SLIDE_W) continue;
+      const { minX, maxX } = boxBounds(box);
+      for (let edge = SLIDE_W; edge < canvasSize(t).width; edge += SLIDE_W)
+        if (minX < edge && maxX > edge && Math.abs(box.x + box.w / 2 - edge) < 120) near.push(frame);
+    }
+    expect(near).toEqual([]);
   });
 
   for (const id of bundledTemplateIds()) {
