@@ -18,7 +18,7 @@ Make one wide picture, split it into slides, and post it as a seamless Instagram
 
 To install it, open it in Chrome and choose **⋮ → Add to Home screen**.
 
-Read more in the app: [how to use it](https://pratham-webdev.github.io/carousel-collage/#/docs/guide), [how it works](https://pratham-webdev.github.io/carousel-collage/#/how-it-works) and [how it was built](https://pratham-webdev.github.io/carousel-collage/#/docs/story).
+Read more in the app: [how to use it](https://pratham-webdev.github.io/carousel-collage/#/docs/guide), [how it works](https://pratham-webdev.github.io/carousel-collage/#/how-it-works) and [the development diary](https://pratham-webdev.github.io/carousel-collage/#/docs/story).
 
 ## Develop
 
