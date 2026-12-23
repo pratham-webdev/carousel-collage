@@ -77,5 +77,10 @@ export function migrateProject(json: unknown): Project {
   if (p.mode !== "template" && p.mode !== "freeform") throw new Error(`Unknown project mode: ${String(p.mode)}`);
   if (typeof p.fills !== "object" || p.fills === null) throw new Error("Project needs fills");
   const doc = migrateTemplate(p.doc);
-  return { ...(p as unknown as Project), doc };
+  const project = { ...(p as unknown as Project), doc };
+  // Only answers to warnings: a damaged list is dropped, not the project.
+  if (project.okEdges !== undefined && !(Array.isArray(project.okEdges) && project.okEdges.every((k) => typeof k === "string"))) {
+    delete project.okEdges;
+  }
+  return project;
 }
