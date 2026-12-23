@@ -3,7 +3,7 @@ import { newFit } from "../model/photoFit";
 import type { Box, PhotoElement, Template } from "../model/types";
 import { uid } from "../store/editorStore";
 
-export type NewPhoto = { blobId: string; width: number; height: number };
+export type NewPhoto = { blobId: string; width: number; height: number; takenAt?: number };
 
 const FILL = 0.76; // a new photo takes up to 76% of a slide's width or height
 const STEP = 48; // offset when a slide already has photos
@@ -38,6 +38,6 @@ export function layoutNewPhotos(doc: Template, photos: NewPhoto[], from?: number
       h,
       rotation: 0,
     };
-    return { kind: "photo", id: uid(), box, blobId: p.blobId, fit: newFit() };
+    return { kind: "photo", id: uid(), box, blobId: p.blobId, fit: newFit(), ...(p.takenAt !== undefined && { takenAt: p.takenAt }) };
   });
 }

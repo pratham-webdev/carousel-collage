@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { showTurn } from "../canvas/turning";
-import { clampFill, MAX_ZOOM, newFill } from "../model/photoFit";
+import { clampFill, MAX_ZOOM, resetFill } from "../model/photoFit";
 import type { PhotoFit } from "../model/types";
 import { getPreview } from "../photos/photoCache";
 import { useEditorStore } from "../store/editorStore";
@@ -39,7 +39,7 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
     let next = { ...fit, ...patch };
     if (image) next = clampFill(next, el.box.w, el.box.h, image.width, image.height);
     if (isPhoto) commitFit(id, { zoom: next.zoom, offsetX: next.offsetX, offsetY: next.offsetY, rotation: next.rotation });
-    else commitFill(id, { ...next, blobId });
+    else commitFill(id, { ...fill, ...next, blobId });
   };
 
   const setRatio = (r: number | "original") => {
@@ -75,7 +75,7 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
       ) : (
         <div className="hint-row">
           <p className="dropup-hint">Drag to move, pinch to zoom</p>
-          <button className="btn" onClick={() => commitFill(id, newFill(blobId))} aria-label="Reset crop">Reset</button>
+          <button className="btn" onClick={() => fill && commitFill(id, resetFill(fill))} aria-label="Reset crop">Reset</button>
         </div>
       )}
     </DropUp>

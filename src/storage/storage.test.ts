@@ -1,3 +1,4 @@
+import { migrateTemplate } from "../model/migrate";
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadBundledTemplate } from "../templates";
@@ -136,6 +137,16 @@ describe("backup", () => {
 });
 
 describe("user templates", () => {
+  it("keeps the date stamp and leak, but not the photo's date", () => {
+    const doc = migrateTemplate({
+      schemaVersion: 1, id: "x", name: "x", slideCount: 1, aspect: "4:5", background: { type: "solid", color: "#000" },
+      elements: [{ kind: "photo", id: "p", blobId: "b", takenAt: 5, look: "sunburn", stamp: true, leak: 2, box: { x: 0, y: 0, w: 1, h: 1, rotation: 0 }, fit: { zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 } }],
+    });
+    const [frame] = templateFromDoc(doc, "mine").elements;
+    expect(frame).toMatchObject({ look: "sunburn", stamp: true, leak: 2 });
+    expect(frame).not.toHaveProperty("takenAt");
+  });
+
   it("turns freeform photos into empty frames with the same look", () => {
     const p = blankProject({ slideCount: 2, aspect: "1:1", background: { type: "solid", color: "#000000" } });
     p.doc.elements.push({
