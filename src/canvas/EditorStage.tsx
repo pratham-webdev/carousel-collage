@@ -13,7 +13,7 @@ import { showTurn, startTurn } from "./turning";
 import { SwapBadges } from "./SwapBadges";
 import { SlideGuides } from "./SlideGuides";
 import { snapBox } from "./snapping";
-import { withMeasuredHeight, wrappedLines } from "./textLayout";
+import { withMeasuredHeight } from "./textLayout";
 import { cornerHandles } from "./textHandles";
 import { tick } from "../ui/haptics";
 import { SELECT } from "./colors";
@@ -592,10 +592,10 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   const isLine = selected?.kind === "shape" && selected.shape === "line";
   const isText = selected?.kind === "text";
 
-  // Text drops the corner handles that would crowd a short box or sit on its letters.
+  // A short text box drops the corner handles that would crowd its letters.
   const textCorners =
     selected?.kind === "text" && transformable
-      ? cornerHandles(wrappedLines(selected).map((l) => l.width), selected.align, selected.box, scale)
+      ? cornerHandles(selected.box.h, scale)
       : [];
 
   // ----- two fingers: resize and rotate what is selected, or zoom and move the canvas -----
