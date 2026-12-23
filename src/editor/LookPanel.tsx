@@ -58,6 +58,7 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
       path: el.kind === "photoFrame" ? el.svgPath : undefined,
       look: failed ? undefined : look,
       date: fill.takenAt ?? today,
+      border: el.border?.width,
     });
 
   return (

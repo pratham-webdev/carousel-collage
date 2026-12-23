@@ -468,15 +468,17 @@ const SMALLEST = 18;
  * or low in the middle of a circle or drawn outline. It never crosses a cut
  * between slides: it takes the nearest free place on either side of one, then
  * gets smaller. Null when the frame has no room for digits that can be read.
+ * A border is drawn over the photo, so the stamp keeps inside it.
  */
 export function stampLayout(
-  box: Box, shape: Shape, look: PhotoLook | undefined, text: string, inside: Inside = insideShape(shape, box.w, box.h),
+  box: Box, shape: Shape, look: PhotoLook | undefined, text: string, inside: Inside = insideShape(shape, box.w, box.h), border = 0,
 ) {
   const { w, h } = box;
   const short = Math.min(w, h);
   const perSize = ([...text].reduce((n, c) => n + advance(c), 0) - 0.45) * 0.475;
   const framed = shape === "rect" || shape === "rounded";
-  const margin = short * 0.06;
+  const inset = border > 0 ? border + 8 : 0;
+  const margin = short * 0.06 + inset;
   const lift = framed && look === "strip" ? band(w, h) : 0;
 
   const t = (box.rotation * Math.PI) / 180;
@@ -494,10 +496,11 @@ export function stampLayout(
       return [Math.min(...xs), Math.max(...xs)];
     };
     const fits = (x: number, y: number) => {
-      if (x < 0 || y < 0 || x + width > w || y + size > h - lift) return false;
+      if (x < inset || y < inset || x + width > w - inset || y + size > h - lift - inset) return false;
       // A little clear of the outline all round.
-      const us = [x - pad / 2, x + width / 2, x + width + pad / 2];
-      if (!us.every((u) => inside(u, y - pad / 2) && inside(u, y + size + pad / 2))) return false;
+      const clear = pad / 2 + inset;
+      const us = [x - clear, x + width / 2, x + width + clear];
+      if (!us.every((u) => inside(u, y - clear) && inside(u, y + size + clear))) return false;
       const [min, max] = across(x, y);
       return (Math.floor(min / SLIDE_W) + 1) * SLIDE_W >= max;
     };

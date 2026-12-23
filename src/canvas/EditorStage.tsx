@@ -2,7 +2,7 @@ import "./konvaSetup";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Group, Layer, Stage, Transformer } from "react-konva";
 import Konva from "konva";
-import { SLIDE_W, boxBounds, canvasSize, clamp, normalizeAngle } from "../model/geometry";
+import { SLIDE_W, boxBounds, canvasSize, clamp, keepOnCanvas, normalizeAngle } from "../model/geometry";
 import type { Element, PhotoFill, PhotoFit } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
 import { EditorHandlersProvider, type EditorHandlers } from "./editorContext";
@@ -488,13 +488,21 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     },
     [select],
   );
+  /** A box let go off the canvas is brought back, even to where it was: then React leaves the node where it is. */
+  const showKept = useCallback((id: string) => {
+    const box = useEditorStore.getState().doc.elements.find((e) => e.id === id)?.box;
+    if (box) contentRef.current?.findOne(`#${id}`)?.position({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
+    transformerRef.current?.forceUpdate();
+  }, []);
   const onCommitMove = useCallback(
     (id: string, x: number, y: number) => {
       setDraggingId(null);
       showGuides([], []);
-      if (!undoDrag.current) commitBox(id, { x, y });
+      if (undoDrag.current) return;
+      commitBox(id, { x, y });
+      showKept(id);
     },
-    [commitBox, showGuides],
+    [commitBox, showGuides, showKept],
   );
   const onCommitFill = useCallback((id: string, fill: PhotoFill) => commitFill(id, fill), [commitFill]);
   const onCommitFit = useCallback((id: string, fit: PhotoFit) => commitFit(id, fit), [commitFit]);
@@ -573,8 +581,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       const cy = node.y() + Math.cos(rad) * dh;
       updateElement(selected.id, {
         size: sized.size,
-        box: { x: round(cx - w / 2), y: round(cy - sized.box.h / 2), w, h: sized.box.h, rotation },
+        box: keepOnCanvas({ x: round(cx - w / 2), y: round(cy - sized.box.h / 2), w, h: sized.box.h, rotation }, doc),
       });
+      showKept(selected.id);
       return;
     }
     const w = Math.max(10, selected.box.w * node.scaleX());
@@ -588,6 +597,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       h: round(h),
       rotation: round(normalizeAngle(node.rotation())),
     });
+    showKept(selected.id);
   };
 
   const isLine = selected?.kind === "shape" && selected.shape === "line";

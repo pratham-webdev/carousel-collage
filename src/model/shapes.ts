@@ -54,12 +54,12 @@ const swapOut = (doc: Template, el: Element): Template => ({ ...doc, elements: d
 
 /**
  * Put a photo in a frame or a shape, or give a photo you added another one.
- * Null when the item is of a kind that can't hold one.
+ * Null when it is gone or of a kind that can't hold one.
  */
 export function putPhoto(doc: Template, fills: Record<string, PhotoFill>, id: string, photo: PhotoFill): Placed | null {
   const el = doc.elements.find((e) => e.id === id);
-  // Deleted while the picture was being read: kept for it, so that undo brings both back.
-  if (!el) return { doc, fills: { ...fills, [id]: photo } };
+  // Deleted or undone while the picture was being read: the photo is dropped.
+  if (!el) return null;
   if (el.kind === "photo") {
     const { blobId, takenAt } = photo;
     const { takenAt: _, ...rest } = el;

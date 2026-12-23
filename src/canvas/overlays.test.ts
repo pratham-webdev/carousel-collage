@@ -90,6 +90,18 @@ describe("date stamp", () => {
     expect(s.y + s.size).toBeCloseTo(1350 - 64.8, 1);
   });
 
+  it("keeps clear of a border by its width and 8 more", () => {
+    const box = { x: 0, y: 0, w: 1080, h: 1350, rotation: 0 };
+    const s = stampLayout(box, "rect", undefined, "'26 12 23", undefined, 40)!;
+    expect(s.x + s.width).toBeCloseTo(1080 - 64.8 - 48, 1);
+    expect(s.y + s.size).toBeCloseTo(1350 - 64.8 - 48, 1);
+    expect(s.size).toBe(layout(box)!.size);
+    for (const shape of ["rect", "circle"] as const) {
+      const small = stampLayout({ x: 0, y: 0, w: 360, h: 360, rotation: 0 }, shape, undefined, "'26 12 23", undefined, 60)!;
+      expect(Math.min(small.x, small.y, 360 - small.x - small.width, 360 - small.y - small.size), shape).toBeGreaterThanOrEqual(68);
+    }
+  });
+
   it("is never split by the cut between slides, turned frames included", () => {
     for (const rotation of [0, -10, 10, 90, -90, 180, 45]) {
       for (let x = 0; x < SLIDE_W; x += 20) sound({ x, y: 0, w: 900, h: 900, rotation }, "rect", `rotation ${rotation} at ${x}`);

@@ -360,3 +360,37 @@ describe("additions to a template", () => {
     expect(el("arch")).toMatchObject({ svgPath: archPath(600, 400) });
   });
 });
+
+describe("moving things off the canvas", () => {
+  const box = (id = "a") => store().doc.elements.find((e) => e.id === id)!.box;
+  const centre = () => [box().x + box().w / 2, box().y + box().h / 2];
+
+  it.each(["template", "freeform"] as const)("keeps the middle on the canvas (%s)", (mode) => {
+    store().loadProject({ ...project(), mode });
+    store().commitBox("a", { x: -900, y: 5000 });
+    expect(centre()).toEqual([0, 1350]);
+    store().commitBox("a", { x: 9000, y: -500, w: 400 });
+    expect(centre()).toEqual([2160, 0]);
+    store().commitBox("a", { w: 9000, h: 100 }); // bigger than the canvas is fine
+    expect(box().w).toBe(9000);
+  });
+
+  it("leaves what is already further out until it is moved", () => {
+    const far = doc();
+    far.elements[0].box = { x: -900, y: 0, w: 100, h: 100, rotation: 0 };
+    store().loadProject({ ...project(), doc: far });
+    store().commitBox("a", { x: -900, y: 0 });
+    store().commitBox("a", { rotation: 10 });
+    expect(box().x).toBe(-900);
+  });
+});
+
+describe("a photo for something that is gone", () => {
+  it("changes nothing, so redo stays", () => {
+    store().commitBox("a", { x: 50 });
+    history().undo();
+    store().putPhoto("gone", { blobId: "x", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 });
+    expect(store().fills).toEqual({});
+    expect(history().futureStates).toHaveLength(1);
+  });
+});

@@ -8,6 +8,7 @@ import { openProject, placePhoto, setAutosavedProject } from "./openProject";
 
 const blank = () => blankProject({ slideCount: 3, aspect: "4:5", background: { type: "solid", color: "#ffffff" } });
 const photo = (id: string) => ({ id, width: 400, height: 300 });
+const frame = { kind: "photoFrame" as const, id: "frame", shape: "rect" as const, box: { x: 0, y: 0, w: 400, h: 300, rotation: 0 } };
 const open = (id: string) => openProject(id, new AbortController().signal);
 const saved = async (id: string) => [...photoIdsIn((await getProject(id))!)];
 
@@ -19,6 +20,7 @@ beforeEach(async () => {
 describe("placing imported photos", () => {
   it("puts them in the project they were picked for, not the one open now", async () => {
     const [a, b] = [blank(), blank()];
+    a.doc.elements = [frame];
     await createProject(a);
     await createProject(b);
     await open(a.id);
@@ -46,6 +48,20 @@ describe("placing imported photos", () => {
     await Promise.all([open(a.id), placePhoto(a.id, photo("p1")), open(a.id), placePhoto(a.id, photo("p2"))]);
     expect([...photoIdsIn(useEditorStore.getState().toProject())]).toEqual(["p1", "p2"]);
     expect(await saved(a.id)).toEqual(["p1", "p2"]);
+  });
+
+  it.each(["open", "closed"])("drops a photo for something that is gone, and doesn't keep it (%s)", async (state) => {
+    const [a, b] = [blank(), blank()];
+    await createProject(a);
+    await createProject(b);
+    await open(a.id);
+    if (state === "closed") await open(b.id);
+    await db.photos.put({ id: "p1" } as never);
+    const history = useEditorStore.temporal.getState().pastStates.length;
+    expect(await placePhoto(a.id, photo("p1"), { frameId: "gone" })).toBeNull();
+    expect(await db.photos.get("p1")).toBeUndefined();
+    expect(await saved(a.id)).toEqual([]);
+    expect(useEditorStore.temporal.getState().pastStates).toHaveLength(history);
   });
 
   it("doesn't bring back a deleted project", async () => {

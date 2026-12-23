@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
-import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside } from "../model/geometry";
+import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside, keepOnCanvas } from "../model/geometry";
 import { resetFill } from "../model/photoFit";
 import { putPhoto, readingOrder, reshape, takePhoto } from "../model/shapes";
 import { reorder, type Side } from "../editor/layers";
@@ -182,7 +182,9 @@ export const useEditorStore = create<EditorState>()(
         let changed = false;
         const elements = doc.elements.map((el) => {
           if (el.id !== id) return el;
-          const box = { ...el.box, ...patch };
+          let box = { ...el.box, ...patch };
+          // Only once it is moved or resized: what an old project left further out stays.
+          if (box.x !== el.box.x || box.y !== el.box.y || box.w !== el.box.w || box.h !== el.box.h) box = keepOnCanvas(box, doc);
           if (
             box.x === el.box.x && box.y === el.box.y && box.w === el.box.w &&
             box.h === el.box.h && box.rotation === el.box.rotation
