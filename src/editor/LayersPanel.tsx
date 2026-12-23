@@ -46,6 +46,10 @@ export function LayersPanel({ focusOnOpen, onShow }: {
   const select = useEditorStore((s) => s.select);
   const moveElement = useEditorStore((s) => s.moveElement);
   const slide = Math.min(pinned, doc.slideCount - 1);
+  // The listed slide was removed: keep the last one, for the canvas too.
+  useEffect(() => {
+    if (pinned !== slide) setLayersSlide(slide);
+  }, [pinned, slide, setLayersSlide]);
   const rows = itemsOnSlide(doc, slide, mode);
   const order = rows.map((e) => e.id).join();
   const list = useRef<HTMLOListElement>(null);
@@ -103,18 +107,16 @@ export function LayersPanel({ focusOnOpen, onShow }: {
     }
   });
 
-  /** Move the row at `from` to `to`: one step of undo. */
-  const move = (from: number, to: number) => {
+  /** Move the row at `from` to `to`: one step of undo. `button` keeps the focus. */
+  const move = (from: number, to: number, button: HTMLElement | null = null) => {
     const target = anchorFor(rows, from, to);
     if (!target) return;
+    refocus.current = button;
     remember();
     moveElement(rows[from].id, target.anchorId, target.side);
     setSaid(`${itemName(rows[from], fills)}, ${to + 1} of ${rows.length}`);
   };
-  const step = (from: number, by: number, button: HTMLElement) => {
-    refocus.current = button;
-    move(from, from + by);
-  };
+  const step = (from: number, by: number, button: HTMLElement) => move(from, from + by, button);
 
   /** Lay the lifted row under the finger and mark where it would land. */
   const follow = () => {
@@ -168,8 +170,12 @@ export function LayersPanel({ focusOnOpen, onShow }: {
       const d = drag.current;
       if (!d) return;
       const box = ol.getBoundingClientRect();
-      const edge = Math.min(EDGE_PX, box.height / 3);
-      const over = d.moved ? Math.min(0, d.y - box.top - edge) + Math.max(0, d.y - box.bottom + edge) : 0;
+      // A short list gets narrower edges, so there is room to drag without scrolling.
+      const edge = Math.min(EDGE_PX, box.height / 4);
+      // Only the edge you are heading for: a row picked up near one must not run the other way.
+      const up = d.y < d.startY - SLOP_PX ? Math.min(0, d.y - box.top - edge) : 0;
+      const down = d.y > d.startY + SLOP_PX ? Math.max(0, d.y - box.bottom + edge) : 0;
+      const over = up + down;
       if (over) {
         ol.scrollTop += clamp(over / edge, -1.5, 1.5) * SPEED * ((now - then) / 1000);
         follow();
@@ -227,7 +233,7 @@ export function LayersPanel({ focusOnOpen, onShow }: {
                   }}
                 >
                   <LayerPic el={el} fill={fills[el.id]} background={doc.background} slide={slide} />
-                  <span className="ly-name">{name}</span>
+                  <span className="ly-name" dir="auto">{name}</span>
                 </button>
                 {movable && chosen && (
                   <>

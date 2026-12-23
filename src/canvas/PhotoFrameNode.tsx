@@ -320,7 +320,9 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
         {image && fill && (
           <FrameOverlay
             id={el.id} photo={fill.blobId} box={el.box} shape={shape} radius={radius}
-            path={el.kind === "photoFrame" ? el.svgPath : undefined} look={look} leak={el.leak}
+            path={el.kind === "photoFrame" ? el.svgPath : undefined} leak={el.leak}
+            // A look that isn't there yet, or couldn't be made, draws nothing of its own.
+            look={looked ? look : undefined}
             date={date}
           />
         )}

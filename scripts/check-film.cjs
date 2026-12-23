@@ -298,12 +298,37 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   });
   await fill(page, 'good-things-3', 4); await selectFirst(page); await tool(page).tap(); await page.locator('.look-row').waitFor(); await page.waitForTimeout(1500);
   await page.evaluate(() => { window.__breakLooks = true; });
+  // A look with marks of its own (a leak, a strip) draws none of them when it can't be made.
+  const frame = () => page.evaluate(() => { const g = window.__collage.store.getState(); return window.Konva.stages.at(-1).findOne(`#${g.selectedId}`).toDataURL({ pixelRatio: 1 }); });
+  const bare = await frame();
+  for (const name of ['Sunburn', 'Strip', 'Home movie']) {
+    await pick(page, name);
+    ok(await page.getByText('Couldn\'t make this look').count() === 1 && await frame() === bare, `${name}, failed, leaves the plain photo alone`);
+  }
+  await pick(page, 'Off');
   await pick(page, 'Flash');
   const failing = await colour(page);
   ok(await page.getByText('Couldn\'t make this look').count() === 1 && await page.locator('.dropup').count() === 1, 'a failed look says so');
   await page.evaluate(() => { window.__breakLooks = false; });
   await pick(page, 'Flash');
   ok(await page.getByText('Couldn\'t make this look').count() === 0 && far(failing, await colour(page)) > 3, 'tapping it again makes it');
+  await page.context().close();
+
+  // A frame with no room for the date says so, and keeps the choice
+  page = await open();
+  await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
+  await page.setInputFiles('[data-testid="photo-input"]', photos(1)); await page.waitForTimeout(1500); await selectFirst(page); await page.waitForTimeout(200);
+  await tool(page).tap(); await page.locator('.look-row').waitFor();
+  const resize = async (w, h) => { await page.evaluate(([w, h]) => { const g = window.__collage.store.getState(); g.commitBox(g.selectedId, { x: 100, y: 100, w, h, rotation: 0 }); }, [w, h]); await page.waitForTimeout(300); };
+  const noRoom = page.getByText('too small to show the date');
+  const dated = page.getByRole('button', { name: 'Date stamp' });
+  await resize(60, 80);
+  ok(await noRoom.count() === 0, 'a small frame says nothing while the stamp is off');
+  await dated.tap(); await page.waitForTimeout(300);
+  ok(await noRoom.count() === 1 && await dated.getAttribute('aria-pressed') === 'true', 'with it on, the menu says the frame is too small');
+  await shot(page, 'film-stamp-small');
+  await resize(700, 900);
+  ok(await noRoom.count() === 0 && (await first(page)).stamp === true, 'made bigger, the stamp is still on and the line goes');
   await page.context().close();
 
   // A look chosen while photos are still coming in

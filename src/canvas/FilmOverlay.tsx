@@ -47,13 +47,18 @@ type Props = {
   date?: number;
 };
 
+const insideFrame = (shape: Props["shape"], w: number, h: number, radius: number, path?: string) =>
+  shape === "path" && path ? insidePath(path) : insideShape(shape, w, h, radius);
+
+/** Whether a frame has room for a date stamp with digits that can be read. */
+export function stampFits({ box, shape, radius, path, look, date }: Pick<Props, "box" | "shape" | "radius" | "path" | "look"> & { date: number }) {
+  return !!stampLayout(box, shape, look, dateText(date), insideFrame(shape, box.w, box.h, radius, path));
+}
+
 /** What a photo's look and date stamp draw over its frame. */
 export function FrameOverlay({ id, photo, box, shape, radius, path, look, leak, date }: Props) {
   const { w, h } = box;
-  const inside = useMemo(
-    () => (shape === "path" && path ? insidePath(path) : insideShape(shape, w, h, radius)),
-    [shape, path, w, h, radius],
-  );
+  const inside = useMemo(() => insideFrame(shape, w, h, radius, path), [shape, path, w, h, radius]);
   return (
     <>
       {look === "film" && <ReelOverlay id={id} w={w} h={h} />}

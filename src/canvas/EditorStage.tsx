@@ -172,6 +172,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   }, [cull]);
 
   useEffect(() => () => cancelAnimationFrame(cullFrame.current), []);
+  /** For the effect that places the view: `cull` changes with every selection and edit, which must not move it. */
+  const cullRef = useRef(cull);
+  cullRef.current = cull;
 
   // ----- the view: where the canvas sits and how far it is zoomed -----
   const viewNow = useCallback((): View | null => {
@@ -227,28 +230,42 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     };
     glideFrame.current = requestAnimationFrame(step);
   };
+  /** The canvas making room for the Layers panel. */
+  const shift = useRef<Konva.Tween | null>(null);
+  const stopShift = useCallback(() => {
+    shift.current?.destroy();
+    shift.current = null;
+  }, []);
+  useEffect(() => stopShift, [stopShift]);
   const endGlide = useCallback(() => {
+    stopShift();
     cancelAnimationFrame(glideFrame.current);
     if (!moving.current) return;
     moving.current = false;
     settleView();
-  }, [settleView]);
+  }, [settleView, stopShift]);
   useEffect(() => () => cancelAnimationFrame(glideFrame.current), []);
 
   // The Layers list shows one slide. Only moving the canvas yourself changes which.
   const layersOpen = useEditorStore((s) => s.layersSlide !== null);
   /** Where the fitted canvas was before it made room for the Layers panel. */
   const beforeLayers = useRef<number | null>(null);
+  /** You moved or zoomed the canvas yourself: that is the place to keep. */
+  const takeOver = useCallback(() => {
+    stopShift();
+    beforeLayers.current = null;
+  }, [stopShift]);
   const repin = useCallback(() => {
-    beforeLayers.current = null; // the place you moved to is the one to keep
+    takeOver();
     cull();
     const st = useEditorStore.getState();
     if (st.layersSlide !== null) st.setLayersSlide(st.viewSlide);
-  }, [cull]);
+  }, [cull, takeOver]);
   useEffect(() => {
     const stage = stageRef.current;
     const x = beforeLayers.current;
     beforeLayers.current = null;
+    if (!layersOpen) stopShift();
     if (layersOpen || x === null || !stage || zoom > 1) return;
     applyView({ x, y: stage.y(), scale: stage.scaleX() });
     transformerRef.current?.forceUpdate();
@@ -260,6 +277,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     toggleZoom: () => {
       const v = viewNow();
       if (!v || moving.current) return;
+      takeOver();
       const b = selectedId ? doc.elements.find((e) => e.id === selectedId)?.box : undefined;
       const mid = b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : viewCentre(v, frame);
       const next = zoom > 1 ? 1 : b ? zoomForBox(b.w, b.h, fit, frame) : 2;
@@ -286,7 +304,8 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       if (zoom <= 1) beforeLayers.current ??= x;
       centre.current = viewCentre({ x: x + dx, y: y + dy, scale: k }, frame);
       // Past where a swipe stops, if need be: the next swipe settles it again.
-      new Konva.Tween({
+      stopShift();
+      shift.current = new Konva.Tween({
         node: stage,
         x: x + dx,
         y: y + dy,
@@ -296,9 +315,10 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
         onFinish() {
           scheduleCull();
           transformerRef.current?.forceUpdate();
-          this.destroy();
+          stopShift();
         },
-      }).play();
+      });
+      shift.current.play();
     },
     follow: (r) => {
       const stage = stageRef.current;
@@ -334,6 +354,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
+    const cull = cullRef.current;
     if (moving.current) {
       // React may just have put its own, older scale back.
       cull();
@@ -381,7 +402,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     cull();
     transformerRef.current?.forceUpdate();
     stage.batchDraw();
-  }, [frame, canvas, scale, zoom, doc.id, cull, stageRef, focus, held]);
+  }, [frame, canvas, scale, zoom, doc.id, stageRef, focus, held]);
 
   // Re-cull after every document change (elements moved, slides added).
   useEffect(() => {
@@ -403,6 +424,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     if (!v) return;
     e.evt.preventDefault();
     if (focus || held || moving.current) return;
+    takeOver();
     const { deltaX, deltaY } = e.evt;
     if (e.evt.ctrlKey || e.evt.metaKey) {
       const at = stageRef.current?.getPointerPosition() ?? frameCentre(frame);
