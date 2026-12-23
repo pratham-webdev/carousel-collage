@@ -550,6 +550,44 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
   .swatch.on, .bg-chip.on, .chip.on, .seg button.on, .font-row.on, .italic-toggle.on { outline: 2px solid Highlight; outline-offset: 2px; }
 }
 
+/* ===== Layers: the list of what is on the slide (editor/LayersPanel.tsx) ===== */
+/* Beside the tray, not inside it, so it is told how far up to sit. */
+.dropup.ly-panel { z-index: 7; }
+.editor:has(> .ly-panel) .actionbar { border-radius: 0; box-shadow: none; }
+.ly-panel .dropup-body { padding: 0; gap: 0; }
+/* The list alone scrolls. It is the rows' offset parent, for finding where a drag is. */
+.dropup-fixed > .ly { position: relative; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0; padding: 0 8px; list-style: none; }
+.ly li { display: flex; align-items: center; min-height: 48px; position: relative; border-radius: var(--r-control); background: var(--surface); }
+.ly li + li::before { content: ""; position: absolute; top: 0; left: 60px; right: 8px; height: 1px; background: var(--line); }
+.ly li[aria-current] { background: var(--fill-2); }
+.ly li[aria-current]::before, .ly li[aria-current] + li::before { display: none; }
+.ly-row { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: var(--r-control); background: none; text-align: left; font-weight: 500; cursor: pointer; }
+.ly li[aria-current] .ly-row { font-weight: 600; }
+.ly-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ly-pic { flex: none; position: relative; width: 40px; height: 40px; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: var(--well); color: var(--muted); }
+.ly-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--swatch-edge); }
+.ly-pic canvas { width: 100%; height: 100%; }
+/* The row's own letters, whatever the reader's text size: the tile doesn't grow. */
+.ly-aa { font-size: 22px; line-height: 1; }
+.ly-btn { flex: none; width: 44px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-control); background: none; cursor: pointer; }
+.ly-btn[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+/* Only the grip keeps the finger to itself: anywhere else, a swipe scrolls the list. */
+.ly-grip { color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
+.ly :focus-visible { outline-offset: -2px; }
+.ly li[data-lift] { z-index: 1; scale: 1.02; box-shadow: 0 8px 22px var(--shadow-c), 0 0 0 1px var(--line); }
+.ly li[data-lift]::before, .ly li[data-lift] + li::before { display: none; }
+.ly li[data-lift] .ly-grip { cursor: grabbing; }
+/* Where the lifted row will land. The others stay put until it is let go. */
+/* Over the lifted row too, which is often right where the line goes. Inside the row, so the list's edge doesn't cut it off. */
+.ly li[data-drop]::after { content: ""; position: absolute; z-index: 2; left: 8px; right: 8px; height: 3px; border-radius: 2px; background: var(--accent); }
+.ly li[data-drop="above"]::after { top: 0; }
+.ly li[data-drop="below"]::after { bottom: 0; }
+.ly-empty { margin: 0; padding: 6px 16px 14px; text-align: center; font-size: 0.8125rem; color: var(--muted); }
+@media (forced-colors: active) {
+  .ly li[aria-current], .ly li[data-lift] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .ly li[data-drop]::after { background: Highlight; }
+}
+
 /* ===== Export: the post preview over its bar (export/ExportScreen.tsx) ===== */
 .xp {
   position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0;

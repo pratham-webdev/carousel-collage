@@ -28,6 +28,8 @@ export type StageApi = {
   reveal: (id: string) => void;
   /** Bring a slide to the middle of the screen, at the zoom you have. */
   showSlide: (slide: number) => void;
+  /** Move the canvas just enough to bring an element out from under the Layers panel, which covers `cover` px at the bottom. */
+  showAbove: (id: string, cover: number) => void;
   /** While typing: move the canvas just enough to show this part of the screen (stage px), such as the caret. */
   follow: (r: { left: number; right: number; top: number; bottom: number }) => void;
 };
@@ -170,6 +172,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   }, [cull]);
 
   useEffect(() => () => cancelAnimationFrame(cullFrame.current), []);
+  /** For the effect that places the view: `cull` changes with every selection and edit, which must not move it. */
+  const cullRef = useRef(cull);
+  cullRef.current = cull;
 
   // ----- the view: where the canvas sits and how far it is zoomed -----
   const viewNow = useCallback((): View | null => {
@@ -225,18 +230,54 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     };
     glideFrame.current = requestAnimationFrame(step);
   };
+  /** The canvas making room for the Layers panel. */
+  const shift = useRef<Konva.Tween | null>(null);
+  const stopShift = useCallback(() => {
+    shift.current?.destroy();
+    shift.current = null;
+  }, []);
+  useEffect(() => stopShift, [stopShift]);
   const endGlide = useCallback(() => {
+    stopShift();
     cancelAnimationFrame(glideFrame.current);
     if (!moving.current) return;
     moving.current = false;
     settleView();
-  }, [settleView]);
+  }, [settleView, stopShift]);
   useEffect(() => () => cancelAnimationFrame(glideFrame.current), []);
+
+  // The Layers list shows one slide. Only moving the canvas yourself changes which.
+  const layersOpen = useEditorStore((s) => s.layersSlide !== null);
+  /** Where the fitted canvas was before it made room for the Layers panel. */
+  const beforeLayers = useRef<number | null>(null);
+  /** You moved or zoomed the canvas yourself: that is the place to keep. */
+  const takeOver = useCallback(() => {
+    stopShift();
+    beforeLayers.current = null;
+  }, [stopShift]);
+  const repin = useCallback(() => {
+    takeOver();
+    cull();
+    const st = useEditorStore.getState();
+    if (st.layersSlide !== null) st.setLayersSlide(st.viewSlide);
+  }, [cull, takeOver]);
+  useEffect(() => {
+    const stage = stageRef.current;
+    const x = beforeLayers.current;
+    beforeLayers.current = null;
+    if (!layersOpen) stopShift();
+    if (layersOpen || x === null || !stage || zoom > 1) return;
+    applyView({ x, y: stage.y(), scale: stage.scaleX() });
+    transformerRef.current?.forceUpdate();
+    // Only when the panel closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layersOpen]);
 
   useImperativeHandle(apiRef, () => ({
     toggleZoom: () => {
       const v = viewNow();
       if (!v || moving.current) return;
+      takeOver();
       const b = selectedId ? doc.elements.find((e) => e.id === selectedId)?.box : undefined;
       const mid = b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : viewCentre(v, frame);
       const next = zoom > 1 ? 1 : b ? zoomForBox(b.w, b.h, fit, frame) : 2;
@@ -245,6 +286,39 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
         centre.current = mid;
         setViewZoom(next);
       } else glideTo(clampView(viewAt(zoom > 1 ? viewCentre(v, frame) : mid, fit * next, frame), frame, canvas));
+    },
+    showAbove: (id, cover) => {
+      const stage = stageRef.current;
+      const pinned = useEditorStore.getState().layersSlide;
+      const box = doc.elements.find((e) => e.id === id)?.box;
+      if (!stage || !box || pinned === null || focus || held || moving.current) return;
+      const b = boxBounds(box);
+      // Only the part on the listed slide, so something that runs across them all can't pan you away.
+      const minX = Math.max(b.minX, pinned * SLIDE_W);
+      const maxX = Math.min(b.maxX, (pinned + 1) * SLIDE_W);
+      const { x, y } = stage.position();
+      const k = stage.scaleX();
+      const dx = nudge(x + minX * k, x + maxX * k, VIEW_MARGIN.side, width - VIEW_MARGIN.side);
+      const dy = nudge(y + b.minY * k, y + b.maxY * k, insetTop + 12, Math.max(insetTop + 60, height - cover - 12));
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+      if (zoom <= 1) beforeLayers.current ??= x;
+      centre.current = viewCentre({ x: x + dx, y: y + dy, scale: k }, frame);
+      // Past where a swipe stops, if need be: the next swipe settles it again.
+      stopShift();
+      shift.current = new Konva.Tween({
+        node: stage,
+        x: x + dx,
+        y: y + dy,
+        duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 0.2,
+        easing: Konva.Easings.EaseOut,
+        onUpdate: scheduleCull,
+        onFinish() {
+          scheduleCull();
+          transformerRef.current?.forceUpdate();
+          stopShift();
+        },
+      });
+      shift.current.play();
     },
     follow: (r) => {
       const stage = stageRef.current;
@@ -280,6 +354,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
+    const cull = cullRef.current;
     if (moving.current) {
       // React may just have put its own, older scale back.
       cull();
@@ -327,7 +402,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     cull();
     transformerRef.current?.forceUpdate();
     stage.batchDraw();
-  }, [frame, canvas, scale, zoom, doc.id, cull, stageRef, focus, held]);
+  }, [frame, canvas, scale, zoom, doc.id, stageRef, focus, held]);
 
   // Re-cull after every document change (elements moved, slides added).
   useEffect(() => {
@@ -349,6 +424,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     if (!v) return;
     e.evt.preventDefault();
     if (focus || held || moving.current) return;
+    takeOver();
     const { deltaX, deltaY } = e.evt;
     if (e.evt.ctrlKey || e.evt.metaKey) {
       const at = stageRef.current?.getPointerPosition() ?? frameCentre(frame);
@@ -361,6 +437,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     }
     if (zoom > 1) applyView({ ...v, x: v.x - deltaX, y: v.y - deltaY });
     else applyView({ ...v, x: v.x - (Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY) });
+    repin();
   };
   useEffect(() => () => window.clearTimeout(wheelEnd.current), []);
 
@@ -533,8 +610,8 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   // A selected photo in a template takes the pinch itself (PhotoFrameNode).
   const pinchesItself = !!selectedId && (freeform || (!swapId && !!fills[selectedId]));
   /** What the gesture listeners below need from the latest render. */
-  const now = useRef({ pannable, canZoom: false, fit, applyView, settleView, endGlide, select, doc });
-  now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc };
+  const now = useRef({ pannable, canZoom: false, fit, applyView, settleView, endGlide, select, doc, repin });
+  now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc, repin };
   /** The fingers of a canvas pinch are still down, or just lifted: ignore the taps they cause. */
   const ignoreTaps = useRef(false);
 
@@ -638,6 +715,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
           p.canvas = undefined;
           moving.current = false;
           now.current.settleView();
+          now.current.repin();
         } else if (p.element) {
           p.element = undefined;
           showTurn(null);
@@ -679,6 +757,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
         const v = viewNow();
         if (v) centre.current = viewCentre(v, frame);
         scheduleCull();
+      }}
+      onDragEnd={(e) => {
+        if (e.target === e.target.getStage()) repin();
       }}
       onWheel={handleWheel}
       onPointerClick={(e) => {

@@ -46,11 +46,17 @@ In a template, tap a photo, then **Adjust** to move, zoom and straighten it insi
 - **Home movie:** soft amber, coarse grain, scratches and rounded black corners.
 - **Strip:** the edge of a film strip, with sprocket holes and frame numbers.
 
-**Date stamp** adds the day the photo was taken, in orange, with any look or none. If the photo doesn't say, it uses the file's date. A frame too small to read it in gets none. If a look can't be made, tap it again. **Use on all** gives your other photos the same look and stamp; each keeps its own date and leak. Your photo itself is never changed, and nothing else in its details, such as where it was taken, is read.
+**Date stamp** adds the day the photo was taken, in orange, with any look or none. If the photo doesn't say, it uses the file's date. In a frame too small to read it in, the Film menu says so, and the date shows once the frame is bigger. If a look can't be made, the photo stays plain: tap the look to try again. **Use on all** gives your other photos the same look and stamp; each keeps its own date and leak. Your photo itself is never changed, and nothing else in its details, such as where it was taken, is read.
 
 ![Adjusting a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
 
 Drag an empty part of the canvas to move along the slides.
+
+## See and reorder the layers
+
+**Layers**, beside the magnifying glass, lists what is on the slide you are looking at, with the front item at the top. Tap a row to select it, even one that is completely hidden behind something else. Swipe the canvas and the list follows to that slide.
+
+In your own layout you can also change the order: drag the dots on the right of a row, or tap the arrows on the selected row. An item that crosses onto another slide has one place in the order, so it moves there too. In a template the order is fixed: the list shows its frames and text, to select them.
 
 ## Zoom in for detail
 

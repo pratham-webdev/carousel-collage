@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { temporal } from "zundo";
 import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside } from "../model/geometry";
 import { resetFill } from "../model/photoFit";
+import { reorder, type Side } from "../editor/layers";
 import type { Background, Box, Element, PhotoElement, PhotoFrameElement, PhotoFill, PhotoFit, PhotoLook, Project, ProjectMode, Template } from "../model/types";
 
 export type RemoveSlideResult =
@@ -65,6 +66,9 @@ export type EditorState = {
   /** How far the canvas is zoomed in; 1 fits the slide. UI state, reset when a project opens. */
   viewZoom: number;
   setViewZoom: (zoom: number) => void;
+  /** The slide the Layers list shows, pinned while it is open; null when it is closed. UI state. */
+  layersSlide: number | null;
+  setLayersSlide: (slide: number | null) => void;
   /** The text element being typed into (HTML overlay). UI state. */
   editingTextId: string | null;
   setEditingText: (id: string | null) => void;
@@ -86,6 +90,8 @@ export type EditorState = {
   duplicateElement: (id: string) => string | null;
   /** Move an element in front of, or behind, the next one it overlaps. */
   moveLayer: (id: string, dir: "up" | "down") => void;
+  /** Put an element just in front of, or behind, another, wherever that one is. One undo step. */
+  moveElement: (id: string, anchorId: string, side: Side) => void;
   setBackground: (bg: Background) => void;
   addSlide: () => boolean;
   /** Pass force=true to remove the last slide even if elements would be cut off. */
@@ -113,6 +119,10 @@ export const useEditorStore = create<EditorState>()(
       swapId: null,
       editingTextId: null,
       panelFocusId: null,
+      layersSlide: null,
+      setLayersSlide: (slide) => {
+        if (get().layersSlide !== slide) set({ layersSlide: slide });
+      },
       viewSlide: 0,
       setViewSlide: (i) => {
         if (get().viewSlide !== i) set({ viewSlide: i });
@@ -145,6 +155,7 @@ export const useEditorStore = create<EditorState>()(
           swapId: null,
           editingTextId: null,
           viewZoom: 1,
+          layersSlide: null,
         });
         const history = useEditorStore.temporal.getState();
         history.clear();
@@ -310,6 +321,12 @@ export const useEditorStore = create<EditorState>()(
         const [el] = els.splice(els.findIndex((e) => e.id === id), 1);
         els.splice(to, 0, el);
         set({ doc: { ...doc, elements: els } });
+      },
+
+      moveElement: (id, anchorId, side) => {
+        const { doc } = get();
+        const elements = reorder(doc.elements, id, anchorId, side);
+        if (elements !== doc.elements) set({ doc: { ...doc, elements } });
       },
 
       setBackground: (background) => {

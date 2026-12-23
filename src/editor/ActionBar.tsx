@@ -1,8 +1,8 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import {
   ArrowRightLeft, BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, GalleryHorizontal, ImageMinus, ImagePlus,
-  Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Settings, Shapes, Share, Square,
+  Layers, Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Settings, Shapes, Share, Square,
   Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
 import { newTextElement } from "../canvas/textLayout";
@@ -14,6 +14,7 @@ import { ColourPicker } from "./ColourPicker";
 import { CropPanel } from "./CropPanel";
 import { DropUp } from "./DropUp";
 import { FontPicker } from "./FontPicker";
+import { LayersPanel } from "./LayersPanel";
 import { LookPanel } from "./LookPanel";
 import { redo, undo } from "./liveEdit";
 import { useCloseRequest } from "../ui/useCloseRequest";
@@ -42,6 +43,8 @@ type Props = {
   visibleCentre: () => { x: number; y: number };
   /** Zoom in on the selection, or fit the slide again. */
   onZoom: () => void;
+  /** Bring an element out from under the Layers panel, which covers `cover` px at the bottom. */
+  onShow: (id: string, cover: number) => void;
   /** Open the export sheet; null until the project has loaded. */
   onExport: (() => void) | null;
   /** The bottom bar's menus, given what closes them. */
@@ -50,9 +53,13 @@ type Props = {
 };
 
 /** What the bars around the tools need, whichever tools are showing. `menu` is the bottom bar's open menu. */
-type BarsContext = Pick<Props, "onZoom" | "onExport"> & MenuState & { projectMenu: React.ReactNode };
+type BarsContext = Pick<Props, "onZoom" | "onExport"> & MenuState & {
+  projectMenu: React.ReactNode;
+  /** The Layers button. `byKeyboard` moves the focus into the panel. */
+  toggleLayers: (byKeyboard: boolean) => void;
+};
 const Bars = createContext<BarsContext>({
-  onZoom: () => {}, onExport: null, projectMenu: null, open: null, setMenu: () => {}, closeMenu: () => {},
+  onZoom: () => {}, onExport: null, projectMenu: null, open: null, setMenu: () => {}, closeMenu: () => {}, toggleLayers: () => {},
 });
 
 /**
@@ -61,7 +68,8 @@ const Bars = createContext<BarsContext>({
  * the project's own Slides, Settings and Export, which never change.
  */
 function Bar({ children, menu }: { children: React.ReactNode; menu?: React.ReactNode }) {
-  const { onZoom, projectMenu } = useContext(Bars);
+  const { onZoom, projectMenu, toggleLayers } = useContext(Bars);
+  const layers = useEditorStore((s) => s.layersSlide !== null);
   const zoom = useEditorStore((s) => s.viewZoom);
   const selected = useEditorStore((s) => s.selectedId !== null);
   const select = useEditorStore((s) => s.select);
@@ -100,6 +108,17 @@ function Bar({ children, menu }: { children: React.ReactNode; menu?: React.React
               <ZoomIn size={20} aria-hidden />
             </button>
           ))}
+        {!typing && !cropping && !swapping && (
+          <button
+            className={`tb-btn layers-btn${layers ? " tb-on" : ""}`}
+            onClick={(e) => toggleLayers(e.detail === 0)}
+            aria-label="Layers"
+            aria-expanded={layers}
+            title="Layers"
+          >
+            <Layers size={20} aria-hidden />
+          </button>
+        )}
         {selected && !swapping && (
           <button className="tray-done" onPointerDown={(e) => typing && e.preventDefault()} onClick={finish}>
             <Check size={17} strokeWidth={2.4} aria-hidden />
@@ -155,16 +174,32 @@ type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adj
 type MenuState = { open: Menu; setMenu: (m: Menu) => void; closeMenu: () => void };
 
 /** The bottom bar: tools for whatever is selected. */
-export function ActionBar({ onZoom, onExport, slidesMenu, settingsMenu, ...props }: Props) {
+export function ActionBar({ onZoom, onExport, onShow, slidesMenu, settingsMenu, ...props }: Props) {
   const selectedId = useEditorStore((s) => s.selectedId);
   const [menu, setMenuState] = useState<{ menu: Menu; for: string | null }>({ menu: null, for: null });
   // A menu belongs to the selection it was opened for.
   const open = menu.for === (selectedId ?? null) ? menu.menu : null;
-  const setMenu = (m: Menu) => setMenuState({ menu: open === m ? null : m, for: selectedId ?? null });
+  const layersSlide = useEditorStore((s) => s.layersSlide);
+  const setLayersSlide = useEditorStore((s) => s.setLayersSlide);
+  // The list steps aside while you type, crop or swap, and comes back after.
+  const busy = useEditorStore((s) => s.editingTextId !== null || s.cropId !== null || s.swapId !== null);
+  const focusLayers = useRef(false);
+  // One thing open above the tray at a time.
+  const setMenu = (m: Menu) => {
+    if (m && open !== m) setLayersSlide(null);
+    setMenuState({ menu: open === m ? null : m, for: selectedId ?? null });
+  };
+  const toggleLayers = (byKeyboard: boolean) => {
+    focusLayers.current = byKeyboard;
+    closeMenu();
+    setLayersSlide(layersSlide === null ? useEditorStore.getState().viewSlide : null);
+  };
   const closeMenu = () => setMenuState({ menu: null, for: null });
   const projectMenu = open === "slides" ? slidesMenu(closeMenu) : open === "settings" ? settingsMenu(closeMenu) : null;
   return (
-    <Bars value={{ onZoom, onExport, projectMenu, open, setMenu, closeMenu }}>
+    <Bars value={{ onZoom, onExport, projectMenu, open, setMenu, closeMenu, toggleLayers }}>
+      {/* Beside the tray rather than in it: the tray is rebuilt as the selection changes, and the list stays. */}
+      {layersSlide !== null && !busy && <LayersPanel focusOnOpen={focusLayers} onShow={onShow} />}
       <Tools {...props} open={open} setMenu={setMenu} closeMenu={closeMenu} />
     </Bars>
   );

@@ -1,9 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { transfer } from "comlink";
 import { Calendar, Check, CopyCheck } from "lucide-react";
+import { stampFits } from "../canvas/FilmOverlay";
 import { drawLook } from "../canvas/overlays";
 import { clampFill, fillPlacement } from "../model/photoFit";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
+import { wallClock } from "../photos/exifDate";
 import { imageWorker } from "../photos/imageWorker";
 import { isPhotoLook, lookId, LOOK_LABELS, PHOTO_LOOKS, type PhotoLook } from "../photos/looks";
 import { hasFailed, retryPreview, subscribe } from "../photos/photoCache";
@@ -27,7 +29,9 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
   const hint = useId();
   const row = useRef<HTMLDivElement>(null);
   const el = doc.elements.find((e) => e.id === id) as PhotoElement | PhotoFrameElement | undefined;
-  const fill: PhotoFill | undefined = el?.kind === "photo" ? { blobId: el.blobId, ...el.fit } : fills[id];
+  const fill: PhotoFill | undefined =
+    el?.kind === "photo" ? { blobId: el.blobId, takenAt: el.takenAt, ...el.fit } : fills[id];
+  const [today] = useState(() => wallClock(Date.now()));
   const look = isPhotoLook(el?.look) ? el.look : undefined;
   const failed = useSyncExternalStore(subscribe, () => !!look && !!fill && hasFailed(lookId(fill.blobId, look)));
   const thumbs = useThumbs(el, fill);
@@ -41,6 +45,17 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
   if (!el || !fill) return null;
   const photos = photoElements({ doc, fills });
   const onAll = photos.every((p) => p.look === el.look && !p.stamp === !el.stamp);
+  // The choice is kept either way: the stamp shows once the frame has room.
+  const noRoom =
+    !!el.stamp &&
+    !stampFits({
+      box: el.box,
+      shape: el.kind === "photoFrame" ? el.shape : "rect",
+      radius: el.kind === "photoFrame" ? (el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0) : (el.cornerRadius ?? 0),
+      path: el.kind === "photoFrame" ? el.svgPath : undefined,
+      look: failed ? undefined : look,
+      date: fill.takenAt ?? today,
+    });
 
   return (
     <DropUp title="Film" onClose={onClose}>
@@ -68,6 +83,7 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
       </div>
       {look === "sunburn" && <p className="dropup-hint look-hint" id={hint}>Tap Sunburn again for a new leak</p>}
       {failed && <p className="dropup-hint look-hint warn" role="status">Couldn't make this look. Tap it to try again.</p>}
+      {noRoom && <p className="dropup-hint look-hint" role="status">This frame is too small to show the date. It shows once the frame is bigger.</p>}
       <div className="look-acts">
         <button className={el.stamp ? "on" : undefined} aria-pressed={!!el.stamp} aria-label="Date stamp" onClick={() => { tick(); setStamp(id, !el.stamp); }}>
           <Calendar size={20} aria-hidden />

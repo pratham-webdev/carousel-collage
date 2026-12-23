@@ -235,6 +235,10 @@ export default function EditorPage() {
   }, [size, insets]);
   const onZoom = useCallback(() => stageApi.current?.toggleZoom(), []);
   const showSlide = useCallback((slide: number) => stageApi.current?.showSlide(slide), []);
+  // The next frame, so the canvas has drawn the new selection.
+  const showAbove = useCallback((id: string, cover: number) => {
+    requestAnimationFrame(() => stageApi.current?.showAbove(id, cover));
+  }, []);
 
   const onSaveTemplate = async () => {
     const st = useEditorStore.getState();
@@ -312,6 +316,7 @@ export default function EditorPage() {
         openPicker={openPicker}
         visibleCentre={visibleCentre}
         onZoom={onZoom}
+        onShow={showAbove}
         onExport={loaded ? () => setShowExport(true) : null}
         slidesMenu={(close) => <SlidesMenu onClose={close} showSlide={showSlide} />}
         settingsMenu={(close) => (
