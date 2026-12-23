@@ -144,7 +144,7 @@ export default function EditorPage() {
         select(frameId); // the photo stays selected in its new place
       } else if (fills[frameId]) select(frameId);
       else {
-        // One you added is selected too, so it can be moved while still empty.
+        // An empty frame you added is selected too, so it can be moved.
         if (el?.added) select(frameId);
         openPicker(frameId);
       }

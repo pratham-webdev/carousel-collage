@@ -61,12 +61,25 @@ describe("extra photos in a template", () => {
     expect([b.box.x - a.box.x, b.box.y - a.box.y, c.box.x - b.box.x]).toEqual([56, 56, 56]);
   });
 
-  it("carry on to the next slides after five, then start the steps again", () => {
+  it("carry on to the next slides after five, then start a new round elsewhere", () => {
     const els = extras(17);
     expect(els.map(slideOf)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 1, 1]);
     expect(els[5].box.x - 1080).toBe(els[0].box.x);
-    expect(els[15].box.x).toBe(els[0].box.x);
+    expect(els[15].box.x).toBeLessThan(els[0].box.x);
     expect(els.every(inside)).toBe(true);
+  });
+
+  it.each([[3000, 4000], [4000, 3000], [3000, 3000], [2250, 4000]])("leaves a part of each in sight, even twenty on one slide (%i×%i)", (width, height) => {
+    const els = layoutNewPhotos({ ...doc(), slideCount: 1 }, Array.from({ length: 20 }, (_, i) => ({ blobId: `p${i}`, width, height })), 0, "template");
+    expect(els.every(inside)).toBe(true);
+    const seen = els.map(() => 0);
+    for (let y = 2; y < 1350; y += 4) {
+      for (let x = 2; x < 1080; x += 4) {
+        const top = els.findLastIndex(({ box: b }) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+        if (top >= 0) seen[top] += 16;
+      }
+    }
+    expect(Math.min(...seen)).toBeGreaterThan(48 * 48);
   });
 
   it("count the ones already there, and no template frames", () => {
