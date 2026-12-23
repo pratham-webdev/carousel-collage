@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { migrateProject } from "./migrate";
-import { archPath, isFree, putPhoto, readingOrder, reshape, takePhoto } from "./shapes";
+import { archPath, isFree, putPhoto, readingOrder, reshape, takePhoto, coveredMarks } from "./shapes";
 import type { Element, PhotoFill, ShapeElement, Template } from "./types";
 
 const box = (x = 0, y = 0, w = 300, h = 400) => ({ x, y, w, h, rotation: 30 });
@@ -93,5 +93,17 @@ describe("reading order", () => {
   it("goes slide by slide, then row by row, then left to right", () => {
     const all = [frame("second", 1100, 0), frame("low", 100, 800), frame("right", 560, 40), frame("left", 60, 60)];
     expect(readingOrder(all).map((e) => e.id)).toEqual(["left", "right", "low", "second"]);
+  });
+});
+
+describe("the picture mark of an empty frame", () => {
+  const frame = (id: string, x: number, y: number, size: number) => ({ kind: "photoFrame" as const, id, shape: "rect" as const, box: { x, y, w: size, h: size, rotation: 0 } });
+  it("is left off where something lies over it", () => {
+    // A backdrop with a print across the middle, one with a print only in its corner, and a line of words over one.
+    expect([...coveredMarks([frame("back", 0, 0, 1000), frame("print", 300, 300, 200)])]).toEqual(["back"]);
+    expect([...coveredMarks([frame("back", 0, 0, 1000), frame("print", 0, 0, 200)])]).toEqual([]);
+    expect([...coveredMarks([frame("print", 300, 300, 200), frame("back", 0, 0, 1000)])]).toEqual(["print"]);
+    const words = { kind: "text" as const, id: "t", box: { x: 0, y: 450, w: 1000, h: 100, rotation: 0 }, text: "a", font: { family: "Inter", weight: 400, style: "normal" as const }, size: 40, color: "#000", align: "left" as const };
+    expect([...coveredMarks([frame("back", 0, 0, 1000), words])]).toEqual([]);
   });
 });

@@ -3,7 +3,7 @@
  * shapes: a shape with a photo is a photo frame of the same outline, which
  * remembers the shape's colour so that it can turn back.
  */
-import { SLIDE_W } from "./geometry";
+import { boxesOverlap, SLIDE_W } from "./geometry";
 import { newFit } from "./photoFit";
 import type { Element, PhotoFill, PhotoFrameElement, ProjectMode, ShapeElement, Template } from "./types";
 
@@ -92,4 +92,20 @@ export function readingOrder<T extends Element>(elements: T[]): T[] {
     else rows.push([el]);
   }
   return rows.flatMap((row) => row.sort((a, b) => a.box.x - b.box.x));
+}
+
+/** The picture mark in an empty frame, as a part of its shorter side. */
+export const MARK = 0.18;
+
+/** Empty frames whose mark has a photo or a shape over it: peeping out from under one, it looks like a fault. */
+export function coveredMarks(elements: Element[]): Set<string> {
+  return new Set(
+    elements.flatMap((el, i) => {
+      if (el.kind !== "photoFrame") return [];
+      const { x, y, w, h } = el.box;
+      const side = Math.min(w, h) * MARK;
+      const mark = { x: x + (w - side) / 2, y: y + (h - side) / 2, w: side, h: side, rotation: 0 };
+      return elements.slice(i + 1).some((over) => over.kind !== "text" && boxesOverlap(mark, over.box)) ? [el.id] : [];
+    }),
+  );
 }
