@@ -65,3 +65,18 @@ describe("diary timeline", () => {
     expect(() => render("=== huge thing")).toThrow(/huge/);
   });
 });
+
+describe("diary extras", () => {
+  it("counts neither the full screen view nor a folded release list", () => {
+    const list = "=== release zoom\ntitle: Zoom\nmeta: Release 13\n\n- one two three four";
+    const doc = render(BIG + "\n\n" + list);
+    const none = render(BIG.replace("What stayed.", "") + "\n\n=== release zoom\ntitle: Zoom\nmeta: Release 13\n\n- one");
+    expect(doc.words).toBe(none.words);
+    expect(doc.html).toContain("one two three four");
+  });
+
+  it("keeps a cover picture whole in its small version", () => {
+    const { html } = render(BIG.replace("docs/diary/bar-1.webp", "docs/diary/cover-1.webp").replace("900x488", "1400x273"));
+    expect(html).toContain('src="docs/diary/thumb/cover-1.webp" alt="" width="574" height="112"');
+  });
+});

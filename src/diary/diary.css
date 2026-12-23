@@ -29,9 +29,9 @@
 details[open] > summary .diary-title svg { rotate: 180deg; }
 
 .diary-open { display: block; width: 100%; min-height: 72px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.diary-thumbs { display: flex; gap: 6px; margin-top: 12px; }
-.diary-thumbs span { flex: 1 1 0; max-width: 84px; }
-.app-docs .diary-thumbs img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 8px; }
+/* At least 44 px high, on as many lines as that takes. */
+.diary-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.app-docs .diary-thumbs img { width: auto; max-width: 100%; height: 48px; object-fit: contain; border-radius: 8px; }
 
 .diary-point summary { display: block; min-height: 44px; list-style: none; cursor: pointer; }
 .diary-point summary::-webkit-details-marker { display: none; }
@@ -63,6 +63,7 @@ details[open] > summary .diary-title svg { rotate: 180deg; }
 .app-docs .diary .diary-zoom img { width: 100%; height: auto; margin: 0 auto; border-radius: 0; }
 .diary-zoom[aria-pressed="true"] { max-height: 70dvh; overflow: auto; overscroll-behavior: contain; cursor: zoom-out; }
 .app-docs .diary .diary-zoom[aria-pressed="true"] img { width: 260%; max-width: none; }
+.diary-missing { display: block; padding: 24px 20px; background: var(--well); color: var(--muted); font-size: 0.875rem; text-align: center; }
 .diary-words { padding: 14px 20px 0; }
 .diary-words > * { margin: 0 0 14px; }
 .app-docs .diary .diary-label { color: var(--muted); font-size: 0.875rem; }

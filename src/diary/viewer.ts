@@ -8,9 +8,19 @@
 export const slideAt = (left: number, width: number, count: number) =>
   width ? Math.min(count - 1, Math.max(0, Math.round(left / width))) : 0;
 
-/** Show where the track is: the count, the dots, and which arrows are live. */
+/** The scroll position that puts the point this far along the content in the middle of the box. */
+export const centred = (fraction: number, size: number, box: number) =>
+  Math.min(Math.max(0, size - box), Math.max(0, fraction * size - box / 2));
+
+/** Show where the track is: the slide in reach, the count, the dots, and which arrows are live. */
 function mark(dialog: HTMLDialogElement, index: number) {
-  const count = dialog.querySelectorAll(".diary-slide").length;
+  const slides = dialog.querySelectorAll<HTMLElement>(".diary-slide");
+  const count = slides.length;
+  // Only the slide in view can be tabbed to or read out.
+  if ([...slides].some((s, i) => i !== index && s.contains(document.activeElement))) {
+    dialog.querySelector<HTMLElement>(".diary-track")!.focus({ preventScroll: true });
+  }
+  slides.forEach((s, i) => (s.inert = i !== index));
   dialog.querySelector(".diary-count")!.textContent = `${index + 1}/${count}`;
   dialog.querySelectorAll(".diary-dots i").forEach((dot, i) => dot.classList.toggle("on", i === index));
   const [previous, next] = dialog.querySelectorAll<HTMLButtonElement>("[data-step]");
@@ -37,6 +47,20 @@ function open(dialog: HTMLDialogElement, index: number) {
   mark(dialog, index);
 }
 
+function toggleZoom(button: HTMLButtonElement, e: MouseEvent) {
+  const img = button.querySelector("img")!;
+  if (img.hidden) return;
+  // Where on the picture the tap fell. A key press has no point: take the middle.
+  const from = img.getBoundingClientRect();
+  const x = e.detail ? (e.clientX - from.left) / from.width : 0.5;
+  const y = e.detail ? (e.clientY - from.top) / from.height : 0.5;
+  const zoomed = button.getAttribute("aria-pressed") !== "true";
+  button.setAttribute("aria-pressed", String(zoomed));
+  if (!zoomed) return;
+  button.scrollLeft = centred(x, button.scrollWidth, button.clientWidth);
+  button.scrollTop = centred(y, button.scrollHeight, button.clientHeight);
+}
+
 export function watchDiary(root: Document) {
   const click = (e: Event) => {
     const target = e.target as Element;
@@ -52,9 +76,27 @@ export function watchDiary(root: Document) {
       track.scrollTo({ left: (at(track) + Number(step.dataset.step)) * track.clientWidth });
       return;
     }
-    const zoom = target.closest(".diary-zoom");
-    zoom?.setAttribute("aria-pressed", String(zoom.getAttribute("aria-pressed") !== "true"));
+    const zoom = target.closest<HTMLButtonElement>(".diary-zoom");
+    if (zoom) toggleZoom(zoom, e as MouseEvent);
   };
+
+  // A picture that can't be fetched says so instead of showing as broken.
+  const missing = (e: Event) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || img.hidden || !img.closest(".doc")?.querySelector(".diary")) return;
+    img.hidden = true;
+    const words = document.createElement("span");
+    words.className = "diary-missing";
+    words.textContent = "Needs a connection the first time";
+    img.after(words);
+  };
+  const retry = () =>
+    root.querySelectorAll(".diary-missing").forEach((words) => {
+      const img = words.previousElementSibling as HTMLImageElement;
+      words.remove();
+      img.hidden = false;
+      img.src = img.getAttribute("src")!;
+    });
 
   // Scrolling doesn't bubble, so it is caught on the way down.
   const scroll = (e: Event) => {
@@ -71,9 +113,14 @@ export function watchDiary(root: Document) {
   };
 
   root.addEventListener("click", click);
+  // Loading errors don't bubble either.
+  root.addEventListener("error", missing, true);
+  addEventListener("online", retry);
   root.addEventListener("scroll", scroll, true);
   return () => {
     root.removeEventListener("click", click);
+    root.removeEventListener("error", missing, true);
+    removeEventListener("online", retry);
     root.removeEventListener("scroll", scroll, true);
   };
 }

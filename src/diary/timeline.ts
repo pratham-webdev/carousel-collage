@@ -7,11 +7,21 @@
  *   === big <id> <name>           opens full screen: `title:`, `release:`, `time:`, then
  *                                 slides (`--- <label>`) and, after `+++`, closing facts
  *   === point <id>                unfolds in place: `title:`, `meta:`, then its words
+ *   === release <id>              the same, for a release list: left out of the reading time
  *   === first                     where it began
  */
 import { escapeHtml, renderDoc, type FenceTools } from "@pratham-webdev/docs-reader/render";
 
 const PICTURE = /<img src="([^"]+)"[^>]*>/g;
+
+/** Covers are wider than the other sketches and their words reach the edges, so their small versions keep the whole picture. */
+function thumb(img: string) {
+  const src = /src="([^"]+)"/.exec(img)![1];
+  const name = src.split("/").at(-1)!;
+  const [, w, h] = /width="(\d+)" height="(\d+)"/.exec(img) ?? [];
+  const width = name.startsWith("cover-") ? Math.round((112 * Number(w)) / Number(h)) : 168;
+  return `<img src="docs/diary/thumb/${name}" alt="" width="${width}" height="112" loading="lazy" decoding="async">`;
+}
 
 const svg = (name: string, path: string) =>
   `<svg class="diary-${name}" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -69,7 +79,7 @@ function slide(label: string, markdown: string) {
 const zoomable = (img: string) =>
   `<button type="button" class="diary-zoom" aria-pressed="false">${img}</button>`;
 
-function big(head: string, body: string, { heading }: FenceTools) {
+function big(head: string, body: string, { heading, unread }: FenceTools) {
   const [id, ...rest] = head.split(" ");
   const name = rest.join(" ");
   const [main, closing = ""] = body.split(/^\+\+\+$/m);
@@ -86,10 +96,8 @@ function big(head: string, body: string, { heading }: FenceTools) {
   if (headline < 0) throw new Error(`diary: no slide of "${name}" holds its headline: ${set.title}`);
 
   const thumbs = slides.flatMap((s, i) => {
-    const src = [...words(s.markdown).matchAll(PICTURE)].at(-1)?.[1];
-    if (!src) return [];
-    const small = `docs/diary/thumb/${src.split("/").at(-1)}`;
-    return `<span data-slide="${i}"><img src="${small}" alt="" width="168" height="112" loading="lazy" decoding="async"></span>`;
+    const img = [...words(s.markdown).matchAll(PICTURE)].at(-1)?.[0];
+    return img ? `<span data-slide="${i}">${thumb(img)}</span>` : [];
   });
 
   const anchor = heading(name, { id });
@@ -107,7 +115,7 @@ function big(head: string, body: string, { heading }: FenceTools) {
 <span class="diary-meta">${line}</span>
 ${thumbs.length ? `<span class="diary-thumbs">${thumbs.join("")}</span>` : ""}
 </button>
-<dialog class="diary-viewer" aria-labelledby="${anchor}-name">
+${unread(`<dialog class="diary-viewer" aria-labelledby="${anchor}-name">
 <div class="diary-head"><h2 id="${anchor}-name">${escapeHtml(name)}</h2><span class="diary-count" aria-hidden="true">1/${n}</span></div>
 <div class="diary-track" tabindex="0" role="group" aria-label="Slides">${track.join("")}</div>
 <p class="diary-status" role="status"></p>
@@ -117,15 +125,15 @@ ${thumbs.length ? `<span class="diary-thumbs">${thumbs.join("")}</span>` : ""}
 <span class="diary-dots" aria-hidden="true">${slides.map((_, i) => (i ? "<i></i>" : '<i class="on"></i>')).join("")}</span>
 <button type="button" data-step="1" aria-label="Next">${NEXT}</button>
 </div>
-</dialog>
+</dialog>`)}
 </div>`;
 }
 
-function point(id: string, body: string) {
+function point(id: string, body: string, folded = (html: string) => html) {
   const { set, rest } = fields(body);
   return `<details class="diary-point" id="${escapeHtml(id)}">
 <summary><span class="diary-title">${titled(set.title, MORE)}</span>${set.meta ? `<span class="diary-meta">${meta(set.meta)}</span>` : ""}</summary>
-<div class="diary-body">${words(rest)}</div>
+${folded(`<div class="diary-body">${words(rest)}</div>`)}
 </details>`;
 }
 
@@ -140,6 +148,7 @@ export function timeline(code: string, tools: FenceTools) {
     if (kind === "day") return `<h2 class="diary-day">${escapeHtml(head)}</h2>`;
     if (kind === "big") return big(head, body, tools);
     if (kind === "point") return point(head, body);
+    if (kind === "release") return point(head, body, tools.unread);
     if (kind === "first") {
       const { set } = fields(body);
       return `<div class="diary-point diary-first"><p class="diary-title">${escapeHtml(set.title)}</p><p class="diary-meta">${meta(set.meta)}</p></div>`;
