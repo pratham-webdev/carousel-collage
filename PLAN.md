@@ -136,7 +136,7 @@ type Element =
       fill?: string; stroke?: { width: number; color: string } };
 ```
 
-A `photo` element is only used in projects. Saving a project as a template turns each `photo` into an empty `photoFrame` with the same box, and each shape you added that could hold a photo likewise. The photos you choose to keep are listed by frame in `kept`. Nothing saved keeps `added`: it is all the template's own.
+A `photo` element is only used in projects. Saving a project as a template turns each `photo` into an empty `photoFrame` with the same box, as does a shape that holds one; a shape with no photo stays the shape it is. The photos you choose to keep are listed by frame in `kept`. Nothing saved keeps `added`: it is all the template's own.
 
 ### Project
 
@@ -204,7 +204,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - Save as template. Import and export template JSON, so templates live in this repo under `/templates/*.json` and ship with the app.
 - "Save as template" from any project, including freeform: a sheet shows the carousel with your photos faint, and tapping one keeps it. The name is filled in. From a carousel made with one of your templates, **Save as new** comes first and **Replace** second.
 - Kept photos are ordinary stored photos. The clean-up counts them, in a transaction that includes the templates, and backups hold them.
-- **Template files** (`src/storage/templateFile.ts`): JSON with the kept photos inside, named `.txt` and typed `text/plain`, because Android's share sheet turns `.json` away. It leaves out when a photo was taken, its date stamp, and all hidden data in the picture (`src/photos/imageBytes.ts`). An opened file is treated as hostile: its size is checked before it is read, each picture's size before it is decoded, only known fields with bounded values are copied, everything gets new ids, and nothing is stored until **Add to Templates**.
+- **Template files** (`src/storage/templateFile.ts`): JSON with the kept photos inside, named `.txt` and typed `text/plain`, because Android's share sheet turns `.json` away. It leaves out when a photo was taken, its date stamp, and all hidden data in the picture (`src/photos/imageBytes.ts`). An opened file is treated as hostile: its size is checked before it is read, each picture's size before it is decoded, only known fields with bounded values are copied, everything gets new ids, and nothing is stored until **Add to Templates**. Limits for the whole template keep a phone from stalling on it (200 items, 20k characters of text, 24k of drawn outlines, 50 shadows, 50 film looks on kept photos, borders of 50, and a sum of these); the same ones are applied before sending.
 
 ### 5.5 Export
 - **Export opens a preview**, full screen: the slides swipe in a plain post frame of our own, with a counter and dots. Drawing the slides starts at once (never before), one at a time into JPEG blobs (quality 0.92).

@@ -130,6 +130,12 @@ async function saving(browser, scheme, width) {
   ok(!f.bad.length && !f.wide, 'both buttons fit', f);
   ok((await (await camera()).getAttribute('aria-pressed')) === 'true' && (await p.locator('button.tpl-keep[aria-pressed="true"]').count()) === 1, 'the photo you kept is still ticked');
   await shot('save-again');
+  const warning = () => p.locator('#tpl-lost').allInnerTexts();
+  ok((await warning()).length === 0, 'no warning while it is ticked');
+  await (await camera()).tap();
+  ok((await warning()).join() === 'The 1 photo kept before will be left out if you replace.', 'unticked, Replace says what it would leave out', await warning());
+  await shot('save-drop');
+  await (await camera()).tap();
   await p.getByRole('button', { name: /^Replace/ }).tap();
   await wait(900);
   saved = await rows('templates');
@@ -192,7 +198,8 @@ async function sending(browser, scheme) {
   await p.waitForSelector('.tpl-sheet img');
   await wait(900);
   ok((await p.locator('.tpl-goes li').allInnerTexts()).join('|').startsWith('1 photo you kept'), 'it says which photos go', await p.locator('.tpl-goes li').allInnerTexts());
-  ok(/date stamp on a kept photo isn't sent/.test(await p.locator('.tpl-hint').innerText()), 'and that the stamp does not', await p.locator('.tpl-hint').innerText());
+  ok(/date stamp on a kept photo isn't sent/.test(await p.locator('.tpl-hint').first().innerText()), 'and that the stamp does not', await p.locator('.tpl-hint').first().innerText());
+  ok((await p.locator('.tpl-sheet').innerText()).includes('Kept photos are sent whole, with any part you cropped off.'), 'and that a cropped photo goes whole');
   let f = await fits(p);
   ok(!f.bad.length && !f.wide, 'the send sheet fits', f);
   await shot('send');
@@ -205,6 +212,39 @@ async function sending(browser, scheme) {
   const all = file.toString('latin1') + picture.toString('latin1');
   ok(!all.includes(SECRET) && !all.includes(DATE) && !/takenAt|Exif|EXIF|XMP|createdAt/.test(all), 'with no date, place or other hidden part of the photo', all.match(/takenAt|Exif|EXIF|XMP|createdAt|GPS/)?.[0]);
   ok(picture.toString('latin1', 0, 4) === 'RIFF' && picture.length > 100, 'and the picture itself');
+
+  // Too much for another phone is said here, not found out there.
+  const small = (await rows('templates'))[0];
+  await p.evaluate((x) => window.__collage.db.templates.put({ ...x, id: 'u-heavy', name: 'Heavy', elements: [...x.elements, ...Array.from({ length: 200 }, (_, i) => ({ ...x.elements[0], id: `h${i}` }))] }), small);
+  await t.go('/');
+  await t.go('/templates');
+  await p.waitForSelector('.template-card img');
+  await menu('Heavy');
+  await p.getByRole('button', { name: 'Send as a file' }).tap();
+  await p.getByRole('alert').waitFor();
+  ok((await p.getByRole('alert').innerText()) === 'This has too many items. Take some out, then save it again.' && await p.locator('dialog .btn-primary').isDisabled(), 'a template over a limit is not sent, and says why', await p.getByRole('alert').innerText());
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => window.__collage.db.templates.delete('u-heavy'));
+  await t.go('/');
+  await t.go('/templates');
+  await p.waitForSelector('.template-card img');
+
+  // A long name keeps clear of the card's menu button.
+  const covered = await p.evaluate(() => {
+    const card = [...document.querySelectorAll('.template-card')].find((c) => c.querySelector('.tb-btn'));
+    const [name, count] = [card.querySelector('strong'), card.querySelector('small')];
+    const [was, b] = [name.textContent, card.querySelector('.tb-btn').getBoundingClientRect()];
+    const out = [];
+    for (const text of ['Saturday market with everyone', 'Saturday market with everyone we know and then some more', 'x'.repeat(80)]) {
+      name.textContent = text;
+      const r = card.querySelector('.tb-btn').getBoundingClientRect();
+      for (const el of [name, count]) for (const line of el.getClientRects()) if (line.right > r.left + 1 && line.left < r.right && line.bottom > r.top + 1 && line.top < r.bottom) out.push([text.length, el.tagName]);
+      if (document.documentElement.scrollWidth > innerWidth) out.push([text.length, 'wide']);
+    }
+    name.textContent = was;
+    return out;
+  });
+  ok(covered.length === 0, 'the menu button covers no name or count', covered);
 
   // With sharing, the share sheet gets the file.
   await p.evaluate(() => {
@@ -314,6 +354,19 @@ async function sending(browser, scheme) {
   await p.getByRole('button', { name: 'Delete', exact: true }).tap();
   await wait(1500);
   ok((await count()).join() === [before[0] - 1, before[1] - 1].join(), 'deleted, its photo goes with it', [before, await count()]);
+  // A kept photo that is gone from storage leaves its frame empty.
+  await p.evaluate(async () => {
+    const { db } = window.__collage;
+    const one = (await db.templates.orderBy('createdAt').last());
+    await db.photos.bulkDelete(Object.values(one.kept).map((f) => f.blobId));
+    window.__gone = one.id;
+  });
+  const goneId = await p.evaluate(() => window.__gone);
+  await t.editor(`/new/${goneId}`);
+  await wait(900);
+  s = await state();
+  const words = await p.evaluate(() => window.Konva.stages.at(-1).find('Text').map((n) => n.text()));
+  ok(Object.keys(s.fills).length === 0 && !words.includes('Loading…') && words.includes('+ Photo'), 'a lost photo leaves an empty frame, not a wait', [s.fills, words]);
   await t.close();
 }
 

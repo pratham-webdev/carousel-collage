@@ -329,7 +329,7 @@ async function reel(browser) {
   now = await state();
   ok(JSON.stringify(now.doc) === JSON.stringify(s.doc) && JSON.stringify(now.fills) === JSON.stringify(s.fills), 'a reload keeps it all', null);
 
-  // Saved as a template, what you added is part of it and stays put; a shape, filled before or not, is a frame to fill.
+  // Saved as a template, what you added is part of it and stays put; a shape you never filled stays a shape.
   await tool('Add shape');
   await tool('Oval');
   await p.evaluate(() => window.__collage.store.getState().select(null));
@@ -354,7 +354,7 @@ async function reel(browser) {
   await wait();
   const asksBare = t.pickers.length;
   await tap(await at(bare));
-  ok((await t.el(bare)).kind === 'photoFrame' && t.pickers.length === asksBare + 1, 'a shape you added without a photo fills on a tap', [(await t.el(bare)).kind, t.pickers.length - asksBare]);
+  ok((await t.el(bare)).kind === 'shape' && t.pickers.length === asksBare, 'a shape you added without a photo is saved as the shape', [(await t.el(bare)).kind, t.pickers.length - asksBare]);
   await p.evaluate((id) => { const g = window.__collage.store.getState(); g.removeElement(id); g.select(null); }, bare);
   await wait();
   const shape0 = await t.el(arch);

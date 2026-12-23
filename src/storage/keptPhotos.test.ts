@@ -13,7 +13,15 @@ import { startDraft, forgetDraft } from "./drafts";
 import { cleanUpPhotos } from "./photoLock";
 import { blankProject, collectUnusedPhotos, createProject, deleteProject, projectFromTemplate } from "./projects";
 import {
-  deleteUserTemplate, findTemplate, listUserTemplates, renameUserTemplate, saveUserTemplate, templateFromDoc,
+  deleteUserTemplate,
+  findTemplate,
+  listUserTemplates,
+  renameUserTemplate,
+  saveUserTemplate,
+  templateFromDoc,
+  droppedPhotos,
+  freeName,
+  startTicked,
 } from "./templates";
 
 const photo = (id: string): StoredPhoto => ({
@@ -169,5 +177,55 @@ describe("kept photos and clean-up", () => {
     await expect(saveUserTemplate({ ...t, id: "u-u" })).rejects.toThrow();
     db.templates.hook("creating").unsubscribe(full);
     expect(await db.templates.count()).toBe(1);
+  });
+});
+
+describe("a name for a new template", () => {
+  it.each([
+    ["Trip 2025", [], "Trip 2025"],
+    ["Trip 2025", ["Trip 2025"], "Trip 2025 2"],
+    ["Trip 2025", ["Trip 2025", "Trip 2025 2"], "Trip 2025 3"],
+    ["Room 101", ["Room 101"], "Room 101 2"],
+    ["Walk", ["Walk", "Walk 2"], "Walk 3"],
+    ["Walk 2", ["Walk", "Walk 2"], "Walk 3"],
+    ["Day 14", ["Day", "Day 14"], "Day 15"],
+  ])("%s beside %j is %s", (name, taken, want) => {
+    expect(freeName(name as string, taken as string[])).toBe(want);
+  });
+});
+
+describe("saving over a template that keeps photos", () => {
+  const box = { x: 0, y: 0, w: 100, h: 100, rotation: 0 };
+  const fit = { zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
+  const doc: Template = {
+    schemaVersion: 1, id: "d", name: "d", tags: [], slideCount: 1, aspect: "4:5", background: { type: "solid", color: "#000" },
+    elements: [{ kind: "photoFrame", id: "a", box, shape: "rect" }, { kind: "photoFrame", id: "b", box, shape: "rect" }],
+  };
+  const old: Template = { ...doc, kept: { a: { blobId: "kept", ...fit } } };
+  const with_ = (a?: string, b?: string) => Object.fromEntries(Object.entries({ a, b }).filter(([, v]) => v).map(([k, v]) => [k, { blobId: v!, ...fit }]));
+
+  it("ticks the photo it kept, one swapped into its place, and one moved elsewhere", () => {
+    expect(startTicked(old, doc, with_("kept", "other"))).toEqual(["a"]);
+    expect(startTicked(old, doc, with_("swapped"))).toEqual(["a"]);
+    expect(startTicked(old, doc, with_("other", "kept"))).toEqual(["a", "b"]);
+  });
+
+  it("counts the kept photos that would be left out", () => {
+    expect(droppedPhotos(old, doc, with_("kept"), new Set(["a"]))).toBe(0);
+    expect(droppedPhotos(old, doc, with_("kept"), new Set())).toBe(1);
+    expect(droppedPhotos(old, doc, with_("swapped"), new Set(["a"]))).toBe(0);
+    expect(droppedPhotos(old, doc, with_(), new Set())).toBe(1);
+    expect(droppedPhotos(old, doc, with_(undefined, "kept"), new Set(["b"]))).toBe(0);
+  });
+});
+
+describe("a kept photo that is gone from storage", () => {
+  it("leaves its frame empty in what is opened", async () => {
+    const t = { ...loadBundledTemplate("instant-print-1")!, id: "u-gone" };
+    const frame = t.elements.find((e) => e.kind === "photoFrame")!;
+    await saveUserTemplate({ ...t, kept: { [frame.id]: { blobId: "nowhere", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 } } });
+    const found = (await findTemplate("u-gone"))!;
+    expect(found.kept).toBeUndefined();
+    expect(projectFromTemplate(found).fills).toEqual({});
   });
 });

@@ -2,7 +2,6 @@ import { migrateTemplate } from "../model/migrate";
 import type { Element, PhotoFill, PhotoFrameElement, Template } from "../model/types";
 import { SCHEMA_VERSION } from "../model/types";
 import { loadBundledTemplate, loadBundledTemplates } from "../templates";
-import { frameFrom, takesPhoto } from "../model/shapes";
 import { db, type StoredTemplate } from "./db";
 import { newId } from "./projects";
 
@@ -23,8 +22,7 @@ export type KeptPhotos = { fills: Record<string, PhotoFill>; keep: ReadonlySet<s
 export function templateFromDoc(doc: Template, name: string, id = USER_TEMPLATE_PREFIX + newId(), photos?: KeptPhotos): Template {
   const kept: [string, PhotoFill][] = [];
   const elements: Element[] = doc.elements.map((el) => {
-    // A shape you added is somewhere for a photo, whether or not it has had one yet.
-    const { added: _, ...own } = structuredClone(el.added && takesPhoto(el) ? frameFrom(el) : el);
+    const { added: _, ...own } = structuredClone(el);
     if (photos?.keep.has(el.id)) {
       const fill = el.kind === "photo" ? { blobId: el.blobId, ...el.fit, ...(el.takenAt !== undefined && { takenAt: el.takenAt }) } : photos.fills[el.id];
       if (fill) kept.push([el.id, { ...fill }]);
@@ -58,15 +56,43 @@ export function templateFromDoc(doc: Template, name: string, id = USER_TEMPLATE_
   };
 }
 
-/** The name, or the name with the first number that no other template has. */
+/**
+ * The name, or if a template has it already, the name with a number. A number at
+ * the end is only counted up when it was added that way: "Walk 2" beside "Walk"
+ * gives "Walk 3", but "Trip 2025" gives "Trip 2025 2".
+ */
 export function freeName(name: string, taken: Iterable<string>): string {
   const names = new Set(taken);
   const base = name.trim() || "My template";
   if (!names.has(base)) return base;
-  const stem = base.replace(/ \d+$/, "");
-  let n = 2;
+  const numbered = /^(.*\S) (\d{1,6})$/.exec(base);
+  const [stem, from] = numbered && names.has(numbered[1]) ? [numbered[1], Number(numbered[2]) + 1] : [base, 2];
+  let n = from;
   while (names.has(`${stem} ${n}`)) n++;
   return `${stem} ${n}`;
+}
+
+const photoIn = (el: Element, fills: Record<string, PhotoFill>) =>
+  el.kind === "photo" ? el.blobId : el.kind === "photoFrame" ? fills[el.id]?.blobId : undefined;
+
+/** Photos to tick when saving over `old`: what it kept, and what now stands where it kept one. */
+export function startTicked(old: Template, doc: Template, fills: Record<string, PhotoFill>): string[] {
+  const kept = new Set(Object.values(old.kept ?? {}).map((f) => f.blobId));
+  return doc.elements.flatMap((el) => {
+    const blobId = photoIn(el, fills);
+    return blobId && (old.kept?.[el.id] || kept.has(blobId)) ? [el.id] : [];
+  });
+}
+
+/** How many photos `old` keeps that saving over it, with these ticks, would leave out. */
+export function droppedPhotos(old: Template, doc: Template, fills: Record<string, PhotoFill>, keep: ReadonlySet<string>): number {
+  const ticked = new Map(doc.elements.flatMap((el) => {
+    const blobId = keep.has(el.id) ? photoIn(el, fills) : undefined;
+    return blobId ? [[el.id, blobId] as const] : [];
+  }));
+  const taken = new Set(ticked.values());
+  const lost = Object.entries(old.kept ?? {}).filter(([id, f]) => !ticked.has(id) && !taken.has(f.blobId));
+  return new Set(lost.map(([, f]) => f.blobId)).size;
 }
 
 async function otherNames(id: string): Promise<string[]> {
@@ -126,5 +152,14 @@ export async function findTemplate(id: string): Promise<Template | null> {
   const t = await db.templates.get(id);
   if (!t) return null;
   const { createdAt: _c, ...template } = t;
-  return migrateTemplate(template);
+  return withPhotosThereAre(migrateTemplate(template));
+}
+
+/** A kept photo that is gone leaves its frame empty, rather than loading for ever. */
+async function withPhotosThereAre(t: Template): Promise<Template> {
+  if (!t.kept) return t;
+  const { kept, ...rest } = t;
+  const there = new Set(await db.photos.where(":id").anyOf(Object.values(kept).map((f) => f.blobId)).primaryKeys());
+  const found = Object.entries(kept).filter(([, f]) => there.has(f.blobId));
+  return { ...rest, ...(found.length && { kept: Object.fromEntries(found) }) };
 }

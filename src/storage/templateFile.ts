@@ -12,10 +12,12 @@
 import { findFamily } from "../fonts/loadFonts";
 import { slug } from "../lib/slug";
 import { MAX_SLIDES, MIN_SLIDES } from "../model/geometry";
+import { clampFill, fillPlacement } from "../model/photoFit";
 import type { Aspect, Background, Box, Element, PhotoFill, Template } from "../model/types";
 import { SCHEMA_VERSION } from "../model/types";
 import { imageSize, stripWebp } from "../photos/imageBytes";
 import { isPhotoLook } from "../photos/looks";
+import { archPath } from "../model/shapes";
 import { db } from "./db";
 import { newId } from "./projects";
 import { saveUserTemplate, USER_TEMPLATE_PREFIX } from "./templates";
@@ -28,9 +30,23 @@ export const FILE_LIMIT = 25 * 1024 * 1024;
 const MAX_EDGE = 2048;
 /** All the photos together, decoded: about 400 MB. */
 const MAX_PIXELS = 100_000_000;
-const MAX_ELEMENTS = 500;
-const MAX_TEXT = 5000;
-const MAX_PATH = 20_000;
+// For the whole template, so that no file can hold up the phone that opens it. The same
+// going out, so that a file that is sent always opens.
+const MAX_ELEMENTS = 200;
+const MAX_TEXT = 20_000;
+/** Outlines drawn by hand, in path characters. A shadow under one costs about ten times as much. */
+const MAX_PATHS = 24_000;
+const SHADOWED_PATH = 10;
+const MAX_SHADOWS = 50;
+const MAX_BLUR = 100;
+/** Borders and strokes; the app's own are 24 at most. */
+const MAX_BORDER = 50;
+/** Kept photos with a film look. */
+const MAX_LOOKS = 50;
+/** Text, outlines, looks and area, each as a share of its limit, together: one picture draws them all. */
+const MAX_LOAD = 2;
+/** All the boxes together, in square rpx: about two hundred full slides. */
+const MAX_AREA = 3e8;
 const MAX_NAME = 80;
 
 const MESSAGES = {
@@ -40,8 +56,11 @@ const MESSAGES = {
   big: "This file is too big.",
 };
 
+/** Which limit for the whole template was passed. */
+export type TooMuch = "items" | "text" | "outlines" | "shadows" | "area" | "looks" | "all";
+
 export class TemplateFileError extends Error {
-  constructor(readonly why: keyof typeof MESSAGES) {
+  constructor(readonly why: keyof typeof MESSAGES, readonly what?: TooMuch) {
     super(MESSAGES[why]);
   }
 }
@@ -66,7 +85,7 @@ const COLOUR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\(\s*\d{1,3}\s*,
 const colour = (v: unknown) => (COLOUR.test(str(v, 40)) ? (v as string) : damaged());
 /** Path letters and plain numbers: no exponents, no endless runs of digits. */
 const path = (v: unknown) => {
-  const d = str(v, MAX_PATH);
+  const d = str(v, FILE_LIMIT);
   return /^[MLHVCSQTAZmlhvcsqtaz0-9.,+\- \n]*$/.test(d) && !/\d{13}/.test(d) ? d : damaged();
 };
 
@@ -76,19 +95,21 @@ const box = (v: unknown): Box => {
 };
 const border = (v: unknown) => {
   const b = obj(v);
-  return { width: num(b.width, 0, 500), color: colour(b.color) };
+  return { width: num(b.width, 0, MAX_BORDER), color: colour(b.color) };
 };
 const shadow = (v: unknown) => {
   const s = obj(v);
-  return { blur: num(s.blur, 0, 200), offsetY: num(s.offsetY, -500, 500), color: colour(s.color) };
+  return { blur: num(s.blur, 0, MAX_BLUR), offsetY: num(s.offsetY, -500, 500), color: colour(s.color) };
 };
 const radius = (v: unknown) => num(v, 0, 25_000);
 
 /** The parts a shape and a frame share. */
-function outlined(e: Raw) {
+function outlined(e: Raw, at: Box) {
+  // An arch is drawn from its box, so it costs nothing, whatever the file says.
+  const arch = e.outline === "arch" && e.svgPath !== undefined;
   return {
     ...may("cornerRadius", e.cornerRadius, radius),
-    ...may("svgPath", e.svgPath, path),
+    ...may("svgPath", arch ? archPath(at.w, at.h) : e.svgPath, path),
     ...may("outline", e.outline, (v) => oneOf(v, ["arch"] as const)),
     ...may("shadow", e.shadow, shadow),
   };
@@ -105,7 +126,7 @@ function element(v: unknown): Element {
       // A look this version doesn't have is a newer one's.
       if (e.look !== undefined && !isPhotoLook(e.look)) throw new TemplateFileError("newer");
       return {
-        kind: "photoFrame", ...at, shape, ...outlined(e),
+        kind: "photoFrame", ...at, shape, ...outlined(e, at.box),
         ...may("border", e.border, border),
         ...(isPhotoLook(e.look) && { look: e.look }),
         ...may("stamp", e.stamp, (s) => oneOf(s, [true, false])),
@@ -117,19 +138,19 @@ function element(v: unknown): Element {
       const family = findFamily(str(f.family, 60)) ?? damaged();
       return {
         kind: "text", ...at,
-        text: str(e.text, MAX_TEXT),
+        text: str(e.text, FILE_LIMIT),
         font: { family: family.family, weight: num(f.weight, 100, 1000), style: oneOf(f.style, ["normal", "italic"] as const) },
         size: num(e.size, 1, 5000),
         color: colour(e.color),
         align: oneOf(e.align, ["left", "center", "right"] as const),
-        ...may("letterSpacing", e.letterSpacing, (s) => num(s, -500, 3000)),
+        ...may("letterSpacing", e.letterSpacing, (s) => num(s, -500, 4000)),
         ...may("lineHeight", e.lineHeight, (h) => num(h, 0.1, 5)),
       };
     }
     case "shape": {
       const shape = oneOf(e.shape, ["rect", "ellipse", "line", "path"] as const);
       if (shape === "path" && e.svgPath === undefined) damaged();
-      return { kind: "shape", ...at, shape, ...outlined(e), ...may("fill", e.fill, colour), ...may("stroke", e.stroke, border) };
+      return { kind: "shape", ...at, shape, ...outlined(e, at.box), ...may("fill", e.fill, colour), ...may("stroke", e.stroke, border) };
     }
     default:
       return damaged();
@@ -145,16 +166,45 @@ function background(v: unknown): Background {
 }
 
 const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g;
-const nameOf = (v: unknown) => (typeof v === "string" ? v.replace(UNPRINTABLE, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME) : "") || "My template";
+const nameOf = (v: unknown) => (typeof v === "string" ? v.replace(UNPRINTABLE, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME).replace(/[\ud800-\udbff]$/, "") : "") || "My template";
 
 type Layout = Pick<Template, "name" | "slideCount" | "aspect" | "background" | "elements"> & {
   /** By frame id; `blobId` is the file's name for the photo, or ours before sending. */
   kept: Map<string, PhotoFill>;
 };
 
+const tooMuch = (what: TooMuch): never => {
+  throw new TemplateFileError("big", what);
+};
+
+/** What costs the phone that draws it: none of it may add up to more than it can bear. */
+function weigh(elements: Element[], kept: Map<string, PhotoFill>) {
+  let text = 0;
+  let paths = 0;
+  let shadows = 0;
+  let area = 0;
+  let looks = 0;
+  for (const e of elements) {
+    if (e.kind === "text") text += e.text.length;
+    else if (e.kind === "shape" || e.kind === "photoFrame") {
+      if (e.outline !== "arch") paths += (e.svgPath?.length ?? 0) * (e.shadow ? SHADOWED_PATH : 1);
+      if (e.shadow) shadows++;
+      if (e.kind === "photoFrame" && e.look && kept.has(e.id)) looks++;
+    }
+    area += e.box.w * e.box.h;
+  }
+  if (text > MAX_TEXT) tooMuch("text");
+  if (paths > MAX_PATHS) tooMuch("outlines");
+  if (shadows > MAX_SHADOWS) tooMuch("shadows");
+  if (area > MAX_AREA) tooMuch("area");
+  if (looks > MAX_LOOKS) tooMuch("looks");
+  if (text / MAX_TEXT + paths / MAX_PATHS + looks / MAX_LOOKS + area / MAX_AREA > MAX_LOAD) tooMuch("all");
+}
+
 function layout(v: unknown): Layout {
   const t = obj(v);
-  if (!Array.isArray(t.elements) || t.elements.length > MAX_ELEMENTS) damaged();
+  if (!Array.isArray(t.elements)) damaged();
+  if ((t.elements as unknown[]).length > MAX_ELEMENTS) tooMuch("items");
   const elements = (t.elements as unknown[]).map(element);
   const byId = new Map(elements.map((e) => [e.id, e]));
   if (byId.size !== elements.length) damaged();
@@ -170,6 +220,7 @@ function layout(v: unknown): Layout {
       rotation: num(f.rotation, -36_000, 36_000),
     });
   }
+  weigh(elements, kept);
   return {
     name: nameOf(t.name),
     slideCount: whole(t.slideCount, MIN_SLIDES, MAX_SLIDES),
@@ -204,7 +255,7 @@ async function redrawn(photo: Blob): Promise<Blob> {
 
 async function pictureOnly(photo: Blob): Promise<Uint8Array> {
   const clean = stripWebp(new Uint8Array(await photo.arrayBuffer()));
-  return clean ?? new Uint8Array(await (await redrawn(photo)).arrayBuffer());
+  return clean ?? new Uint8Array(await (await redrawn(photo).catch(damaged)).arrayBuffer());
 }
 
 function base64(bytes: Uint8Array): string {
@@ -213,18 +264,45 @@ function base64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-/** The template as a file to send. `photoOf` gives the copy of a photo the editor uses. */
-export async function makeTemplateFile(t: Template, photoOf: (blobId: string) => Promise<Blob | undefined>): Promise<File> {
+type Size = { width: number; height: number };
+
+/** A picture's size, from its header: one that is too big for the other phone is refused. */
+function checkedSize(bytes: Uint8Array) {
+  const size = imageSize(bytes) ?? damaged();
+  if (Math.max(size.width, size.height) > MAX_EDGE) throw new TemplateFileError("big");
+  return size;
+}
+
+/** Whether a frame shows only part of its photo. The file holds all of it. */
+function isCropped(el: Element, fill: PhotoFill, { width, height }: Size): boolean {
+  const { w, h } = el.box;
+  if (el.kind === "photoFrame" && (el.shape === "circle" || el.shape === "path")) return true;
+  const { scale } = fillPlacement(clampFill(fill, w, h, width, height), w, h, width, height);
+  return (w * h) / (width * height * scale * scale) < 0.99;
+}
+
+/**
+ * The template as a file to send, and whether a photo in it has parts cropped off.
+ * `photoOf` gives the copy of a photo the editor uses.
+ */
+export async function makeTemplateFile(t: Template, photoOf: (blobId: string) => Promise<Blob | undefined>): Promise<{ file: File; cropped: boolean }> {
   const { kept, ...own } = layout(t);
   const names = new Map<string, string>();
   const photos: Record<string, { data: string }> = {};
+  const sizes = new Map<string, Size>();
   let size = 0;
+  let pixels = 0;
   for (const fill of kept.values()) {
     if (names.has(fill.blobId)) continue;
     const photo = (await photoOf(fill.blobId)) ?? damaged();
     const name = `p${names.size + 1}`;
     names.set(fill.blobId, name);
-    photos[name] = { data: base64(await pictureOnly(photo)) };
+    const picture = await pictureOnly(photo);
+    const dims = checkedSize(picture);
+    pixels += dims.width * dims.height;
+    if (pixels > MAX_PIXELS) throw new TemplateFileError("big");
+    sizes.set(fill.blobId, dims);
+    photos[name] = { data: base64(picture) };
     size += photos[name].data.length;
     if (size > FILE_LIMIT) throw new TemplateFileError("big");
   }
@@ -240,7 +318,8 @@ export async function makeTemplateFile(t: Template, photoOf: (blobId: string) =>
   };
   const file = new File([JSON.stringify({ format: FORMAT, version: VERSION, template, photos })], `${slug(own.name)}-template.txt`, { type: "text/plain" });
   if (file.size > FILE_LIMIT) throw new TemplateFileError("big");
-  return file;
+  const cropped = own.elements.some((e) => kept.has(e.id) && isCropped(e, kept.get(e.id)!, sizes.get(kept.get(e.id)!.blobId)!));
+  return { file, cropped };
 }
 
 // ----- opening -----
@@ -272,8 +351,7 @@ function pictureBytes(data: unknown): { bytes: Uint8Array<ArrayBuffer>; type: st
     return damaged();
   }
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  const size = imageSize(bytes) ?? damaged();
-  if (Math.max(size.width, size.height) > MAX_EDGE) throw new TemplateFileError("big");
+  const size = checkedSize(bytes);
   return { bytes, type: size.type, pixels: size.width * size.height };
 }
 

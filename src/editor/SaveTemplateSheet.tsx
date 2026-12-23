@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db, type StoredTemplate } from "../storage/db";
 import { newId } from "../storage/projects";
-import { freeName, saveUserTemplate, templateFromDoc, USER_TEMPLATE_PREFIX } from "../storage/templates";
+import { droppedPhotos, freeName, saveUserTemplate, startTicked, templateFromDoc, USER_TEMPLATE_PREFIX } from "../storage/templates";
 import { storedPhoto } from "../render/templatePicture";
 import { forgetTemplateThumbnail } from "../render/templateThumb";
 import { useEditorStore } from "../store/editorStore";
@@ -38,14 +38,11 @@ export function SaveTemplateSheet({ onClose, onSaved }: { onClose: () => void; o
       const found = all.find((t) => t.id === from);
       setTarget(found);
       // What that template keeps is still ticked, so Replace doesn't drop it unasked.
-      const kept = photos.filter((e) => {
-        const blobId = e.kind === "photo" ? e.blobId : fills[e.id]?.blobId;
-        return found?.kept?.[e.id]?.blobId === blobId;
-      });
-      if (kept.length) setKeep((prev) => new Set([...prev, ...kept.map((e) => e.id)]));
+      const ticked = found ? startTicked(found, doc, fills) : [];
+      if (ticked.length) setKeep((prev) => new Set([...prev, ...ticked]));
       if (!typed.current) setName(freeName(found?.name ?? meta.name, all.map((t) => t.name)));
     });
-  }, [meta, photos, fills]);
+  }, [meta, doc, fills]);
 
   const save = async (replace?: StoredTemplate) => {
     if (busy.current) return;
@@ -74,6 +71,7 @@ export function SaveTemplateSheet({ onClose, onSaved }: { onClose: () => void; o
       return next;
     });
   const off = saving || target === null || doc.elements.length === 0;
+  const lost = target ? droppedPhotos(target, doc, fills, keep) : 0;
 
   return (
     <BottomSheet label="Save as template" onClose={onClose}>
@@ -117,9 +115,12 @@ export function SaveTemplateSheet({ onClose, onSaved }: { onClose: () => void; o
         {failed && <p className="warn" role="alert">Couldn't save. The phone may be out of space.</p>}
         <button className="btn btn-primary wide" disabled={off}>{target ? "Save as new" : "Save template"}</button>
         {target && (
-          <button type="button" className="btn wide tpl-replace" disabled={off} onClick={() => void save(target)}>
+          <button type="button" className="btn wide tpl-replace" disabled={off} aria-describedby={lost ? "tpl-lost" : undefined} onClick={() => void save(target)}>
             Replace “{target.name}”
           </button>
+        )}
+        {lost > 0 && (
+          <p id="tpl-lost" className="muted tpl-hint">The {lost} {lost === 1 ? "photo" : "photos"} kept before will be left out if you replace.</p>
         )}
       </form>
     </BottomSheet>

@@ -5,7 +5,7 @@ import { downloadBlob, timeStamp } from "../lib/download";
 import { plural } from "../lib/plural";
 import type { Template } from "../model/types";
 import { storedPhoto, type PhotoOf } from "../render/templatePicture";
-import { addTemplate, goesAlong, makeTemplateFile, TemplateFileError, type ReadTemplate } from "../storage/templateFile";
+import { addTemplate, goesAlong, makeTemplateFile, TemplateFileError, type ReadTemplate, type TooMuch } from "../storage/templateFile";
 import { BottomSheet } from "../ui/BottomSheet";
 import { over, TemplatePicture } from "../ui/TemplatePicture";
 
@@ -38,10 +38,21 @@ const Ticks = ({ template }: { template: Template }) => (
 
 const canSend = (file: File) => typeof navigator.share === "function" && !!navigator.canShare?.({ files: [file] });
 
+const TOO_MUCH: Record<TooMuch, string> = {
+  items: "too many items. Take some out",
+  text: "too much text. Shorten it",
+  outlines: "too many drawn shapes. Take some out",
+  shadows: "too many shadows. Turn some off",
+  area: "too many large items. Take some out or make them smaller",
+  looks: "too many kept photos with a film look. Keep fewer",
+  all: "too much in it altogether. Take some out",
+};
+
 /** What goes along, said before it goes. */
 export function SendSheet({ template, onClose, onSaved }: { template: Template; onClose: () => void; onSaved: () => void }) {
   // Made while the sheet is read: sharing only works straight from a tap.
-  const [file, setFile] = useState<File | null>(null);
+  const [made, setMade] = useState<{ file: File; cropped: boolean } | null>(null);
+  const file = made?.file ?? null;
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
   const { photos, texts, stamps } = useMemo(() => goesAlong(template), [template]);
@@ -49,13 +60,14 @@ export function SendSheet({ template, onClose, onSaved }: { template: Template; 
   useEffect(() => {
     let alive = true;
     makeTemplateFile(template, storedPhoto).then(
-      (made) => alive && setFile(made),
+      (done) => alive && setMade(done),
       (err: unknown) => {
         console.error("Couldn't make the file", err);
         if (!alive) return;
-        const why = err instanceof TemplateFileError ? err.why : null;
+        const { why, what } = err instanceof TemplateFileError ? err : {};
         setError(
-          why === "big" ? "Too big to send. Save it again with fewer photos kept."
+          what ? `This has ${TOO_MUCH[what]}, then save it again.`
+          : why === "big" ? "Too big to send. Save it again with fewer photos kept."
           : "This template can't be sent. A part of it is missing or out of range.",
         );
       },
@@ -101,6 +113,7 @@ export function SendSheet({ template, onClose, onSaved }: { template: Template; 
           {photos ? "The other photos stay on this phone." : "Your photos stay on this phone."}
           {stamps && " The date stamp on a kept photo isn't sent."}
         </p>
+        {made?.cropped && <p className="muted tpl-hint">Kept photos are sent whole, with any part you cropped off.</p>}
         {error && <p className="warn" role="alert">{error}</p>}
         <button className="btn btn-primary wide" disabled={!file} onClick={() => void send()}>
           {!file && !error ? "Preparing…" : file && !canSend(file) ? "Save the file" : "Send"}

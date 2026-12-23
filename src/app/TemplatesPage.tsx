@@ -279,8 +279,10 @@ function TemplateCard({ entry, onMenu }: { entry: TemplateEntry; onMenu?: () => 
             {entry.source === "bundled" && <SlideTicks slides={t.slideCount} />}
           </span>
         </span>
-        <strong>{t.name}</strong>
-        <small>{single ? photos : `${plural(t.slideCount, "slide")}, ${photos}`}</small>
+        <span className="template-words">
+          <strong>{t.name}</strong>
+          <small>{single ? photos : `${plural(t.slideCount, "slide")}, ${photos}`}</small>
+        </span>
       </Link>
       {onMenu && (
         <button className="tb-btn" onClick={onMenu} aria-label={`Rename, send or delete ${t.name}`} title="More">

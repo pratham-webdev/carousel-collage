@@ -109,7 +109,7 @@ Tap the title at the top to rename a project. On the home screen, the **⋯** un
 
 **Save as template** shows your carousel with the photos faint. They are left out; tap one to keep it in the template. Then **Save template**. If you started from one of your own templates, you can also **Replace** it.
 
-A saved template works like the others: its pieces stay where you put them, and empty frames and shapes fill on a tap.
+A saved template works like the others: its pieces stay where you put them, and empty frames fill on a tap. A shape you added and never put a photo in is saved as the coloured shape it is.
 
 You find it under **Yours** on the Templates page. **⋯** renames it, deletes it or sends it as a file. The file holds the layout, your words and the photos you kept, without when or where they were taken. To use one you were sent, tap **Open a template file**, look at it, then **Add to Templates**.
 
