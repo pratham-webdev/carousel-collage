@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Italic } from "lucide-react";
 import { BUNDLED_FONTS } from "../fonts/bundled";
 import { NAME_WIDTHS } from "../fonts/nameWidths";
@@ -7,6 +7,7 @@ import type { BundledFamily, FontCategory } from "../fonts/types";
 import type { FontRef, TextElement } from "../model/types";
 import { DropUp } from "./DropUp";
 import { orderFonts, twoRows } from "./fontRows";
+import { weightScroll } from "./weightScroll";
 import { applyText } from "./textActions";
 
 const CATEGORIES: { id: FontCategory | "all"; label: string }[] = [
@@ -22,6 +23,13 @@ const WEIGHT_NAMES: Record<number, string> = {
   100: "Thin", 200: "XLight", 300: "Light", 400: "Regular", 500: "Medium",
   600: "Semi", 700: "Bold", 800: "XBold", 900: "Black",
 };
+
+const LOW = "(max-height: 500px)";
+function watchLow(changed: () => void) {
+  const query = window.matchMedia(LOW);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+}
 
 function readRecent(): string[] {
   try {
@@ -57,10 +65,44 @@ export function FontPicker({ el, onClose }: { el: TextElement; onClose: () => vo
     void applyText(el.id, { font });
   };
 
-  // The chosen weight starts in view, even when the row has to scroll.
+  /** At its end the row has nothing more to fade into. */
+  const markEnd = (row: HTMLElement) => row.toggleAttribute("data-end", row.scrollLeft + row.clientWidth >= row.scrollWidth - 1);
+  // The chosen weight starts in view, after a whole button. The weights are drawn
+  // in their own faces, so it is measured again when those arrive, or the screen turns.
   const weightsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    weightsRef.current?.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
+    const row = weightsRef.current;
+    if (!row) return;
+    let touched = false;
+    const place = () => {
+      const buttons = [...row.querySelectorAll<HTMLElement>("button")];
+      const chosen = buttons.findIndex((b) => b.classList.contains("on"));
+      if (touched || chosen < 0) return;
+      row.style.paddingRight = "";
+      // A row wide enough for every weight stretches them to fill it: nothing to scroll.
+      const to = row.scrollWidth <= row.clientWidth ? 0 : weightScroll(buttons.map((b) => ({ left: b.offsetLeft, width: b.offsetWidth })), chosen, row.clientWidth);
+      // Room after the last button, if it takes that to start on a whole one.
+      const short = to - (row.scrollWidth - row.clientWidth);
+      if (short > 0) row.style.paddingRight = `${4 + short}px`;
+      row.scrollLeft = to;
+      markEnd(row);
+    };
+    const stay = () => (touched = true);
+    // Watches the row around it: the padding added here doesn't resize that.
+    const resized = new ResizeObserver(() => {
+      touched = false;
+      place();
+    });
+    resized.observe(row.parentElement!);
+    row.addEventListener("pointerdown", stay);
+    row.addEventListener("wheel", stay, { passive: true });
+    document.fonts.addEventListener("loadingdone", place);
+    return () => {
+      resized.disconnect();
+      row.removeEventListener("pointerdown", stay);
+      row.removeEventListener("wheel", stay);
+      document.fonts.removeEventListener("loadingdone", place);
+    };
   }, [el.font.family]);
 
   // The chosen font starts in view.
@@ -71,8 +113,26 @@ export function FontPicker({ el, onClose }: { el: TextElement; onClose: () => vo
     if (box && on && on.offsetLeft + on.offsetWidth > box.clientWidth) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
   }, []);
 
+  // A mouse wheel only turns one way: over the names it turns them sideways. Zooming
+  // (with Ctrl) and a trackpad's own sideways scroll are left to the browser.
+  useEffect(() => {
+    const box = rowsRef.current!;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const from = box.scrollLeft;
+      box.scrollLeft += e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : 1);
+      if (box.scrollLeft !== from) e.preventDefault();
+    };
+    box.addEventListener("wheel", onWheel, { passive: false });
+    return () => box.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // A sideways phone has room for one row.
+  const low = useSyncExternalStore(watchLow, () => window.matchMedia(LOW).matches);
+
   // The padding around a name counts too: about two ems of it, with the gap.
-  const rows = twoRows(orderFonts(BUNDLED_FONTS, cat, recent), (f) => NAME_WIDTHS[f.family] + 2);
+  const listed = orderFonts(BUNDLED_FONTS, cat, recent);
+  const rows = low ? [listed] : twoRows(listed, (f) => NAME_WIDTHS[f.family] + 2);
 
   return (
     <DropUp title="Font" onClose={onClose}>
@@ -104,7 +164,7 @@ export function FontPicker({ el, onClose }: { el: TextElement; onClose: () => vo
       </div>
       {family && (
         <div className="font-style">
-          <div className="seg seg-scroll" role="radiogroup" aria-label="Weight" ref={weightsRef}>
+          <div className="seg seg-scroll" role="radiogroup" aria-label="Weight" ref={weightsRef} onScroll={(e) => markEnd(e.currentTarget)}>
             {family.weights.map((w) => (
               <button
                 key={w}
@@ -143,6 +203,15 @@ function FontTile({ f, on, recent, onPick }: { f: BundledFamily; on: boolean; re
   const ref = useRef<HTMLButtonElement>(null);
   const font: FontRef = { family: f.family, weight: nearestWeight(f.weights, 400), style: "normal" };
   const ready = useFontReady(font, false);
+  // The stand-in face may be wider than the tile: shrink it rather than cut a letter.
+  const nameRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const name = nameRef.current!;
+    name.style.fontSize = "";
+    if (ready) return;
+    const room = ref.current!.clientWidth - 8;
+    if (name.offsetWidth > room) name.style.fontSize = `${room / name.offsetWidth}em`;
+  }, [ready]);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
@@ -169,7 +238,7 @@ function FontTile({ f, on, recent, onPick }: { f: BundledFamily; on: boolean; re
       style={{ "--name": `${NAME_WIDTHS[f.family]}em`, fontFamily: ready ? `"${f.family}"` : undefined, fontWeight: font.weight } as React.CSSProperties}
       onClick={onPick}
     >
-      {f.family}
+      <span ref={nameRef}>{f.family}</span>
     </button>
   );
 }

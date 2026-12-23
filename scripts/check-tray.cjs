@@ -223,8 +223,9 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     await openPicker();
     ok(await page.getByRole('button', { name: 'Done' }).count() === 1, 'picker: one Done');
     await page.getByLabel('Colour code').fill('#123456');
-    await page.getByRole('button', { name: 'Back to swatches' }).click();
-    ok(await page.locator('.swatch-grid').count() === 1 && await colour() === '#123456', 'picker: back to the swatches keeps the colour');
+    ok(await page.locator('.dropup [aria-label="Back to swatches"]').count() === 0, 'picker: only the code and Cancel');
+    await page.getByRole('button', { name: 'Text colour' }).click();
+    ok(await page.locator('.swatch-grid').count() === 1 && await colour() === '#123456', 'picker: its tool again goes back to the swatches and keeps the colour');
     await page.getByRole('button', { name: 'Pick any colour' }).click();
     await page.getByLabel('Colour code').fill('#654321');
     await page.getByRole('button', { name: 'Cancel' }).click();
@@ -234,9 +235,65 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(500);
     ok(await colour() === '#abcdef' && await page.locator('.dropup').count() === 0, 'picker: Done keeps the colour');
     await page.getByRole('button', { name: 'Background' }).click(); await page.getByRole('radio', { name: 'Custom' }).click();
+    await page.getByRole('button', { name: 'Background' }).click();
+    ok(await page.locator('.bg-row').count() === 1, 'background picker: its tool again goes back to the choices');
+    await page.getByRole('radio', { name: 'Custom' }).click();
     await page.getByLabel('Colour code').fill('#336699');
     await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(500);
     ok((await S()).doc.background.color === '#336699' && await page.locator('.dropup').count() === 0 && await page.getByRole('button', { name: 'Done' }).count() === 0, 'background picker: Done keeps the colour and closes');
+    // A menu goes with the selection: selecting again doesn't bring it back
+    const pickText = async (id) => { await page.evaluate(id => window.__collage.store.getState().select(id), id); await page.waitForTimeout(450); };
+    await pickText(textNow); await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(450);
+    await pickText(null); await pickText(textNow);
+    ok(await page.locator('.dropup').count() === 0, 'an old menu does not reopen by itself');
+    // The weight row opens on a whole button, the chosen weight clear of the fade
+    const weights = () => page.locator('.seg-scroll').evaluate(row => { const v = row.getBoundingClientRect(); const b = [...row.children].map(c => ({ on: c.classList.contains('on'), l: c.getBoundingClientRect().left - v.left, r: c.getBoundingClientRect().right - v.left })); const first = b.find(c => c.r > 4.5); const on = b.find(c => c.on); return { whole: first.l > -0.5, on: on.l > -0.5 && on.r <= v.width + 0.5, scroll: row.scrollLeft }; });
+    for (const weight of [300, 400, 600, 900]) {
+      await page.evaluate(([id, w]) => { const s = window.__collage.store.getState(); s.updateElement(id, { font: { family: 'Inter', weight: w, style: 'normal' } }); }, [textNow, weight]);
+      for (const size of [16, 20.8]) {
+        await page.evaluate(px => document.documentElement.style.fontSize = `${px}px`, size);
+        await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(500);
+        const w = await weights();
+        ok(w.whole && w.on, `weight row at ${weight}, ${Math.round(size / 0.16)}% text: whole buttons and the chosen one in view (${JSON.stringify(w)})`);
+        await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(450);
+      }
+    }
+    await page.evaluate(() => document.documentElement.style.fontSize = '');
+    // A mouse wheel turns the rows sideways; with Ctrl it is the browser's zoom
+    await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(450);
+    const wheeled = await page.locator('.font-rows').evaluate(box => { const send = (init) => { const e = new WheelEvent('wheel', { cancelable: true, bubbles: true, ...init }); box.dispatchEvent(e); return [e.defaultPrevented, box.scrollLeft]; }; box.scrollLeft = 0; return [send({ deltaY: 100, ctrlKey: true }), send({ deltaX: 80, deltaY: 10 }), send({ deltaY: 100 })]; });
+    ok(JSON.stringify(wheeled) === '[[false,0],[false,0],[true,100]]', `font: the wheel scrolls sideways, zoom and trackpad left alone (${JSON.stringify(wheeled)})`);
+    // A name still in the stand-in face is whole, not cut through a letter
+    const over = await page.locator('.font-row').evaluateAll(els => els.filter(e => { const n = e.firstElementChild.getBoundingClientRect(), t = e.getBoundingClientRect(); return n.left < t.left - 0.5 || n.right > t.right + 0.5; }).map(e => e.textContent));
+    ok(over.length === 0, `font: every name is inside its tile, loaded or not (${over})`);
+    // A sideways phone: one row, and the weights in full
+    await page.evaluate(id => window.__collage.store.getState().updateElement(id, { font: { family: 'Inter', weight: 900, style: 'normal' } }), textNow); await page.waitForTimeout(300);
+    await page.setViewportSize({ width: 839, height: 412 }); await page.waitForTimeout(500);
+    const low = await page.evaluate(() => { const body = document.querySelector('.dropup-body'), w = document.querySelector('.font-style').getBoundingClientRect(), row = document.querySelector('.tray-row').getBoundingClientRect(); return { rows: document.querySelectorAll('.font-rows > div').length, fits: body.scrollHeight <= body.clientHeight + 1, clear: w.bottom <= row.top + 0.5, top: document.querySelector('.dropup').getBoundingClientRect().top }; });
+    ok(low.rows === 1 && low.fits && low.clear && low.top >= 0, `sideways: one row of fonts and the whole weight row (${JSON.stringify(low)})`);
+    const turned = await weights();
+    ok(turned.whole && turned.on, `sideways: the weight row is placed again (${JSON.stringify(turned)})`);
+    await shot(page, `t-${scheme}-sideways`);
+    await page.setViewportSize({ width: 412, height: vh }); await page.waitForTimeout(400);
+    // The bars drop from where they were
+    await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(500);
+    for (const size of [16, 20.8]) {
+      await page.evaluate(px => document.documentElement.style.fontSize = `${px}px`, size); await page.waitForTimeout(200);
+      const jump = await page.evaluate(async () => { const dock = () => document.querySelector('.dock'); const was = dock().getBoundingClientRect().top; const tool = [...document.querySelectorAll('.dock button')].find(b => b.textContent === 'Style'); tool.click(); await Promise.resolve(); await new Promise(r => setTimeout(r)); const a = dock().getAnimations()[0]; if (!a) return 'no slide'; a.pause(); a.currentTime = 0; const start = dock().getBoundingClientRect().top; a.finish(); tool.click(); await new Promise(r => setTimeout(r, 60)); return start - was; });
+      ok(Math.abs(jump) < 0.5, `the dock starts its slide where it was at ${Math.round(size / 0.16)}% text (${jump})`);
+    }
+    await page.evaluate(() => document.documentElement.style.fontSize = ''); await page.waitForTimeout(450);
+    // Leaving typing moves the bars too: a double tap on Done presses nothing else
+    await page.getByRole('button', { name: 'Edit text' }).click(); await page.waitForSelector('.text-edit'); await page.waitForTimeout(450);
+    const typed = await tap(page.locator('.tray-done')); await again(typed);
+    const after3 = JSON.parse(await look());
+    ok(after3[4] === null && !after3[5] && after3[2] === null && await page.locator('.text-edit').count() === 0, `double tap on Done while typing presses nothing else (${after3})`);
+    // A new, short text box keeps its side and turn handles only
+    await pickText(null); await page.getByRole('button', { name: 'Add text' }).click(); await page.waitForSelector('.text-edit');
+    await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(500);
+    const handles = await page.evaluate(() => { const tr = window.Konva.stages.at(-1).findOne('Transformer'); return tr.find('Rect').filter(a => a.isVisible() && a.name().includes('_anchor')).map(a => a.name().split(' ')[0]).sort(); });
+    ok(handles.join() === 'middle-left,middle-right,rotater', `a new text box has side and turn handles only (${handles})`);
+    await pickText(null);
     // One menu at a time, and Export opens its preview
     await page.getByRole('button', { name: 'Settings' }).click(); await page.waitForTimeout(450);
     await page.getByRole('button', { name: 'Add shape' }).click(); ok(await page.locator('.dropup').count() === 1 && await page.getByRole('dialog', { name: 'Add shape' }).count() === 1 && await page.locator('.project-bar').isHidden(), 'opening a tool closes Settings and hides the bottom bar');

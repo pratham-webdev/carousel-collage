@@ -521,7 +521,8 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .italic-toggle.on { background: var(--ink); color: var(--surface); }
 .swatch-custom { display: grid; place-items: center; color: #fff; }
 /* A row that scrolls sideways fades at its edges, so it's clear there's more. */
-.seg-scroll { mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.seg-scroll { position: relative; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+.seg-scroll[data-end] { mask-image: none; }
 
 .home h1, .home h2, .sheet h2 { text-wrap: balance; }
 .home p, .sheet p { text-wrap: pretty; }
@@ -538,8 +539,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 /* A tool's menu takes the bottom bar's room. The bars above slide down into it. */
 .tool-menu .project-bar { display: none; }
 .tool-menu .dock { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-.tool-menu .tray-row, .tool-menu .dock { animation: settle 0.2s var(--ease-out); }
-@keyframes settle { from { transform: translateY(-58px); } }
 /* Two rows of font names that swipe as one, each tile as wide as its name. */
 .dropup:has(.font-rows) { max-height: min(55dvh, 22rem); }
 .font-rows {
@@ -554,8 +553,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .font-row.on { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
 /* A mouse has no swipe. */
 @media (hover: hover) and (pointer: fine) { .font-rows { scrollbar-width: thin; } }
-.picker-back { flex: none; width: 44px; padding: 0; display: inline-grid; place-items: center; background: transparent; }
-.picker-row .hex { flex: 1; }
 .xp-note .link-btn { min-width: 44px; }
 /* A warning said again is long: let it use the width, not half of it. */
 .toast { width: max-content; }

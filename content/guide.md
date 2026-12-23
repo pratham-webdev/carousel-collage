@@ -73,7 +73,7 @@ Tap some text to select it, then use the tools at the bottom:
 - **Edit** opens the keyboard. A double tap on the text does the same.
 - **Font** has 26 Google Fonts, their weights and italics. Swipe the two rows of names; the ones you used lately come first.
 - **Style** has size, line height, spacing and alignment. Drag a slider, or tap the number and type one.
-- **Colour** has greys from black to white, six solid colours, and colours taken from your own photos. Tap **+** for any other colour, and watch the text change as you drag. **Done** keeps it, **Cancel** puts the old colour back, and the arrow returns to the swatches.
+- **Colour** has greys from black to white, six solid colours, and colours taken from your own photos. Tap **+** for any other colour, and watch the text change as you drag. **Done** keeps it and **Cancel** puts the old colour back. Tap the tool again to get the swatches back.
 
 ![The colour menu, with the standard colours and colours from the photos](docs/colour-*.webp "560x1141")
 

@@ -20,7 +20,8 @@ export function useStrayTapGuard() {
     const onClick = (e: MouseEvent) => {
       // Keyboard and screen reader clicks have no detail, and can't miss.
       if (!e.detail || !(e.target as Element).closest?.(".actionbar")) return;
-      const barHidden = !!document.querySelector(".actionbar.tool-menu");
+      // Hidden for a menu, or for the keyboard while typing.
+      const barHidden = !document.querySelector(".actionbar .project-bar")?.getClientRects().length;
       const tap = { t: e.timeStamp, x: e.clientX, y: e.clientY, barHidden };
       if (isStrayTap(last, tap)) {
         e.preventDefault();
