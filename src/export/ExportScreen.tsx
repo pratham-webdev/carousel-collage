@@ -12,7 +12,8 @@ import { findEdges, type EdgeIssue } from "./edgeCheck";
 import { EdgeRow } from "./EdgeRow";
 import { allSlides, emptyFrameCount, slideFileName } from "./exportSlides";
 import { PostPreview } from "./PostPreview";
-import { canSharePictures, SHARE_LIMIT, shareBatches, shareFailure, shareLabel, whenReady } from "./share";
+import { canSharePictures, SHARE_LIMIT, shareBatches, shareFailure, shareLabel } from "./share";
+import { saveOnce, useSaving } from "./saving";
 import { SlideChooser } from "./SlideChooser";
 import { textInk } from "./textInk";
 import { useExportRender } from "./useExportRender";
@@ -34,7 +35,8 @@ type Outcome =
   | { kind: "saved"; title: string; detail: string }
   | { kind: "shared"; title: string }
   | { kind: "shareNow" }
-  | { kind: "failed" };
+  | { kind: "failed" }
+  | { kind: "notSaved" };
 
 type Props = { onClose: () => void; onFix: (id: string) => void };
 
@@ -57,6 +59,9 @@ export function ExportScreen({ onClose, onFix }: Props) {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [batch, setBatch] = useState(0);
   const sharing = useRef(false);
+  /** Counts changes of choice, size or layout: an answer to an older tap is dropped. */
+  const version = useRef(0);
+  const saving = useSaving();
   const [canShare] = useState(canSharePictures);
 
   // The browser's own modal: it keeps focus inside, closes on Esc or Back, and returns focus after.
@@ -78,12 +83,14 @@ export function ExportScreen({ onClose, onFix }: Props) {
   const none = chosen.length === 0 || !!render.error;
   const saveFirst = !canShare || many || outcome?.kind === "failed";
 
+  const busy = wanted !== null || saving !== null;
   const issues = useEdges();
   const issue = issues[0];
   const empty = emptyFrameCount(doc, fills, chosen);
 
   /** Forget what the last tap led to: something about the export has changed. */
   const reset = () => {
+    version.current++;
     setWanted(null);
     setOutcome(null);
     setBatch(0);
@@ -99,16 +106,18 @@ export function ExportScreen({ onClose, onFix }: Props) {
     if (sharing.current) return;
     sharing.current = true;
     setOutcome(null);
+    const asked = version.current;
     try {
       const data = { files: files(part), title: meta.name };
       if (!navigator.canShare(data)) throw new DOMException("Refused", "DataError");
       await navigator.share(data);
+      if (version.current !== asked) return;
       const next = batch + 1 < batches.length;
       setBatch(next ? batch + 1 : 0);
       setOutcome({ kind: "shared", title: next ? `Shared ${part[0] + 1}–${part[part.length - 1] + 1}` : "Shared" });
     } catch (err) {
       const why = shareFailure(err);
-      if (why !== "cancelled") setOutcome({ kind: why });
+      if (why !== "cancelled" && version.current === asked) setOutcome({ kind: why });
       if (why === "failed") console.warn("Sharing failed", err);
     } finally {
       sharing.current = false;
@@ -118,18 +127,25 @@ export function ExportScreen({ onClose, onFix }: Props) {
   const save = async (zip: boolean) => {
     const list = files(chosen);
     const what = chosen.length === 1 && doc.slideCount > 1 ? `Slide ${chosen[0] + 1}` : plural(chosen.length, "slide");
-    if (zip) {
-      const { zipFiles } = await import("./zipFiles");
-      downloadBlob(await zipFiles(list), `${slug(meta.name)}-${timeStamp()}.zip`);
-      setOutcome({ kind: "saved", title: `${what} saved as one .zip`, detail: "In Downloads" });
-      return;
-    }
-    for (const f of list) {
-      downloadBlob(f, f.name);
-      // A short gap so Chrome treats them as separate downloads.
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    setOutcome({ kind: "saved", title: `${what} saved`, detail: list.length > 1 ? "In Downloads, numbered in order" : "In Downloads" });
+    const name = `${slug(meta.name)}-${timeStamp()}.zip`;
+    const asked = version.current;
+    const result = await saveOnce(zip ? 0 : list.length, async (report) => {
+      if (zip) {
+        const { zipFiles } = await import("./zipFiles");
+        downloadBlob(await zipFiles(list), name);
+        return;
+      }
+      for (const [i, f] of list.entries()) {
+        report(i + 1);
+        downloadBlob(f, f.name);
+        // A short gap so Chrome treats them as separate downloads.
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    });
+    if (result === "busy" || version.current !== asked) return;
+    if (result === "failed") setOutcome({ kind: "notSaved" });
+    else if (zip) setOutcome({ kind: "saved", title: `${what} saved as one .zip`, detail: "In Downloads" });
+    else setOutcome({ kind: "saved", title: `${what} saved`, detail: list.length > 1 ? "In Downloads, numbered in order" : "In Downloads" });
   };
 
   const ask = (what: Wanted) => {
@@ -146,7 +162,7 @@ export function ExportScreen({ onClose, onFix }: Props) {
     if (!due) return;
     setWanted(null);
     if (wanted !== "share") void save(wanted === "zip");
-    else if (whenReady(navigator.userActivation?.isActive ?? false) === "share") void share();
+    else if (navigator.userActivation?.isActive) void share();
     else {
       setOutcome({ kind: "shareNow" });
       tick(14);
@@ -186,13 +202,25 @@ export function ExportScreen({ onClose, onFix }: Props) {
     </div>
   );
 
-  // The one row above the scope choice: the most pressing thing to say.
+  // The one row above the scope choice. Most serious first: a failed render, a picture
+  // or font that is missing, the answer to a tap, empty frames, edge warnings, a note.
   const status = () => {
     if (render.error) {
       return (
         <div className="xp-row xp-note">
           <p className="warn" role="alert">Export failed: {render.error}</p>
           <button className="link-btn" onClick={() => { reset(); render.retry(); }}>Try again</button>
+        </div>
+      );
+    }
+    const emptyNote = empty > 0 ? `${plural(empty, "frame")} ${empty === 1 ? "is" : "are"} still empty and will export as a plain box.` : "";
+    if (render.warnings.length > 0) {
+      return (
+        <div className="xp-row xp-note">
+          <p className="warn" role="alert">
+            {[...render.warnings, emptyNote].join(" ")}
+            {(outcome?.kind === "saved" || outcome?.kind === "shared") && <small>{outcome.title}</small>}
+          </p>
         </div>
       );
     }
@@ -212,6 +240,8 @@ export function ExportScreen({ onClose, onFix }: Props) {
     }
     if (outcome?.kind === "shareNow") return note("Slides are ready. Chrome needs one more tap to share.");
     if (outcome?.kind === "failed") return note("Sharing failed. Save instead.", true);
+    if (outcome?.kind === "notSaved") return note("Saving failed. Try again.", true);
+    if (emptyNote) return note(emptyNote, true);
     if (panel) return null; // the panel has the room
     if (issue) {
       return (
@@ -228,8 +258,6 @@ export function ExportScreen({ onClose, onFix }: Props) {
         />
       );
     }
-    if (render.warnings.length > 0) return note(render.warnings.join(" "), true);
-    if (empty > 0) return note(`${plural(empty, "frame")} ${empty === 1 ? "is" : "are"} still empty and will export as a plain box.`, true);
     if (canShare && many) {
       return note(`Android shares ${SHARE_LIMIT} pictures at a time. For one post of ${chosen.length}, Save and pick them in Instagram.`);
     }
@@ -237,15 +265,17 @@ export function ExportScreen({ onClose, onFix }: Props) {
   };
 
   const shareText = outcome?.kind === "shareNow" ? "Share now" : shareLabel(batches, Math.min(batch, batches.length - 1));
-  const saving = wanted === "save" || wanted === "zip";
+  const waiting = wanted === "save" || wanted === "zip";
+  const busyText = saving && <span role="status">{saving.total ? `Saving ${saving.done}/${saving.total}` : "Zipping…"}</span>;
+  const progress = saving ? saving.done / (saving.total || 1) : done / needed.length;
   const saveButton = (
     <button
-      className={`btn xp-main${saveFirst ? " btn-primary" : ""}${saving ? " xp-busy" : ""}`}
-      style={saving ? ({ "--p": done / needed.length } as React.CSSProperties) : undefined}
+      className={`btn xp-main${saveFirst ? " btn-primary" : ""}${waiting || saving ? " xp-busy" : ""}`}
+      style={waiting || saving ? ({ "--p": progress } as React.CSSProperties) : undefined}
       onClick={() => ask("save")}
-      disabled={none || saving}
+      disabled={none || busy}
     >
-      {saving ? preparing : <><Download size={20} aria-hidden />{many ? `Save ${chosen.length}` : "Save"}</>}
+      {busyText || (waiting ? preparing : <><Download size={20} aria-hidden />{many ? `Save ${chosen.length}` : "Save"}</>)}
     </button>
   );
   const shareButton = canShare && (
@@ -253,7 +283,7 @@ export function ExportScreen({ onClose, onFix }: Props) {
       className={`btn xp-main${saveFirst ? "" : " btn-primary"}${wanted === "share" ? " xp-busy" : ""}`}
       style={wanted === "share" ? ({ "--p": done / needed.length } as React.CSSProperties) : undefined}
       onClick={() => ask("share")}
-      disabled={none || wanted === "share"}
+      disabled={none || busy}
     >
       {wanted === "share" ? preparing : <><Share2 size={20} aria-hidden />{shareText}</>}
     </button>
@@ -284,7 +314,7 @@ export function ExportScreen({ onClose, onFix }: Props) {
                 </button>
               ))}
             </div>
-            <button className="btn btn-icon wide xp-plain" onClick={() => ask("zip")} disabled={none || saving}>
+            <button className="btn btn-icon wide xp-plain" onClick={() => ask("zip")} disabled={none || busy}>
               <Download size={20} aria-hidden />
               Save as one .zip
             </button>

@@ -9,7 +9,12 @@ import type { Box, Element, Template, TextElement } from "../model/types";
 
 export type Rect = { minX: number; maxX: number; minY: number; maxY: number };
 /** The painted area of each word, measured from the text box's top-left corner. */
-export type InkLine = { text: string; words: (Rect & { text: string })[] };
+export type InkLine = {
+  text: string;
+  words: (Rect & { text: string })[];
+  /** The words couldn't be told apart: none of them is ever called cut. */
+  whole?: boolean;
+};
 
 export type EdgeIssue = {
   rule: "cut" | "tight" | "sliver" | "near";
@@ -77,11 +82,12 @@ export function findEdges(doc: Template, inkOf: (el: TextElement) => InkLine[]):
     const x = seam * SLIDE_W;
     const inner = seam > 0 && seam < n;
     // Off the far left or right counts as too close: that part is simply gone.
-    if (!inner) return b.maxX <= 0 || b.minX >= n * SLIDE_W ? null : { d: seam === 0 ? b.minX : x - b.maxX, slide: seam === 0 ? 0 : n - 1 };
+    if (!inner) return { d: seam === 0 ? b.minX : x - b.maxX, slide: seam === 0 ? 0 : n - 1 };
     if (b.maxX <= x + spare) return { d: x - b.maxX, slide: seam - 1 };
     if (b.minX >= x - spare) return { d: b.minX - x, slide: seam };
     return null;
   };
+  const offCanvas = (b: Rect) => b.maxX <= 0 || b.minX >= n * SLIDE_W || b.maxY <= 0 || b.minY >= height;
   const slideAt = (x: number) => Math.min(n - 1, Math.max(0, Math.floor(x / SLIDE_W)));
 
   for (const el of doc.elements) {
@@ -90,14 +96,15 @@ export function findEdges(doc: Template, inkOf: (el: TextElement) => InkLine[]):
       for (const line of inkOf(el)) {
         const words = line.words.filter((w) => w.text);
         if (words.length === 0) continue;
-        for (const word of words) {
-          const b = onCanvas(el.box, word);
+        const b = onCanvas(el.box, union(words));
+        if (offCanvas(b)) continue;
+        for (const word of line.whole ? [] : words) {
+          const at = onCanvas(el.box, word);
           for (let seam = 1; seam < n; seam++) {
             const x = seam * SLIDE_W;
-            if (b.minX + CUT < x && x < b.maxX - CUT) add(el, "cut", seam, seam - 1, b, word.text);
+            if (at.minX + CUT < x && x < at.maxX - CUT) add(el, "cut", seam, seam - 1, at, word.text);
           }
         }
-        const b = onCanvas(el.box, union(words));
         const what = line.text.trim();
         for (let seam = 0; seam <= n; seam++) {
           const g = gap(b, seam, CUT);
@@ -111,6 +118,7 @@ export function findEdges(doc: Template, inkOf: (el: TextElement) => InkLine[]):
     }
     if (Math.abs(normalizeAngle(el.box.rotation)) > LEVEL) continue;
     const b = boxBounds(el.box);
+    if (offCanvas(b)) continue;
     const photo = el.kind === "photo" || el.kind === "photoFrame";
     for (let seam = 0; seam <= n; seam++) {
       const x = seam * SLIDE_W;

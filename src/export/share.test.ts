@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHARE_LIMIT, shareBatches, shareFailure, shareLabel, whenReady } from "./share";
+import { SHARE_LIMIT, shareBatches, shareFailure, shareLabel } from "./share";
 
 const slides = (n: number) => Array.from({ length: n }, (_, i) => i);
 
@@ -21,10 +21,6 @@ describe("share batches", () => {
 });
 
 describe("the tap", () => {
-  it("shares by itself only while the tap is fresh", () => {
-    expect(whenReady(true)).toBe("share");
-    expect(whenReady(false)).toBe("shareNow");
-  });
   it("tells a cancelled share from an expired tap and a real failure", () => {
     expect(shareFailure(new DOMException("", "AbortError"))).toBe("cancelled");
     expect(shareFailure(new DOMException("", "NotAllowedError"))).toBe("shareNow");

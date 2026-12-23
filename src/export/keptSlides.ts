@@ -18,6 +18,11 @@ export function keptSlides(key: RenderKey): Blob[] | null {
   return kept && sameRender(kept.key, key) ? kept.slides : null;
 }
 
+/** The editor was left: free them. */
+export function forgetSlides() {
+  kept = null;
+}
+
 /** Call with each new state of the project. */
 export function dropKept({ doc, fills }: Pick<RenderKey, "doc" | "fills">) {
   if (kept && (kept.key.doc !== doc || kept.key.fills !== fills)) kept = null;

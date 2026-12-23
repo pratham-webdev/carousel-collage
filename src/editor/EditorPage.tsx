@@ -6,6 +6,7 @@ import { EditorStage, type StageApi } from "../canvas/EditorStage";
 import { viewCentre } from "../canvas/viewport";
 import { TextEditOverlay } from "./TextEditOverlay";
 import { canvasSize } from "../model/geometry";
+import { forgetSlides } from "../export/keptSlides";
 import { PerfOverlay } from "../perf/PerfOverlay";
 import { importPhoto } from "../photos/importPhoto";
 import { holdPhotos } from "../storage/photoLock";
@@ -69,6 +70,9 @@ export default function EditorPage() {
       photos.release();
     };
   }, [projectId]);
+
+  // Finished export slides are only worth their memory while this editor is open.
+  useEffect(() => forgetSlides, [projectId]);
 
   // Time from opening to the first painted frame (PLAN.md §7.7).
   useEffect(() => {

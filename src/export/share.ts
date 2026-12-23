@@ -19,9 +19,6 @@ export function shareLabel(batches: number[][], batch: number): string {
   return first === last ? `Share ${first}` : `Share ${first}–${last}`;
 }
 
-/** Slides tapped for before they were ready: share now if the browser still counts the tap, else ask for one more. */
-export const whenReady = (tapFresh: boolean) => (tapFresh ? "share" : "shareNow");
-
 export function shareFailure(err: unknown): "cancelled" | "shareNow" | "failed" {
   const name = (err as { name?: string }).name;
   return name === "AbortError" ? "cancelled" : name === "NotAllowedError" ? "shareNow" : "failed";

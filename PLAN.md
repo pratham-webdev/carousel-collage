@@ -210,7 +210,8 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
   - **Save:** `name-01.jpg … name-NN.jpg` to Downloads, where they appear in Google Photos and Gallery. Options has a single .zip.
 - **A tap before the slides are ready** shows "Preparing 2/3" and runs when they are. Web Share only works a few seconds after a tap, so if that has passed the button reads "Share now".
 - **Resolution: 2× (2160 px wide) by default**, or 1× (1080 px), under Options and remembered.
-- Finished slides are kept until the project is edited, so reopening is instant. Closing the preview stops the drawing.
+- One save runs at a time, counted on the button. Closing the preview lets it finish.
+- Finished slides are kept until the project is edited or the editor is left, so reopening is instant. Closing the preview stops the drawing.
 - **Edge warnings**, one at a time, with **Fix** (back to the item) and **It's meant** (saved with the project; moving the item brings it back). They never block Share or Save. In slide units (1080 wide): a word cut by a seam by more than 4 on both sides; a text line under 16 from a slide edge; a level shape or photo poking 1–24 over a seam; a photo stopping 1–15 short of an edge. Text of size 300 or more is lettering, and exempt. No bundled template warns.
 - File names carry the project name and the time of the download, so they never repeat (Chrome on Android stops on a repeated name). They are zero-padded and numbered, so they sort in slide order when picked in Instagram.
 - Optional (not built yet): the full panorama as one PNG.

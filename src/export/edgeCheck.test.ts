@@ -83,3 +83,27 @@ describe("keys", () => {
     expect(moved.key).not.toBe(a.key);
   });
 });
+
+describe("lines that can't be split into words", () => {
+  const wholeInk = (el: TextElement): InkLine[] => ink(el).map((l) => ({ ...l, whole: true }));
+  const found = (x: number) => findEdges(doc(text(x, 500)), wholeInk).map((i) => i.rule);
+  it("are never said to have a cut word", () => {
+    expect(found(1030)).toEqual([]);
+  });
+  it("still warn when they end close to an edge", () => {
+    expect(found(1080 - 230)).toEqual(["tight"]);
+  });
+});
+
+describe("items entirely off the canvas", () => {
+  it("say nothing", () => {
+    expect(rules(text(-900, 500))).toEqual([]);
+    expect(rules(text(2200, 500))).toEqual([]);
+    expect(rules(text(300, -400))).toEqual([]);
+    expect(rules(text(300, 1400))).toEqual([]);
+    expect(rules(text(1030, -400))).toEqual([]);
+    expect(rules(frame(100, -600, 500, 500))).toEqual([]);
+    expect(rules(frame(8, 1400, 500, 500))).toEqual([]);
+    expect(rules(shape(-400, 300))).toEqual([]);
+  });
+});

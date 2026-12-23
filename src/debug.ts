@@ -4,6 +4,7 @@
  */
 import { findEdges } from "./export/edgeCheck";
 import { textInk } from "./export/textInk";
+import { keptSlides } from "./export/keptSlides";
 import { ensureFonts, fontsIn } from "./fonts/loadFonts";
 import { loadBundledTemplates } from "./templates";
 import type { Template } from "./model/types";
@@ -47,6 +48,12 @@ async function edgesOf(doc: Template) {
 
 const api = {
   edgesOf,
+  textInk,
+  /** Whether finished slides of the open project are still held in memory. */
+  holdsSlides: () => {
+    const { doc, fills } = useEditorStore.getState();
+    return [1, 2].some((scale) => keptSlides({ doc, fills, scale }) !== null);
+  },
   bundledTemplates: loadBundledTemplates,
   db,
   store: useEditorStore,
