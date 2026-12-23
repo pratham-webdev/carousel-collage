@@ -13,7 +13,8 @@ import { showTurn, startTurn } from "./turning";
 import { SwapBadges } from "./SwapBadges";
 import { SlideGuides } from "./SlideGuides";
 import { snapBox } from "./snapping";
-import { withMeasuredHeight } from "./textLayout";
+import { withMeasuredHeight, wrappedLines } from "./textLayout";
+import { cornerHandles } from "./textHandles";
 import { tick } from "../ui/haptics";
 import { SELECT } from "./colors";
 import {
@@ -591,6 +592,12 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   const isLine = selected?.kind === "shape" && selected.shape === "line";
   const isText = selected?.kind === "text";
 
+  // A short text box drops the corner handles that would sit on its letters.
+  const textCorners =
+    selected?.kind === "text" && transformable
+      ? cornerHandles(wrappedLines(selected).map((l) => l.width), selected.align, selected.box, scale)
+      : [];
+
   // ----- two fingers: resize and rotate what is selected, or zoom and move the canvas -----
   // What is selected decides, wherever the fingers are, so small things stay easy to pinch.
   const pinch = useRef<{
@@ -782,7 +789,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
             isLine
               ? ["middle-left", "middle-right"]
               : isText
-              ? ["top-left", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-right"]
+              ? [...textCorners, "middle-left", "middle-right"]
               : aspectLocked
               ? ["top-left", "top-right", "bottom-left", "bottom-right"]
               : ["top-left", "top-center", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-center", "bottom-right"]
