@@ -111,7 +111,7 @@ One picked sketch, the Export icon, was built and then replaced; release 18 is w
 
 === day 22 December
 
-=== point story-page-caught-up
+=== release story-page-caught-up
 title: The story page caught up with the app
 meta: Release 17
 
@@ -196,7 +196,7 @@ I still had to push back on the design. Claude's first sketch marked the open me
 
 ![The home page in two versions: two big buttons, labelled Before the audit, and a row of templates, labelled After](docs/story-audit.webp "1440x810")
 
-=== point things-catch-at-level
+=== release things-catch-at-level
 title: “…it's hard to tell when it rotates off the axis”
 meta: Things catch at level, with a buzz, release 15
 
@@ -257,7 +257,7 @@ One sheet of nine new layouts was left behind, with no app code committed for it
 
 - The thirteen old templates are gone, but projects made from them still open
 
-=== point zoom
+=== release zoom
 title: “did we consider zooming into the canvas for nuanced designs?”
 meta: Zoom up to 300%, release 13
 
@@ -355,11 +355,15 @@ No sketches here. The reviewers' rewrite was set aside, and the story shipped in
 - A colour picker inside the menu, with Cancel
 - Export only the slides you tick
 
+**Changed**
+
+- The story was rewritten
+
 **Fixed**
 
 - The canvas can no longer be left at the wrong sharpness
 
-=== point new-file-names
+=== release new-file-names
 title: “…when downloading images, they have the same default name…”
 meta: New file names, and a round of fixes, release 10
 
@@ -378,7 +382,7 @@ meta: New file names, and a round of fixes, release 10
 - Swiping on text in a template moves the canvas
 - Smaller editor and home page bugs
 
-=== point a-new-address
+=== release a-new-address
 title: A new address, and the last part of this page
 meta: Releases 8 and 9
 
@@ -532,7 +536,7 @@ I also dropped an idea. I'd asked for photo editing on top, then decided “phot
 - Tools in one tray at the bottom, with menus that open from their button
 - A new typeface
 
-=== point named-carousel-collage
+=== release named-carousel-collage
 title: Named Carousel Collage
 meta: Release 5
 
@@ -540,7 +544,7 @@ meta: Release 5
 
 - The app is called Carousel Collage
 
-=== point one-slide-templates
+=== release one-slide-templates
 title: “There's also no templates for one slide, we should add that next”
 meta: Seven one-slide templates, release 4
 
@@ -554,7 +558,7 @@ meta: Seven one-slide templates, release 4
 - A dark new look (replaced in release 6)
 - Text boxes widen to keep your line breaks
 
-=== point crop-colour-and-text
+=== release crop-colour-and-text
 title: “…I imagine using this more on my phone than anywhere else”
 meta: Crop, colour and text menus, and your own templates, release 3
 
@@ -574,7 +578,7 @@ meta: Crop, colour and text menus, and your own templates, release 3
 
 - The selection box no longer grows past a cropped photo
 
-=== point one-wide-canvas
+=== release one-wide-canvas
 title: One wide canvas split into slides, then photos, text and export
 meta: Releases 1 and 2
 
@@ -670,9 +674,9 @@ meta: **4am**, the first message
 
 ## Tools for a life of one
 
-The future looks to be very specialised, personal tools, built on adaptive MCPs and APIs.
+The future looks to be very specialised, personal tools, built on adaptive MCPs and APIs. This one and the five others I've built in December target a specific set of my day-to-day needs, and may or may not fit in someone else's life.
 
-AI now lets us take on the areas of our lives we find challenging or frustrating. Or sometimes it just becomes a side project.
+AI now lets us take on the areas of our lives we find challenging or frustrating. Or sometimes it just becomes a side project, like my tarot app thing.
 
 The keyword here is planning: planning enough, and understanding what your version of an acceptable MVP is going to be. Everything else is use, test, build and iterate, consistently. The job is now focused on the product experience and, with a little bit of applied development skill (yours or your tools'), usable engineering.
 
