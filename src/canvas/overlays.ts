@@ -1,13 +1,13 @@
 /**
  * What a look draws over the frame: grain, dust, light leaks, the projector
- * gate, the film strip's edge and the date stamp. Plain canvas functions in
+ * gate and the date stamp. Plain canvas functions in
  * frame coordinates (rpx), shared by the editor, the export and the thumbnails,
  * so it turns with a rotated frame, keeps its size when the photo is zoomed and
  * runs on across a seam.
  */
 import { SLIDE_W } from "../model/geometry";
 import type { Box, PhotoFrameElement } from "../model/types";
-import { LOOK_KIND, type PhotoLook } from "../photos/looks";
+import type { PhotoLook } from "../photos/looks";
 
 type Shape = PhotoFrameElement["shape"];
 type Ctx = CanvasRenderingContext2D;
@@ -49,7 +49,7 @@ function fromPixels(data: Uint8ClampedArray<ArrayBuffer>, width: number, height:
 
 export const REEL_VIGNETTE = [0, "rgba(0,0,0,0)", 0.5, "rgba(0,0,0,0.02)", 1, "rgba(0,0,0,0.16)"] as const;
 export const REEL_DUST = "rgba(255,248,236,0.5)";
-/** The new Reel's grain: rpx a speck, and how strongly it shows. The old Reel keeps its own tile. */
+/** Reel's grain: rpx a speck, and how strongly it shows. "film" keeps its own tile. */
 const REEL_GRAIN = { size: 0.9, strength: 0.3 };
 
 const GRAIN_SIZE = 256;
@@ -347,40 +347,9 @@ function drawMovie(g: Ctx, seed: string, photo: string, w: number, h: number, fr
   g.restore();
 }
 
-/** How deep the strip's black edges are. */
-const band = (w: number, h: number) => Math.min(w, h) * 0.1;
-
-/** The edge of a strip of film along the top and bottom: sprocket holes and frame numbers. */
-function drawStripEdges(g: Ctx, seed: string, w: number, h: number) {
-  const b = band(w, h);
-  const hole = b * 0.34;
-  const tall = b * 0.44;
-  const pitch = b * 0.62;
-  const random = seeded(`strip:${seed}`);
-  g.save();
-  g.fillStyle = "#0f0d0b";
-  g.fillRect(0, 0, w, b);
-  g.fillRect(0, h - b, w, b);
-  g.fillStyle = "#e9e4d8";
-  g.beginPath();
-  for (let x = random() * pitch - pitch; x < w; x += pitch) {
-    g.roundRect(x, b * 0.14, hole, tall, hole * 0.25);
-    g.roundRect(x, h - b * 0.14 - tall, hole, tall, hole * 0.25);
-  }
-  g.fill();
-  g.fillStyle = "#e8a23c";
-  g.font = `600 ${b * 0.25}px sans-serif`;
-  const number = 1 + Math.floor(random() * 30);
-  for (let i = 0, x = w * 0.08; x < w; x += b * 4.5, i++) {
-    g.fillText(`${number + i}`, x, b * 0.93);
-    g.fillText(`▸ ${number + i}A`, x + b * 2.2, h - b * 0.67);
-  }
-  g.restore();
-}
-
 export type LookDrawing = {
   look: PhotoLook;
-  /** The element's id: dust, scratches, gate and frame numbers stay with the frame. */
+  /** The element's id: dust, scratches and gate stay with the frame. */
   id: string;
   /** The photo's id: with the element's, it chooses the light leak. */
   photo: string;
@@ -392,11 +361,9 @@ export type LookDrawing = {
   stamp?: () => void;
 };
 
-/** Everything a look draws over a frame. Circles and drawn outlines get no gate or strip edges. */
+/** Everything a look draws over a frame. Circles and drawn outlines get no gate. */
 export function drawLook(g: Ctx, { look, id, photo, leak, shape, w, h, stamp }: LookDrawing) {
-  const framed = shape === "rect" || shape === "rounded";
-  const kind = LOOK_KIND[look];
-  if (kind === "film") {
+  if (look === "film" || look === "reel") {
     g.save();
     g.fillStyle = radial(g, w / 2, h / 2, Math.hypot(w, h) / 2, [0, 2, 4].map((i) => [REEL_VIGNETTE[i], REEL_VIGNETTE[i + 1]] as [number, string]));
     g.fillRect(0, 0, w, h);
@@ -415,19 +382,16 @@ export function drawLook(g: Ctx, { look, id, photo, leak, shape, w, h, stamp }: 
     g.lineCap = "round";
     g.stroke(new Path2D(dustPath(id, w, h)));
     g.restore();
-  } else if (kind === "flash") {
+  } else if (look === "flash") {
     drawFlash(g, w, h);
     stamp?.();
     drawGrain(g, w, h, 1.3, 0.5);
-  } else if (kind === "sunburn") {
+  } else if (look === "sunburn") {
     drawLeak(g, `${id}:${photo}`, leak, w, h);
     stamp?.();
     drawGrain(g, w, h, 1.4, 0.48);
-  } else if (kind === "movie") {
-    drawMovie(g, id, photo, w, h, framed, stamp);
   } else {
-    drawGrain(g, w, h, 1.2, 0.55);
-    if (framed) drawStripEdges(g, id, w, h);
+    drawMovie(g, id, photo, w, h, shape === "rect" || shape === "rounded", stamp);
   }
 }
 
@@ -470,21 +434,20 @@ const SMALLEST = 18;
  * gets smaller. Null when the frame has no room for digits that can be read.
  */
 export function stampLayout(
-  box: Box, shape: Shape, look: PhotoLook | undefined, text: string, inside: Inside = insideShape(shape, box.w, box.h),
+  box: Box, shape: Shape, text: string, inside: Inside = insideShape(shape, box.w, box.h),
 ) {
   const { w, h } = box;
   const short = Math.min(w, h);
   const perSize = ([...text].reduce((n, c) => n + advance(c), 0) - 0.45) * 0.475;
   const framed = shape === "rect" || shape === "rounded";
   const margin = short * 0.06;
-  const lift = framed && look === "strip" ? band(w, h) : 0;
 
   const t = (box.rotation * Math.PI) / 180;
   const cos = Math.cos(t);
   const sin = Math.sin(t);
   const onCanvas = (u: number, v: number) => box.x + w / 2 + (u - w / 2) * cos - (v - h / 2) * sin;
 
-  let size = Math.min(Math.max(26, short * 0.036), (w - 2 * margin) / perSize, h - 2 * margin - lift);
+  let size = Math.min(Math.max(26, short * 0.036), (w - 2 * margin) / perSize, h - 2 * margin);
   while (size >= SMALLEST) {
     const width = perSize * size;
     const pad = size * 0.35; // the glow
@@ -494,7 +457,7 @@ export function stampLayout(
       return [Math.min(...xs), Math.max(...xs)];
     };
     const fits = (x: number, y: number) => {
-      if (x < 0 || y < 0 || x + width > w || y + size > h - lift) return false;
+      if (x < 0 || y < 0 || x + width > w || y + size > h) return false;
       // A little clear of the outline all round.
       const us = [x - pad / 2, x + width / 2, x + width + pad / 2];
       if (!us.every((u) => inside(u, y - pad / 2) && inside(u, y + size + pad / 2))) return false;
@@ -503,7 +466,7 @@ export function stampLayout(
     };
 
     const bx = framed ? w - margin - width : (w - width) / 2;
-    const by = h - margin - size - lift;
+    const by = h - margin - size;
     // Its own row and the rows above, no higher than the middle; in a turned
     // frame also the rows just before and after each cut.
     const rows: number[] = [];

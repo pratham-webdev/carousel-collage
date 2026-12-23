@@ -1,7 +1,6 @@
 /// <reference lib="webworker" />
 import { expose, transfer } from "comlink";
 import { filmPixels } from "../photos/film";
-import { lookPixels, type GradedLook } from "../photos/grade";
 import type { PhotoLook } from "../photos/looks";
 import { isTableLook, TABLE_BYTES, tablePixels, type TableLook } from "../photos/tableLook";
 
@@ -62,9 +61,9 @@ async function encode(bitmap: ImageBitmap, quality: number): Promise<Blob> {
 // Each look's colour table (photos/tables/NOTICE.md) is fetched the first time it is used.
 const TABLES: Record<TableLook, URL> = {
   reel: new URL("../photos/tables/reel.bin", import.meta.url),
-  flash2: new URL("../photos/tables/flash.bin", import.meta.url),
-  sunburn2: new URL("../photos/tables/sunburn.bin", import.meta.url),
-  movie2: new URL("../photos/tables/movie.bin", import.meta.url),
+  flash: new URL("../photos/tables/flash.bin", import.meta.url),
+  sunburn: new URL("../photos/tables/sunburn.bin", import.meta.url),
+  movie: new URL("../photos/tables/movie.bin", import.meta.url),
 };
 const tables = new Map<TableLook, Promise<Uint8Array>>();
 
@@ -110,7 +109,7 @@ async function look(source: ImageBitmap | Blob, name: PhotoLook): Promise<ImageB
     canvas.width = canvas.height = 0;
     const pixels = isTableLook(name)
       ? tablePixels(src, soft, width, height, name, table!)
-      : name === "film" ? filmPixels(src, soft, width, height) : lookPixels(src, soft, width, height, name as GradedLook);
+      : filmPixels(src, soft, width, height);
     const result = await createImageBitmap(new ImageData(pixels, width, height));
     return transfer(result, [result]);
   } finally {

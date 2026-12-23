@@ -73,11 +73,11 @@ describe("date stamp", () => {
     return [Math.min(...xs), Math.max(...xs)];
   };
   const cut = ([a, b]: number[]) => (Math.floor(a / SLIDE_W) + 1) * SLIDE_W < b;
-  const layout = (box: Box, look?: "strip", shape: "rect" | "circle" = "rect") => stampLayout(box, shape, look, "'26 12 23");
+  const layout = (box: Box, shape: "rect" | "circle" = "rect") => stampLayout(box, shape, "'26 12 23");
 
   /** Placed, whole, inside its frame and on one slide. */
   const sound = (box: Box, shape: "rect" | "circle", about: string) => {
-    const s = layout(box, undefined, shape)!;
+    const s = layout(box, shape)!;
     expect(s, about).not.toBeNull();
     expect(cut(across(box, s)), `${about}: cut`).toBe(false);
     expect(s.x >= 0 && s.y >= 0 && s.x + s.width <= box.w && s.y + s.size <= box.h, `${about}: outside`).toBe(true);
@@ -128,19 +128,14 @@ describe("date stamp", () => {
     expect(layout({ x: 0, y: 0, w: 400, h: 30, rotation: 0 })).toBeNull();
   });
 
-  it("stays clear of the strip's edge", () => {
-    const box = { x: 200, y: 0, w: 900, h: 900, rotation: 0 };
-    expect(layout(box, "strip")!.y).toBeLessThan(layout(box)!.y - 80);
-  });
-
   it("is near the lower edge of a circle or drawn outline, inside it", () => {
     const box = { x: 0, y: 0, w: 900, h: 900, rotation: 0 };
-    const round = layout(box, undefined, "circle")!;
+    const round = layout(box, "circle")!;
     expect(round.y + round.size).toBeGreaterThan(900 * 0.88);
     for (const x of [round.x, round.x + round.width]) expect(Math.hypot(x - 450, round.y + round.size - 450)).toBeLessThan(450);
     // A diamond: narrow at the foot, so the stamp sits as low as it fits.
     const diamond = (x: number, y: number) => Math.abs(x - 450) + Math.abs(y - 450) <= 450;
-    const s = stampLayout(box, "path", undefined, "'26 12 23", diamond)!;
+    const s = stampLayout(box, "path", "'26 12 23", diamond)!;
     expect(diamond(s.x, s.y + s.size) && diamond(s.x + s.width, s.y + s.size)).toBe(true);
     expect(s.y).toBeGreaterThan(450);
     expect(diamond(s.x, s.y + s.size + s.size)).toBe(false);
@@ -217,7 +212,7 @@ describe("the date stamp", () => {
     return done;
   };
 
-  it.each(["reel", "flash2", "sunburn2", "movie2"] as const)("%s burns it in under the grain", (look) => {
+  it.each(["reel", "flash", "sunburn", "movie"] as const)("%s burns it in under the grain", (look) => {
     const done = order(look);
     expect(done.filter((d) => d === "stamp")).toHaveLength(1);
     // Grain is what is drawn with "overlay".

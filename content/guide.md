@@ -45,7 +45,7 @@ In a template, tap a photo, then **Adjust** to move, zoom and straighten it insi
 - **Sunburn:** a little warm, with light leaking in. Tap **Sunburn** again for a different leak.
 - **Home movie:** slide film colour, coarse grain, scratches and rounded black corners.
 
-The colour in each comes from a model of real film, so it is gentle. A photo given a look before this keeps it just as it was until you tap the look of the same name, which the menu marks: that moves it to the new one, and Undo brings it back. **Strip**, the older film strip edge, stays on photos that have it but is no longer offered.
+The colour in each comes from a model of real film, so it is gentle. A photo given Reel before this keeps it just as it was until you tap **Reel**, which the menu marks: that moves it to the new one, and Undo brings it back.
 
 **Date stamp** adds the day the photo was taken, in orange, with any look or none. If the photo doesn't say, it uses the file's date. In a frame too small to read it in, the Film menu says so, and the date shows once the frame is bigger. If a look can't be made, the photo stays plain: tap the look to try again. **Use on all** shows when your other photos differ, and gives them the same look and stamp; each keeps its own date and leak. Your photo itself is never changed, and nothing else in its details, such as where it was taken, is read.
 

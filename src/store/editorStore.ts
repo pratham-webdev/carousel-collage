@@ -278,8 +278,8 @@ export const useEditorStore = create<EditorState>()(
         const from = photos.find((p) => p.id === id);
         if (!from) return;
         const ids = new Set(photos.map((p) => p.id));
-        // An older version goes along as its current one, as the menu shows it.
-        const look = menuLook(from.look) ?? from.look;
+        // "film" goes along as Reel, as the menu shows it.
+        const look = menuLook(from.look);
         const next = changePhotos(state.doc, (el) => ids.has(el.id), () => ({ look, stamp: from.stamp }));
         if (next !== state.doc) set({ doc: next });
       },

@@ -56,7 +56,7 @@ function Photo({ el, fill }: { el: PhotoElement | PhotoFrameElement; fill: Photo
     if (!el.stamp) return;
     // Placed on the tile's own square, so the date isn't cropped away.
     const text = dateText(fill.takenAt ?? wallClock(Date.now()));
-    const place = stampLayout({ x: 0, y: 0, w: short, h: short, rotation: 0 }, "rect", look, text, insideShape("rect", short, short));
+    const place = stampLayout({ x: 0, y: 0, w: short, h: short, rotation: 0 }, "rect", text, insideShape("rect", short, short));
     if (!place) return;
     g.save();
     g.scale(PX / short, PX / short);

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Path, Rect, Shape } from "react-konva";
 import type { Box, PhotoFrameElement } from "../model/types";
-import { isMenuLook, type PhotoLook } from "../photos/looks";
+import type { PhotoLook } from "../photos/looks";
 import { dateText, drawLook, drawStamp, dustPath, reelGrainTile, REEL_DUST, REEL_VIGNETTE, insideShape, stampLayout, type Inside } from "./overlays";
 
 const quiet = { listening: false, perfectDrawEnabled: false } as const;
@@ -51,8 +51,8 @@ const insideFrame = (shape: Props["shape"], w: number, h: number, radius: number
   shape === "path" && path ? insidePath(path) : insideShape(shape, w, h, radius);
 
 /** Whether a frame has room for a date stamp with digits that can be read. */
-export function stampFits({ box, shape, radius, path, look, date }: Pick<Props, "box" | "shape" | "radius" | "path" | "look"> & { date: number }) {
-  return !!stampLayout(box, shape, look, dateText(date), insideFrame(shape, box.w, box.h, radius, path));
+export function stampFits({ box, shape, radius, path, date }: Pick<Props, "box" | "shape" | "radius" | "path"> & { date: number }) {
+  return !!stampLayout(box, shape, dateText(date), insideFrame(shape, box.w, box.h, radius, path));
 }
 
 /** What a photo's look and date stamp draw over its frame. */
@@ -71,13 +71,12 @@ export function FrameOverlay({ id, photo, box, shape, radius, path, look, leak, 
             const stamp = () => {
               if (date === undefined) return;
               const text = dateText(date);
-              const place = stampLayout(box, shape, look, text, inside);
+              const place = stampLayout(box, shape, text, inside);
               if (place) drawStamp(g, text, place);
             };
-            // Current looks put the stamp under their grain; older ones keep it on top.
-            const under = isMenuLook(look);
-            if (look && look !== "film") drawLook(g, { look, id, photo, leak, shape, w, h, stamp: under ? stamp : undefined });
-            if (!under) stamp();
+            // A look puts the stamp under its grain; with "film" or no look it goes on top.
+            if (look && look !== "film") drawLook(g, { look, id, photo, leak, shape, w, h, stamp });
+            else stamp();
           }}
           {...quiet}
         />

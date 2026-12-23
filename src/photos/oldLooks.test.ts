@@ -1,17 +1,15 @@
 /**
- * Saved carousels store only a look's name, so these names must draw the same
- * pixels for ever. The hashes were made from the code before the colour tables.
- * A new version of a look gets a new name instead.
+ * "film", the first Reel, is in saved carousels, which store only the name, so it
+ * must draw the same pixels for ever. A new version of a look gets a new name.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { drawLook } from "../canvas/overlays";
 import { filmPixels } from "./film";
-import { lookPixels, type GradedLook } from "./grade";
 
 const sha = async (data: ArrayBufferView<ArrayBuffer>) =>
   [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((v) => v.toString(16).padStart(2, "0")).join("");
 
-/** Noise with bright patches, so halation has something to spread. */
+/** Noise with bright patches. */
 function picture(seed: number, w: number, h: number) {
   let r = seed;
   const random = () => (r = (r * 48271) % 2147483647) % 256;
@@ -47,24 +45,15 @@ function recorder(log: unknown[]) {
   return thing("g") as CanvasRenderingContext2D;
 }
 
-describe("looks already saved in carousels", () => {
+describe("Reel as already saved in carousels", () => {
   const w = 193;
   const h = 131;
 
-  it("Reel is as it was", async () => {
+  it("has the same pixels", async () => {
     expect(await sha(filmPixels(picture(7, w, h), picture(11, w, h), w, h))).toBe("72b8586e9dbff7fd19c5ac2d44b6a2c98768e5ddd704b52725158ccce397ad12");
   });
 
-  it.each([
-    ["flash", "e31e2205ce61a18a87ec6563f0a038a035e43d8a543bcb62457d43be9f875590"],
-    ["sunburn", "3bd77b2f80b35f10abbace98415fc5be6c9b710a1e2542cfa93254f2f1c831cd"],
-    ["movie", "9e2e3990de265dc6994ce660171436856a17dda59920ececd485adfcf9e50e49"],
-    ["strip", "15d5f34de210da0c780182386f9f32d849a9a0f2c834d0037da8ae8a9aa0b5bc"],
-  ] satisfies [GradedLook, string][])("%s is as it was", async (look, hash) => {
-    expect(await sha(lookPixels(picture(7, w, h), picture(11, w, h), w, h, look))).toBe(hash);
-  });
-
-  describe("and so is what they draw over the frame", () => {
+  describe("and so is what it draws over the frame", () => {
     const drawn: unknown[] = [];
     beforeAll(() => {
       let n = 0;
@@ -80,16 +69,9 @@ describe("looks already saved in carousels", () => {
     });
     afterAll(() => vi.unstubAllGlobals());
 
-    it.each([
-      ["film", "de6a9ecb053c4ea1a287b2c3efc60f8891a2716c34540e53f43ad6cb60a56ca4"],
-      ["flash", "ddfc5ff604b7e910941769a9dd315395d24337339254972b58dae4f4742eed1f"],
-      ["sunburn", "915935eb60e855895fa7cd8d371137acf6a07028f665a6be0ac2d4d33afa75cf"],
-      ["movie", "d19cfe9d70141c6f3bacd714b48fe8b24dad805ae6a21b0b2ab33c5d752a7c72"],
-      ["strip", "c39b96a9e818494cada34182f33fb7c00aec5d41a334ee823596733ea0f8ccba"],
-    ] as const)("%s", async (look, hash) => {
-      drawn.length = 0;
-      drawLook(recorder(drawn), { look, id: "frame1", photo: "photo1", leak: 1, shape: "rect", w: 900, h: 1200 });
-      expect(await sha(new TextEncoder().encode(JSON.stringify(drawn)))).toBe(hash);
+    it("in the thumbnails", async () => {
+      drawLook(recorder(drawn), { look: "film", id: "frame1", photo: "photo1", leak: 1, shape: "rect", w: 900, h: 1200 });
+      expect(await sha(new TextEncoder().encode(JSON.stringify(drawn)))).toBe("de6a9ecb053c4ea1a287b2c3efc60f8891a2716c34540e53f43ad6cb60a56ca4");
     });
   });
 });
