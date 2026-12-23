@@ -261,7 +261,7 @@ async function edges(browser, scheme) {
     return out;
   });
   const warned = bundled.filter(([, w]) => w.length);
-  ok(bundled.length >= 12 && warned.length === 0, `no bundled template warns (${bundled.length} checked) ${warned.length ? JSON.stringify(warned) : ''}`);
+  ok(bundled.length >= 16 && warned.length === 0, `no bundled template warns (${bundled.length} checked) ${warned.length ? JSON.stringify(warned) : ''}`);
 
   const planted = await page.evaluate(async () => {
     const doc = window.__collage.store.getState().doc;
