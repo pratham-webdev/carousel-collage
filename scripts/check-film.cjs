@@ -50,6 +50,12 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
     return sum;
   });
   const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+  /** A colour table that changes no colour, laid out as the app's: 17 points a side, red fastest. */
+  const IDENTITY = Buffer.from(Uint8Array.from({ length: 17 ** 3 * 3 }, (_, i) => {
+    const n = (i / 3) | 0;
+    return Math.round(([n % 17, ((n / 17) | 0) % 17, (n / 289) | 0][i % 3] * 255) / 16);
+  }));
+  const asBytes = { contentType: 'application/octet-stream' };
   /** The same patch, every pixel: film colour is quiet, so its average alone says little. */
   const patch = (page) => page.evaluate(() => {
     const g = window.__collage.store.getState(), st = window.Konva.stages.at(-1);
@@ -73,7 +79,7 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
 
   page = await open();
   await fill(page, 'good-things-3', 4); await selectFirst(page); await page.waitForTimeout(300);
-  const plain = await colour(page), plainPatch = await patch(page), s0 = await S(page);
+  const plain = await colour(page), s0 = await S(page);
   ok(await page.locator('.tray-row button', { hasText: /^Film/ }).count() === 0, 'no "Film on all" beside Done');
   await tool(page).tap(); await page.locator('.look-row').waitFor(); await page.waitForTimeout(1500);
   ok((await page.locator('.look').allTextContents()).join() === LOOKS.join() && await look(page, 'Off').getAttribute('aria-checked') === 'true', 'Film opens Off and the four looks, Off chosen');
@@ -83,8 +89,14 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await shot(page, 'film-menu');
   await pick(page, 'Reel');
   const filmed = await colour(page);
-  const changed = apart(plainPatch, await patch(page));
-  ok((await first(page)).look === 'reel' && changed > 2, `one tap changes the photo (${changed.toFixed(1)} of 255 a pixel)`);
+  // Grain alone would change the pixels too, so compare with the same tap on a table that changes no colour.
+  const bare = await open();
+  await bare.context().route(/\.bin$/, (route) => route.fulfill({ body: IDENTITY, ...asBytes }));
+  await fill(bare, 'good-things-3', 4); await selectFirst(bare); await bare.waitForTimeout(300);
+  await tool(bare).tap(); await bare.locator('.look-row').waitFor(); await bare.waitForTimeout(1500); await pick(bare, 'Reel');
+  const changed = apart(await patch(bare), await patch(page));
+  await bare.context().close();
+  ok((await first(page)).look === 'reel' && changed > 0.5, `one tap gives the photo the film's colour (${changed.toFixed(1)} of 255 a pixel from the same grain without it)`);
   const all = page.locator('.look-all');
   ok((await all.textContent()).trim() === 'Use on all 4', 'then offers the other photos');
   ok(await page.locator('.look.busy').count() === 0, 'no waiting sign once it is made');
@@ -384,13 +396,21 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await page.evaluate((id) => { const g = window.__collage.store.getState(); g.setStamp(id, true); g.newLeak(id);
     // Two frames within reach of a thumb, on the first slide.
     g.doc.elements.filter((e) => e.kind === 'photoFrame').slice(0, 2).forEach((e, i) => g.commitBox(e.id, { x: 60 + i * 500, y: 60, w: 460, h: 560, rotation: 0 }));
+    // Old names and new ones side by side.
+    const others = Object.keys(g.fills).filter((x) => x !== id);
+    ['reel', 'movie', 'flash2'].forEach((l, i) => g.setLook([others[i]], l));
     g.select(null); g.select(id); }, early.id);
+  await page.waitForTimeout(1500);
   const [a0, b0] = await looks();
   await page.getByRole('button', { name: 'Swap with another photo' }).tap(); await page.waitForTimeout(600);
   const other = await page.evaluate(() => { const st = window.Konva.stages.at(-1), g = window.__collage.store.getState(), b = g.doc.elements.filter((e) => g.fills[e.id])[1].box, r = st.container().getBoundingClientRect(); return [r.x + st.x() + (b.x + b.w / 2) * st.scaleX(), r.y + st.y() + (b.y + b.h / 5) * st.scaleX()]; });
   await page.touchscreen.tap(...other); await page.waitForTimeout(800);
   const [a1, b1] = await looks();
-  ok(a1 === b0 && b1 === a0 && b1.includes('sunburn true 1 true'), `Swap moves the look, stamp, leak and date with the photo (${a0} ⇄ ${b0} → ${a1} | ${b1})`);
+  ok(a1 === b0 && b1 === a0 && b1.includes('sunburn true 1 true') && a1.includes(' reel '), `Swap moves the look, stamp, leak and date with the photo (${a0} ⇄ ${b0} → ${a1} | ${b1})`);
+  await page.getByRole('button', { name: 'Undo' }).tap(); await page.waitForTimeout(600);
+  const undone = await looks();
+  await page.getByRole('button', { name: 'Redo' }).tap(); await page.waitForTimeout(600);
+  ok(undone[0] === a0 && undone[1] === b0 && (await looks())[0] === a1, 'and Undo and Redo put old and new looks back where they were');
   await page.evaluate(() => window.__collage.store.getState().select(null));
   const saved = await looks();
   const framed = () => page.evaluate(() => window.__collage.store.getState().doc.elements.filter((e) => e.kind === 'photoFrame').map((e) => `${e.look ?? '-'} ${!!e.stamp} ${e.leak ?? 0}`));
@@ -404,6 +424,15 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   }));
   ok(template.length === 1 && template[0].join() === frames.join(), `Save as template keeps each frame's look and stamp (${template[0]?.join(' / ')})`);
 
+  const savedId = await page.evaluate(() => new Promise((done) => {
+    const open = indexedDB.open('carousel-collage');
+    open.onsuccess = () => { open.result.transaction('templates').objectStore('templates').getAll().onsuccess = (e) => done(e.target.result[0].id); };
+  }));
+  const from = page.url();
+  await page.goto(at(`?debug#/new/${savedId}`)); await page.waitForURL(/#\/p\//); await page.waitForSelector('canvas'); await page.waitForTimeout(800);
+  ok((await framed()).join() === frames.join(), 'a project started from that template has each old and new look');
+  await page.evaluate((id) => indexedDB.open('carousel-collage').onsuccess = (e) => e.target.result.transaction('projects', 'readwrite').objectStore('projects').delete(id), page.url().split('#/p/')[1]);
+  await page.waitForTimeout(500);
   await page.goto(at('?debug#/')); await page.waitForSelector('text=Back up everything');
   await page.getByRole('button', { name: /duplicate or delete/ }).first().tap(); await page.getByRole('button', { name: 'Duplicate', exact: true }).tap(); await page.waitForTimeout(1500);
   const projects = () => page.evaluate(() => new Promise((done) => {
@@ -457,15 +486,19 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await set('film'); await tool(page).tap(); await page.locator('.look-row').waitFor(); await page.waitForTimeout(1500);
   const chosen = () => page.locator('.look[aria-checked="true"]').allTextContents().then((all) => all.join());
   ok(await chosen() === 'Reel', `an old Reel shows as Reel (${await chosen()})`);
-  const was = await colour(page), entry = () => look(page, 'Reel').locator('canvas').evaluate((c) => c.toDataURL());
-  const oldThumb = await entry();
-  await look(page, 'Reel').tap(); await page.waitForTimeout(600);
-  ok(await stored() === 'film' && far(was, await colour(page)) === 0, 'tapping the chosen entry leaves the old look alone');
-  await pick(page, 'Off'); await pick(page, 'Reel');
-  ok(await stored() === 'reel' && (await entry()) !== oldThumb && far(was, await colour(page)) > 6, 'chosen afresh it is the new one, on the canvas and on its entry');
-  for (const [old, label] of [['flash', 'Flash'], ['sunburn', 'Sunburn'], ['movie', 'Home movie']]) { await set(old); ok(await chosen() === label, `an old ${label} shows as ${label}`); }
-  await set('sunburn'); await pick(page, 'Sunburn');
-  ok(await stored() === 'sunburn' && (await first(page)).leak === 1, 'tapping an old Sunburn gives another leak and keeps its colour');
+  const was = await colour(page), past = (await S(page)).past;
+  await pick(page, 'Reel');
+  ok(await stored() === 'reel' && (await S(page)).past === past + 1 && far(was, await colour(page)) > 6, 'tapping the marked entry moves the photo to the new version, one undo step');
+  await page.getByRole('button', { name: 'Undo' }).tap(); await page.waitForTimeout(900);
+  ok(await stored() === 'film' && far(was, await colour(page)) === 0 && await chosen() === 'Reel', 'and Undo brings the old one back exactly');
+  for (const [old, label, now] of [['flash', 'Flash', 'flash2'], ['sunburn', 'Sunburn', 'sunburn2'], ['movie', 'Home movie', 'movie2']]) {
+    await set(old);
+    const marked = await chosen();
+    await pick(page, label);
+    ok(marked === label && await stored() === now && !(await first(page)).leak, `an old ${label} shows as ${label}, and a tap moves it on`);
+  }
+  await set('sunburn2'); await pick(page, 'Sunburn');
+  ok((await first(page)).leak === 1, 'later taps on Sunburn give another leak');
   await set('strip');
   ok(await chosen() === '' && await page.locator('.look').count() === 5, 'Strip has no entry, and nothing else claims it');
 
@@ -515,6 +548,104 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await page.waitForTimeout(600);
   ok(await page.getByText('Couldn\'t make this look').count() === 0 && far(bare, await colour(page)) > 3, 'offline, the look is made');
   ok(asked.length > 0, `and they are asked for only then (${asked.length})`);
+  await page.context().close();
+  }
+
+  if (mine()) {
+  // Duplicating an item keeps its look, old or new
+  page = await open();
+  await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
+  await page.setInputFiles('[data-testid="photo-input"]', photos(2)); await page.waitForTimeout(1500);
+  const copies = await page.evaluate(() => {
+    const g = () => window.__collage.store.getState(), [a, b] = g().doc.elements;
+    g().setLook([a.id], 'strip'); g().setLook([b.id], 'movie2'); g().duplicateElement(a.id); g().duplicateElement(b.id);
+    return g().doc.elements.map((e) => e.look).join();
+  });
+  ok(copies === 'strip,movie2,strip,movie2', `Duplicate keeps the look (${copies})`);
+  await page.context().close();
+  }
+
+  if (mine()) {
+  // One table that cannot be had, and one that is slow: the rest carry on
+  page = await open();
+  page.removeAllListeners('console'); // the failures are logged, on purpose
+  let lost = true;
+  await page.context().route(/reel-[^/]*\.bin$/, (route) => (lost ? route.abort() : route.continue()));
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.context().route(/movie-[^/]*\.bin$/, async (route) => { await held; await route.continue(); });
+  await fill(page, 'good-things-3', 4); await selectFirst(page); await tool(page).tap(); await page.locator('.look-row').waitFor(); await page.waitForTimeout(2000);
+  const waiting = () => page.locator('.look.busy').allTextContents().then((all) => all.join());
+  const art = (name) => look(page, name).locator('canvas').evaluate((c) => c.toDataURL());
+  const unmade = await art('Off');
+  ok(await waiting() === 'Home movie', `only the slow table's look still waits (${await waiting()})`);
+  ok(await art('Flash') !== unmade && await art('Sunburn') !== unmade && await art('Reel') === unmade, 'the other thumbnails are made; the failed one shows the plain photo');
+  await shot(page, 'film-slow-and-lost');
+  release(); await page.waitForTimeout(1500);
+  ok(await waiting() === '' && await art('Home movie') !== unmade, 'and it arrives');
+  await pick(page, 'Reel');
+  ok(await page.getByText('Couldn\'t make this look').count() === 1 && await waiting() === '', 'choosing the failed look says so, with no sign left waiting');
+  await pick(page, 'Flash');
+  ok((await first(page)).look === 'flash2' && await page.getByText('Couldn\'t make this look').count() === 0, 'another look still works');
+  lost = false;
+  await pick(page, 'Reel');
+  ok(await page.getByText('Couldn\'t make this look').count() === 0 && await art('Reel') !== unmade && await waiting() === '', 'tapped again with the table back, it is made, thumbnail too');
+  await page.context().close();
+  }
+
+  if (mine()) {
+  // Photos unlike the samples: one channel, a wide gamut, 12 megapixels
+  page = await open();
+  await page.goto(at('?debug#/make')); await page.locator('.make-start').tap(); await page.waitForSelector('canvas');
+  // A true greyscale PNG, which a canvas cannot write.
+  const zlib = require('node:zlib');
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(8 + body.length);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(zlib.crc32(body), 4 + body.length);
+    return out;
+  };
+  const head = Buffer.alloc(13); head.writeUInt32BE(600, 0); head.writeUInt32BE(800, 4); head[8] = 8;
+  const rows = Buffer.alloc(800 * 601); for (let y = 0; y < 800; y++) for (let x = 0; x < 600; x++) rows[y * 601 + 1 + x] = (x * 255) / 599;
+  const grey = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+  const made = await page.evaluate(async () => {
+    const paint = async (w, h, colorSpace, type) => {
+      const c = new OffscreenCanvas(w, h), g = c.getContext('2d', { colorSpace }), over = g.createLinearGradient(0, 0, w, h);
+      // The wide one uses colours past what sRGB holds.
+      const stops = colorSpace === 'srgb' ? ['#c8503c', '#3ca050', '#3c64c8', '#e6c8b4']
+        : ['color(display-p3 0.9 0.2 0.15)', 'color(display-p3 0.2 0.75 0.3)', 'color(display-p3 0.2 0.35 0.85)', 'color(display-p3 0.9 0.8 0.7)'];
+      stops.forEach((s, i) => over.addColorStop(i / 3, s));
+      g.fillStyle = over; g.fillRect(0, 0, w, h);
+      return Array.from(new Uint8Array(await (await c.convertToBlob({ type, quality: 0.9 })).arrayBuffer()));
+    };
+    return { wide: await paint(900, 1200, 'display-p3', 'image/png'), large: await paint(4000, 3000, 'srgb', 'image/jpeg') };
+  });
+  for (const [what, file] of [
+    ['greyscale', { name: 'grey.png', mimeType: 'image/png', buffer: grey }],
+    ['wide-gamut', { name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(made.wide) }],
+    ['12 megapixel', { name: 'large.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(made.large) }],
+  ]) {
+    await page.evaluate(() => { const g = window.__collage.store.getState(); g.doc.elements.forEach((e) => g.removeElement(e.id)); });
+    await page.setInputFiles('[data-testid="photo-input"]', [file]);
+    await page.waitForFunction(() => window.__collage.store.getState().doc.elements.length === 1, null, { timeout: 30000 });
+    const out = await page.evaluate(async () => {
+      const c = window.__collage, { doc } = c.store.getState();
+      const el = { ...doc.elements[0], box: { x: 0, y: 0, w: 1080, h: 1350, rotation: 0 } };
+      const middle = async (look) => {
+        const r = await c.exportSlides({ doc: { ...doc, slideCount: 1, elements: [{ ...el, look }] }, fills: {}, slideWidthPx: 2160 });
+        const b = await createImageBitmap(r.slides[0].blob), k = new OffscreenCanvas(54, 68), g = k.getContext('2d');
+        g.drawImage(b, b.width / 4, b.height / 4, b.width / 2, b.height / 2, 0, 0, 54, 68);
+        return { missing: r.slidesMissingPhotos.length, data: g.getImageData(0, 0, 54, 68).data };
+      };
+      const plain = await middle(undefined), all = [];
+      for (const name of ['reel', 'flash2', 'sunburn2', 'movie2']) {
+        const t0 = performance.now(), x = await middle(name);
+        const sum = (d) => d.reduce((n, v, i) => n + v * [0.3, 0.59, 0.11, 0][i % 4], 0) / (54 * 68);
+        all.push({ missing: x.missing, changed: x.data.reduce((n, v, i) => n + Math.abs(v - plain.data[i]), 0) / x.data.length, light: Math.abs(sum(x.data) - sum(plain.data)), ms: Math.round(performance.now() - t0) });
+      }
+      return all;
+    });
+    ok(out.every((x) => !x.missing && x.changed > 0.5 && x.light < 45), `${what}: every look exports, changed and about as bright (${out.map((x) => `${x.changed.toFixed(1)}/${x.light.toFixed(0)}`).join(' ')}; ${Math.max(...out.map((x) => x.ms))} ms at most)`);
+  }
   await page.context().close();
   }
 
