@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { Check, Italic } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Italic } from "lucide-react";
 import { BUNDLED_FONTS } from "../fonts/bundled";
+import { NAME_WIDTHS } from "../fonts/nameWidths";
 import { ensureFont, findFamily, useFontReady } from "../fonts/loadFonts";
 import type { BundledFamily, FontCategory } from "../fonts/types";
 import type { FontRef, TextElement } from "../model/types";
 import { DropUp } from "./DropUp";
+import { orderFonts, twoRows } from "./fontRows";
 import { applyText } from "./textActions";
 
 const CATEGORIES: { id: FontCategory | "all"; label: string }[] = [
@@ -39,7 +41,7 @@ function nearestWeight(weights: number[], want: number) {
   return weights.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), weights[0]);
 }
 
-/** The Font menu in the tray: kinds, the list, then weight and italic by the thumb (PLAN.md §5.6). Changes apply at once. */
+/** The Font menu in the tray: kinds, two rows of names that swipe as one, then weight and italic by the thumb (PLAN.md §5.6). Changes apply at once. */
 export function FontPicker({ el, onClose }: { el: TextElement; onClose: () => void }) {
   const [cat, setCat] = useState<FontCategory | "all">("all");
   const [recent] = useState(readRecent);
@@ -61,30 +63,43 @@ export function FontPicker({ el, onClose }: { el: TextElement; onClose: () => vo
     weightsRef.current?.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [el.font.family]);
 
-  const recentFamilies = recent.map((r) => findFamily(r)).filter((f): f is BundledFamily => !!f);
-  const list = BUNDLED_FONTS.filter((f) => cat === "all" || f.category === cat);
+  // The chosen font starts in view.
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = rowsRef.current;
+    const on = box?.querySelector<HTMLElement>(".on");
+    if (box && on && on.offsetLeft + on.offsetWidth > box.clientWidth) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+  }, []);
+
+  // The padding around a name counts too: about two ems of it, with the gap.
+  const rows = twoRows(orderFonts(BUNDLED_FONTS, cat, recent), (f) => NAME_WIDTHS[f.family] + 2);
 
   return (
-    <DropUp title="Font" onClose={onClose} fixed>
+    <DropUp title="Font" onClose={onClose}>
       <div className="chips" role="tablist" aria-label="Font kinds">
         {CATEGORIES.map((c) => (
-          <button key={c.id} role="tab" aria-selected={cat === c.id} className={`chip${cat === c.id ? " on" : ""}`} onClick={() => setCat(c.id)}>
+          <button key={c.id} role="tab" aria-selected={cat === c.id} className={`chip${cat === c.id ? " on" : ""}`} onClick={() => {
+              setCat(c.id);
+              rowsRef.current!.scrollLeft = 0; // a new kind starts at its beginning
+            }}
+          >
             {c.label}
           </button>
         ))}
       </div>
-      <div className="font-list" role="listbox" aria-label="Fonts">
-        {cat === "all" && recentFamilies.length > 0 && (
-          <>
-            <div className="font-group">Recent</div>
-            {recentFamilies.map((f) => (
-              <FontRow key={`r-${f.family}`} f={f} on={f.family === el.font.family} onPick={() => choose(f)} />
+      <div className="font-rows" role="listbox" aria-label="Fonts" ref={rowsRef}>
+        {rows.map((row, i) => (
+          <div key={i} role="presentation">
+            {row.map((f) => (
+              <FontTile
+                key={f.family}
+                f={f}
+                on={f.family === el.font.family}
+                recent={cat === "all" && recent.includes(f.family)}
+                onPick={() => choose(f)}
+              />
             ))}
-            <div className="font-group">All fonts</div>
-          </>
-        )}
-        {list.map((f) => (
-          <FontRow key={f.family} f={f} on={f.family === el.font.family} onPick={() => choose(f)} />
+          </div>
         ))}
       </div>
       {family && (
@@ -120,41 +135,41 @@ export function FontPicker({ el, onClose }: { el: TextElement; onClose: () => vo
   );
 }
 
-/** A font name drawn in its own face. The face loads only when the row scrolls into view. */
-function FontRow({ f, on, onPick }: { f: BundledFamily; on: boolean; onPick: () => void }) {
+/**
+ * A font's name in its own face. The tile has that face's width before the face
+ * arrives, so nothing moves under the finger; the file loads as the tile nears view.
+ */
+function FontTile({ f, on, recent, onPick }: { f: BundledFamily; on: boolean; recent: boolean; onPick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const [visible, setVisible] = useState(false);
   const font: FontRef = { family: f.family, weight: nearestWeight(f.weights, 400), style: "normal" };
+  const ready = useFontReady(font, false);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        setVisible(true);
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        void ensureFont(font);
         io.disconnect();
-      }
-    }, { rootMargin: "120px" });
+      },
+      // The rows clip their own sideways scroll, so the margin has to be theirs.
+      { root: node.closest(".font-rows"), rootMargin: "0px 160px" },
+    );
     io.observe(node);
     return () => io.disconnect();
-  }, []);
-  useEffect(() => {
-    if (visible) void ensureFont(font);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+  }, []);
   return (
-    <button ref={ref} role="option" aria-selected={on} className={`font-row${on ? " on" : ""}`} onClick={onPick}>
-      <FontName font={font} />
-      {on && <Check size={18} strokeWidth={2.4} aria-hidden />}
+    <button
+      ref={ref}
+      role="option"
+      aria-selected={on}
+      aria-description={recent ? "Used recently" : undefined}
+      className={`font-row${on ? " on" : ""}`}
+      style={{ "--name": `${NAME_WIDTHS[f.family]}em`, fontFamily: ready ? `"${f.family}"` : undefined, fontWeight: font.weight } as React.CSSProperties}
+      onClick={onPick}
+    >
+      {f.family}
     </button>
   );
-}
-
-function FontName({ font }: { font: FontRef }) {
-  const ready = useFontReadyPassive(font);
-  return <span style={{ fontFamily: ready ? `"${font.family}"` : undefined, fontWeight: font.weight }}>{font.family}</span>;
-}
-
-// useFontReady also starts loading; rows load only when visible, so this is just the read.
-function useFontReadyPassive(font: FontRef) {
-  return useFontReady(font, false);
 }
