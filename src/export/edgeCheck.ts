@@ -120,6 +120,8 @@ export function findEdges(doc: Template, inkOf: (el: TextElement) => InkLine[]):
     const b = boxBounds(el.box);
     if (offCanvas(b)) continue;
     const photo = el.kind === "photo" || el.kind === "photoFrame";
+    // An oval or an arch top only comes close at one point, which doesn't read as a miss.
+    const flat = flatSides(el);
     for (let seam = 0; seam <= n; seam++) {
       const x = seam * SLIDE_W;
       if (seam > 0 && seam < n && b.minX < x && b.maxX > x) {
@@ -127,17 +129,68 @@ export function findEdges(doc: Template, inkOf: (el: TextElement) => InkLine[]):
         const over = Math.min(left, right);
         if (over >= 1 && over <= SLIVER) add(el, "sliver", seam, left < right ? seam - 1 : seam, b);
       } else if (photo) {
+        // Which of the item's own sides faces this edge (it is never turned more than a little here).
+        const facing = (b.minX + b.maxX) / 2 < x ? "right" : "left";
+        if (!flat[facing]) continue;
         const g = gap(b, seam, 0);
         if (g && g.d >= 1 && g.d < NEAR) add(el, "near", seam, g.slide, b);
       }
     }
     if (photo) {
       const slide = slideAt((b.minX + b.maxX) / 2);
-      if (b.minY >= 1 && b.minY < NEAR) add(el, "near", "top", slide, b);
-      if (height - b.maxY >= 1 && height - b.maxY < NEAR) add(el, "near", "bottom", slide, b);
+      if (flat.top && b.minY >= 1 && b.minY < NEAR) add(el, "near", "top", slide, b);
+      if (flat.bottom && height - b.maxY >= 1 && height - b.maxY < NEAR) add(el, "near", "bottom", slide, b);
     }
   }
   return [...found.values()].sort((a, b) => a.slide - b.slide);
+}
+
+type Sides = { left: boolean; right: boolean; top: boolean; bottom: boolean };
+const ALL_FLAT: Sides = { left: true, right: true, top: true, bottom: true };
+
+/** Which sides of an item are straight edges along its box. */
+function flatSides(el: Element): Sides {
+  if (el.kind !== "photoFrame") return ALL_FLAT;
+  if (el.shape === "circle") return { left: false, right: false, top: false, bottom: false };
+  if (el.shape === "path" && el.svgPath) return pathSides(el.svgPath, el.box.w, el.box.h);
+  return ALL_FLAT;
+}
+
+/** A side counts when a straight stretch of the outline runs along a fair part of it. */
+function pathSides(d: string, w: number, h: number): Sides {
+  const sides: Sides = { left: false, right: false, top: false, bottom: false };
+  const on = (a: number, b: number, at: number) => Math.abs(a - at) <= 1 && Math.abs(b - at) <= 1;
+  let x = 0, y = 0, startX = 0, startY = 0;
+  const line = (nx: number, ny: number) => {
+    const tall = Math.abs(ny - y) >= h * 0.2;
+    const wide = Math.abs(nx - x) >= w * 0.2;
+    if (tall && on(x, nx, 0)) sides.left = true;
+    if (tall && on(x, nx, w)) sides.right = true;
+    if (wide && on(y, ny, 0)) sides.top = true;
+    if (wide && on(y, ny, h)) sides.bottom = true;
+  };
+  const SIZE: Record<string, number> = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7 };
+  for (const [, cmd, rest] of d.matchAll(/([a-df-z])([^a-df-z]*)/gi)) {
+    const c = cmd.toLowerCase();
+    const rel = cmd === c;
+    if (c === "z") {
+      line(startX, startY);
+      [x, y] = [startX, startY];
+      continue;
+    }
+    const nums = (rest.match(/-?(\d*\.)?\d+(e-?\d+)?/gi) ?? []).map(Number);
+    const size = SIZE[c];
+    for (let i = 0; size && i + size <= nums.length; i += size) {
+      const args = nums.slice(i, i + size);
+      const nx = c === "v" ? x : args[c === "h" ? 0 : size - 2] + (rel ? x : 0);
+      const ny = c === "h" ? y : args[size - 1] + (rel ? y : 0);
+      // Pairs after a move's first are lines.
+      if (c === "m" && i === 0) [startX, startY] = [nx, ny];
+      else if ("mlhv".includes(c)) line(nx, ny);
+      [x, y] = [nx, ny];
+    }
+  }
+  return sides;
 }
 
 const quoted = (s: string) => `“${s.length > 24 ? `${s.slice(0, 23).trimEnd()}…` : s}”`;

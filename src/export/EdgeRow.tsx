@@ -15,7 +15,8 @@ export function EdgeRow({ issue, more, doc, slides, onFix, onAccept }: {
   more: number;
   doc: Template;
   slides: Blob[];
-  onFix: () => void;
+  /** Given the warning in words, to show again on the canvas. */
+  onFix: (reminder: string) => void;
   onAccept: () => void;
 }) {
   const { title, where } = describeEdge(issue, doc);
@@ -51,8 +52,8 @@ export function EdgeRow({ issue, more, doc, slides, onFix, onAccept }: {
             {more > 1 && <span>1 of {more}</span>}
           </small>
         </p>
-        <button className="link-btn" onClick={onFix}>Fix</button>
-        <button className="link-btn xp-quiet" onClick={onAccept}>It’s meant</button>
+        <button className="link-btn" onClick={() => onFix(`${title}, ${where}`)}>Fix</button>
+        <button className="link-btn xp-quiet" onClick={onAccept}>Keep it</button>
       </div>
     </>
   );

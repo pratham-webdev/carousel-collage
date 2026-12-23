@@ -250,8 +250,9 @@ export default function EditorPage() {
     setNotice("Saved to Templates.");
   };
 
-  /** From an edge warning: show the item in the editor. */
-  const onFix = (id: string) => {
+  /** From an edge warning: show the item in the editor, and say again what is wrong. */
+  const onFix = (id: string, reminder: string) => {
+    setNotice(reminder);
     select(id);
     requestAnimationFrame(() => requestAnimationFrame(() => stageApi.current?.reveal(id)));
   };

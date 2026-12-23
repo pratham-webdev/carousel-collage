@@ -107,3 +107,20 @@ describe("items entirely off the canvas", () => {
     expect(rules(shape(-400, 300))).toEqual([]);
   });
 });
+
+describe("outlines", () => {
+  const arch = "M0 200 A200 200 0 0 1 400 200 L400 600 L0 600 Z";
+  const shaped = (shape: "circle" | "path", x: number, y: number, svgPath?: string): Element => ({ kind: "photoFrame", id: "f", box: box(x, y, 400, 600), shape, svgPath });
+  it("never says an oval stops short: its corners are empty", () => {
+    expect(rules(shaped("circle", 8, 10))).toEqual([]);
+  });
+  it("warns for an arch by its straight sides, not its rounded top", () => {
+    expect(rules(shaped("path", 300, 10, arch))).toEqual([]);
+    expect(rules(shaped("path", 8, 300, arch))).toEqual(["near"]);
+    expect(rules(shaped("path", 300, 1350 - 610, arch))).toEqual(["near"]);
+  });
+  it("reads relative and shorthand path commands", () => {
+    expect(rules(shaped("path", 8, 300, "M0 200 a200 200 0 0 1 400 0 v400 h-400 z"))).toEqual(["near"]);
+    expect(rules(shaped("path", 8, 10, "M200 0 C400 0 400 600 200 600 C0 600 0 0 200 0 Z"))).toEqual([]);
+  });
+});
