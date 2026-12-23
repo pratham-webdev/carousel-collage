@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import { hexToHsv, hsvToHex, parseHex, type Hsv } from "../lib/colour";
 import { beginLiveEdit, cancelLiveEdit, endLiveEdit } from "./liveEdit";
 import { readRecent, rememberColour } from "./recentColours";
@@ -9,14 +10,15 @@ const clamp = (n: number) => Math.min(1, Math.max(0, n));
 /**
  * Any colour, picked inside the menu so the canvas stays in view and follows
  * along (the browser's own picker covers it on a phone). Undo gets one step
- * per visit. Closing the menu keeps the colour; only Cancel puts the old one back.
+ * per visit. The bar's Done, or closing the menu, keeps the colour; only Cancel
+ * puts the old one back.
  */
-export function ColourPicker({ value, onPick, onDone }: {
+export function ColourPicker({ value, onPick, onBack }: {
   /** The colour now, as `#rrggbb`. */
   value: string;
   onPick: (color: string) => void;
-  /** Done or Cancel was tapped. */
-  onDone: () => void;
+  /** Back to the swatches. */
+  onBack: () => void;
 }) {
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(value));
   const [typed, setTyped] = useState<string | null>(null);
@@ -89,6 +91,9 @@ export function ColourPicker({ value, onPick, onDone }: {
         }}
       />
       <div className="picker-row">
+        <button className="btn picker-back" aria-label="Back to swatches" title="Back to swatches" onClick={onBack}>
+          <ChevronLeft size={20} aria-hidden />
+        </button>
         <input
           className="hex" aria-label="Colour code" spellCheck={false} autoComplete="off" autoCapitalize="off" maxLength={7}
           value={typed ?? value}
@@ -110,13 +115,10 @@ export function ColourPicker({ value, onPick, onDone }: {
           onClick={() => {
             picked.current = null;
             cancelLiveEdit(session);
-            onDone();
+            onBack();
           }}
         >
           Cancel
-        </button>
-        <button className="btn btn-primary" onClick={onDone}>
-          Done
         </button>
       </div>
       {recent.length > 0 && (

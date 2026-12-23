@@ -36,7 +36,7 @@ export function ColourPanel({ title = "Colour", current = "#000000", onPick, onC
   return (
     <DropUp title={title} onClose={onClose}>
       {custom ? (
-        <ColourPicker value={HEX.test(current) ? current : "#000000"} onPick={onPick} onDone={() => setCustom(false)} />
+        <ColourPicker value={HEX.test(current) ? current : "#000000"} onPick={onPick} onBack={() => setCustom(false)} />
       ) : (
         <>
           <div className="swatch-grid" role="radiogroup" aria-label="Standard colours">

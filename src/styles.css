@@ -389,7 +389,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .hue::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 1px 4px rgba(0, 0, 0, 0.35); }
 .picker-row { display: flex; align-items: center; gap: 8px; }
 .picker-row .btn { min-height: 44px; }
-.picker-row .btn-primary { margin-left: auto; }
 .hex {
   width: 7rem; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-control);
   background: var(--well); color: var(--ink); font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums;
@@ -440,16 +439,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .rename .btn { min-height: 52px; margin-top: 6px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head h2 { margin: 0; font-weight: 700; letter-spacing: -0.02em; font-size: 1.75rem; }
-.font-list { overflow-y: auto; min-height: 120px; flex: 1; display: flex; flex-direction: column; }
-.font-group { font-size: 0.8125rem; color: var(--muted); padding: 8px 12px 2px; }
-.font-row {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 10px;
-  border: 0; border-radius: var(--r-control); background: transparent; text-align: left; cursor: pointer;
-  content-visibility: auto; contain-intrinsic-size: auto 50px;
-}
-.font-row span { font-size: 1.5rem; line-height: 1.2; }
-.font-row small { color: var(--muted); font-size: 0.75rem; }
-.font-row.on { background: var(--accent-soft); color: var(--accent); }
 .font-style .chips { flex: 1; min-width: 0; }
 
 /* Export: tick the slides to render */
@@ -512,21 +501,16 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
   .look.on canvas { outline: 2px solid Highlight; outline-offset: 2px; }
 }
 
-/* Menus whose own list scrolls (fonts) */
+/* Menus whose own list scrolls (Layers) */
 .dropup-fixed { overflow: hidden; min-height: 0; flex: 1; }
-.dropup-fixed .font-list { min-height: 0; }
 .seg-inline { display: inline-flex; align-items: center; gap: 6px; }
 .dropup:has(.dropup-fixed) { max-height: min(28dvh, 238px); }
 /* Rows in a scrolling menu keep their height; the menu scrolls instead. */
 .dropup-body > * { flex-shrink: 0; }
-.dropup-fixed > .font-list { flex: 1 1 auto; flex-shrink: 1; }
 
-/* Font menu: as sketched. Rows with a check on the chosen one; weights as a segmented control. */
+/* Font menu: weights as a segmented control. */
 .dropup .chips .chip { border: 0; background: var(--well); min-height: 34px; font-size: 0.8125rem; font-weight: 500; }
 .dropup .chips .chip.on { background: var(--ink); color: var(--surface); }
-.dropup .font-row { align-items: center; min-height: 48px; padding: 0 12px; border-radius: 10px; }
-.dropup .font-row span { font-size: 1.25rem; }
-.dropup .font-row svg { color: var(--accent); flex: none; }
 .font-style { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; flex: none; }
 .seg-scroll { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .seg-scroll::-webkit-scrollbar { display: none; }
@@ -549,6 +533,32 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
   .pick:has(:checked) .pick-slide { outline: 2px solid Highlight; outline-offset: 2px; }
   .swatch.on, .bg-chip.on, .chip.on, .seg button.on, .font-row.on, .italic-toggle.on { outline: 2px solid Highlight; outline-offset: 2px; }
 }
+
+/* ===== Menus: more room, and the font tiles (editor/ActionBar.tsx, FontPicker.tsx) ===== */
+/* A tool's menu takes the bottom bar's room. The bars above slide down into it. */
+.tool-menu .project-bar { display: none; }
+.tool-menu .dock { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.tool-menu .tray-row, .tool-menu .dock { animation: settle 0.2s var(--ease-out); }
+@keyframes settle { from { transform: translateY(-58px); } }
+/* Two rows of font names that swipe as one, each tile as wide as its name. */
+.dropup:has(.font-rows) { max-height: min(55dvh, 22rem); }
+.font-rows {
+  position: relative; display: flex; flex-direction: column; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain;
+  margin-inline: -16px; padding: 2px 16px; scrollbar-width: none;
+}
+.font-rows > div { display: flex; gap: 6px; width: max-content; padding-right: 16px; }
+.font-row {
+  flex: none; box-sizing: content-box; width: var(--name); min-width: 1.5em; min-height: 3.25rem; padding: 0 14px; overflow: hidden;
+  border: 0; border-radius: 12px; background: var(--fill); font-size: 1.125rem; white-space: nowrap; cursor: pointer;
+}
+.font-row.on { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+/* A mouse has no swipe. */
+@media (hover: hover) and (pointer: fine) { .font-rows { scrollbar-width: thin; } }
+.picker-back { flex: none; width: 44px; padding: 0; display: inline-grid; place-items: center; background: transparent; }
+.picker-row .hex { flex: 1; }
+.xp-note .link-btn { min-width: 44px; }
+/* A warning said again is long: let it use the width, not half of it. */
+.toast { width: max-content; }
 
 /* ===== Layers: the list of what is on the slide (editor/LayersPanel.tsx) ===== */
 /* Beside the tray, not inside it, so it is told how far up to sit. */

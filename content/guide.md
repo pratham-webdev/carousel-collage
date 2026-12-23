@@ -71,13 +71,13 @@ On a computer, hold Ctrl and scroll. Photos can look a little soft up close. You
 Tap some text to select it, then use the tools at the bottom:
 
 - **Edit** opens the keyboard. A double tap on the text does the same.
-- **Font** has 26 Google Fonts, their weights and italics.
+- **Font** has 26 Google Fonts, their weights and italics. Swipe the two rows of names; the ones you used lately come first.
 - **Style** has size, line height, spacing and alignment. Drag a slider, or tap the number and type one.
-- **Colour** has greys from black to white, six solid colours, and colours taken from your own photos. Tap **+** for any other colour, and watch the text change as you drag.
+- **Colour** has greys from black to white, six solid colours, and colours taken from your own photos. Tap **+** for any other colour, and watch the text change as you drag. **Done** keeps it, **Cancel** puts the old colour back, and the arrow returns to the swatches.
 
 ![The colour menu, with the standard colours and colours from the photos](docs/colour-*.webp "560x1141")
 
-Changes show on the canvas as you make them. Tap the tool again, swipe the menu down or go back to close it.
+Changes show on the canvas as you make them. Tap the tool again, swipe the menu down or go back to close it. While a tool's menu is open, Slides, Settings and Export step aside to give it room.
 
 ## Undo and saving
 
@@ -101,7 +101,7 @@ Tap the title at the top to rename a project. On the home screen, the **⋯** un
 
 The sliders button has the width (2160 px is the sharper one) and **Save as one .zip**. If you tap before the slides are ready, it happens when they are; Share may ask for one more tap. With more than 10 slides they are shared 10 at a time, so for one post, use Save.
 
-If a word is cut in half between slides, text or a photo sits awkwardly at an edge, or a sliver shows on the next slide, the preview says so. **Fix** takes you to it; **It's meant** keeps it as it is.
+If a word is cut in half between slides, text or a photo sits awkwardly at an edge, or a sliver shows on the next slide, the preview says so. **Fix** takes you to it and shows the warning again there; **Keep it** leaves it as it is.
 
 ![The export preview, with two of the three slides chosen](docs/export-*.webp "560x1141")
 

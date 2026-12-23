@@ -20,6 +20,7 @@ import { redo, undo } from "./liveEdit";
 import { useCloseRequest } from "../ui/useCloseRequest";
 import { TextStylePanel } from "./TextStylePanel";
 import { Tool } from "./Tool";
+import { useStrayTapGuard } from "./strayTap";
 
 export const BACKGROUNDS: { label: string; bg: Background }[] = [
   { label: "Black", bg: { type: "solid", color: "#000000" } },
@@ -67,8 +68,13 @@ const Bars = createContext<BarsContext>({
  * bars with one job each: undo, zoom and Done; the tools for what is selected; and
  * the project's own Slides, Settings and Export, which never change.
  */
-function Bar({ children, menu }: { children: React.ReactNode; menu?: React.ReactNode }) {
-  const { onZoom, projectMenu, toggleLayers } = useContext(Bars);
+function Bar({ children, menu, onDone }: {
+  children: React.ReactNode;
+  menu?: React.ReactNode;
+  /** Shows Done with nothing selected, for a menu that has no other way to finish. */
+  onDone?: () => void;
+}) {
+  const { onZoom, open, projectMenu, toggleLayers } = useContext(Bars);
   const layers = useEditorStore((s) => s.layersSlide !== null);
   const zoom = useEditorStore((s) => s.viewZoom);
   const selected = useEditorStore((s) => s.selectedId !== null);
@@ -82,12 +88,15 @@ function Bar({ children, menu }: { children: React.ReactNode; menu?: React.React
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
   /** Done ends whatever you are in the middle of. Swapping has Cancel instead. */
   const finish = () => {
-    if (typing) (document.activeElement as HTMLElement | null)?.blur(); // the textarea commits on blur
+    if (onDone) onDone();
+    else if (typing) (document.activeElement as HTMLElement | null)?.blur(); // the textarea commits on blur
     else if (cropping) setCropId(null);
     else select(null);
   };
+  // A tool's menu takes the bottom bar's room. Slides and Settings open from that bar.
+  const toolMenu = !typing && !swapping && (cropping || (!!open && !projectMenu));
   return (
-    <footer className={`tray actionbar${typing ? " typing" : ""}`}>
+    <footer className={`tray actionbar${typing ? " typing" : ""}${toolMenu ? " tool-menu" : ""}`}>
       {typing || cropping || swapping ? menu : projectMenu || menu}
       <div className="tray-row">
         <button className="tb-btn" onClick={() => undo()} disabled={!canUndo} aria-label="Undo" title="Undo">
@@ -119,7 +128,7 @@ function Bar({ children, menu }: { children: React.ReactNode; menu?: React.React
             <Layers size={20} aria-hidden />
           </button>
         )}
-        {selected && !swapping && (
+        {(selected || onDone) && !swapping && (
           <button className="tray-done" onPointerDown={(e) => typing && e.preventDefault()} onClick={finish}>
             <Check size={17} strokeWidth={2.4} aria-hidden />
             Done
@@ -179,6 +188,7 @@ export function ActionBar({ onZoom, onExport, onShow, slidesMenu, settingsMenu, 
   const [menu, setMenuState] = useState<{ menu: Menu; for: string | null }>({ menu: null, for: null });
   // A menu belongs to the selection it was opened for.
   const open = menu.for === (selectedId ?? null) ? menu.menu : null;
+  useStrayTapGuard();
   const layersSlide = useEditorStore((s) => s.layersSlide);
   const setLayersSlide = useEditorStore((s) => s.setLayersSlide);
   // The list steps aside while you type, crop or swap, and comes back after.
@@ -214,6 +224,8 @@ function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Pro
   const addElements = useEditorStore((s) => s.addElements);
   const setEditingText = useEditorStore((s) => s.setEditingText);
   const selected = selectedId ? doc.elements.find((e) => e.id === selectedId) : undefined;
+  const [customBg, setCustomBg] = useState(false);
+  if (customBg && open !== "background") setCustomBg(false);
   // Colour and style panels cover the lower canvas: keep the element in view above them.
   const setPanelFocus = useEditorStore((s) => s.setPanelFocus);
   const focusOnPanel = !!open && !["shape", "background", "slides", "settings"].includes(open) && !!selectedId ? selectedId : null;
@@ -241,8 +253,9 @@ function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Pro
       <Bar
         menu={
           (open === "shape" && <ShapeMenu onDone={closeMenu} visibleCentre={visibleCentre} />) ||
-          (open === "background" && <BackgroundMenu onDone={closeMenu} />)
+          (open === "background" && <BackgroundMenu onDone={closeMenu} custom={customBg} setCustom={setCustomBg} />)
         }
+        onDone={customBg && open === "background" ? closeMenu : undefined}
       >
         <Tool icon={ImagePlus} label="Photos" onClick={() => openPicker(null)} ariaLabel="Add photos" />
         <Tool
@@ -417,7 +430,8 @@ function CropBar({ id }: { id: string }) {
   return (
     <Bar menu={<CropPanel id={id} onDone={() => setCropId(null)} />}>
       <Tool icon={RotateCcw} label="Reset" onClick={() => commitFit(id, newFit())} ariaLabel="Reset crop" />
-      <span className="ab-hint">Drag the photo, pinch to zoom</span>
+      {/* The panel has the hint; this keeps Reset in its place. */}
+      <span className="ab-hint" />
     </Bar>
   );
 }
@@ -516,10 +530,9 @@ function ShapeMenu({ onDone, visibleCentre }: { onDone: () => void; visibleCentr
   );
 }
 
-function BackgroundMenu({ onDone }: { onDone: () => void }) {
+function BackgroundMenu({ onDone, custom, setCustom }: { onDone: () => void; custom: boolean; setCustom: (v: boolean) => void }) {
   const bg = useEditorStore((s) => s.doc.background);
   const setBackground = useEditorStore((s) => s.setBackground);
-  const [custom, setCustom] = useState(false);
   const current = BACKGROUNDS.find((b) => cssBackground(b.bg) === cssBackground(bg));
   if (custom) {
     return (
@@ -527,7 +540,7 @@ function BackgroundMenu({ onDone }: { onDone: () => void }) {
         <ColourPicker
           value={bg.type === "solid" ? bg.color : "#000000"}
           onPick={(color) => setBackground({ type: "solid", color })}
-          onDone={() => setCustom(false)}
+          onBack={() => setCustom(false)}
         />
       </DropUp>
     );
