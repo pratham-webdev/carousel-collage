@@ -167,7 +167,7 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 ## 5. Screens and features
 
 ### 5.1 Home
-- Opens on templates: three real ones in a strip that runs off the screen, and **All 12** for the rest. Then **Make your own**, and your projects two across (thumbnails from IndexedDB). The **⋯** on a project renames, duplicates or deletes it.
+- Opens on templates: three real ones in a strip that runs off the screen, and **All 16** for the rest. Then **Make your own**, and your projects two across (thumbnails from IndexedDB). The **⋯** on a project renames, duplicates or deletes it.
 - One quiet list at the end: back up (with the date of the last one), restore, "How it works" and "How it was built". The guide is linked at the top.
 
 - **"How this app works"** (`/how-it-works`, loaded only when opened): an overview and six flows drawn with React Flow, laid out as a carousel, one slide per flow. It uses the editor's tray, tools, menu and colours. The content is in `src/diagram/flows.ts`; a test fails if a file it names is moved or an arrow loses an end.
@@ -454,7 +454,7 @@ Every milestone ends with a performance check against the budgets in §7.1, on t
 
 ## 11. Starter template ideas (originals to design)
 
-These were the first ideas. The library was redone in December 2026 around the photos themselves: 12 layouts, three of them film, with sample photos in the picker (`src/render/samplePhotos.ts`, credits in `templates/samples/README.md` and at the end of the guide).
+These were the first ideas. The library was redone in December 2026 around the photos themselves (16 layouts, four of them on film), with sample photos in the picker (`src/render/samplePhotos.ts`, credits in `templates/samples/README.md` and at the end of the guide).
 
 1. **Film strip:** 3 slides, a run of equal frames with a black border and sprocket-hole stickers.
 2. **Hero spill:** 2 slides, one large photo crossing the seam plus 2 small photos on slide 2.

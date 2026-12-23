@@ -8,7 +8,7 @@ Make one wide picture, split it into slides, and post it as a seamless Instagram
 
 ## What it does
 
-- **Templates:** 12 layouts for one or several slides. Fill the frames with photos and change the words. You can save your own layouts too.
+- **Templates:** 16 layouts for one or several slides. Fill the frames with photos and change the words. You can save your own layouts too.
 - **Make your own:** 1 to 20 blank slides for photos, text and shapes, with snapping to edges and centres.
 - **Film looks:** Reel, Flash, Sunburn and Home movie, in film colour with grain, leaks and a date stamp, chosen for each photo.
 - **Layers:** everything on a slide in one list, to pick what is hidden and, in your own layouts, to change the order.

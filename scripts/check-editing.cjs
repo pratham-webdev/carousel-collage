@@ -152,9 +152,9 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     await p.getByRole('radio', { name: 'All' }).tap();
     await p.getByRole('button', { name: 'Search' }).tap(); await p.keyboard.type('9:16');
     ok((await names()).join() === 'Film frame,Photo booth', 'search finds shapes, and the field has the focus', await names());
-    await p.getByRole('button', { name: 'Close search' }).tap(); ok((await names()).length === 13, 'closing search clears it');
+    await p.getByRole('button', { name: 'Close search' }).tap(); ok((await names()).length === 17, 'closing search clears it');
     p.once('dialog', (d) => d.accept());
-    await p.getByRole('button', { name: 'Delete template Nine wide' }).tap(); await p.waitForTimeout(300); ok((await names()).length === 12, 'delete your own template');
+    await p.getByRole('button', { name: 'Delete template Nine wide' }).tap(); await p.waitForTimeout(300); ok((await names()).length === 16, 'delete your own template');
     await p.goto(new URL('?debug#/', BASE).href); await p.locator('.home-strip a').first().tap(); await p.waitForURL(/#\/p\//); await p.waitForSelector('canvas');
     ok((await p.locator('.tb-name').innerText()) === 'That was 2026', 'a template on the home page opens');
     await p.context().close();

@@ -690,7 +690,7 @@ const photos = (n) => readdirSync(SAMPLES).filter((f) => f.endsWith('.webp')).sl
   await page.goto(at('#/templates')); await page.waitForSelector('.template-card');
   const cards = await page.locator('.template-card').count();
   for (let i = 0; i < cards; i++) { await page.locator('.template-card').nth(i).scrollIntoViewIfNeeded(); await page.locator('.template-card').nth(i).locator('img').waitFor({ timeout: 15000 }); }
-  ok(cards === 12, `${cards} templates, each with a preview`);
+  ok(cards === 16, `${cards} templates, each with a preview`);
   const grey = await page.evaluate(async () => {
     const out = [];
     for (const card of document.querySelectorAll('.template-card')) {
