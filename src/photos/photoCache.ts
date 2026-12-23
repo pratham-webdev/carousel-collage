@@ -1,11 +1,11 @@
 import { db } from "../storage/db";
-import { isFilmId, photoIdOf } from "./film";
+import { lookOfId, photoIdOf } from "./looks";
 import { imageWorker } from "./imageWorker";
 
 /**
  * Decoded editor previews, kept in memory with a byte budget (PLAN.md §7.3).
  * Entries in use by a mounted node are never evicted; unused ones are closed
- * oldest-first once the budget is exceeded. A photo's film version is an entry of
+ * oldest-first once the budget is exceeded. A photo in a look is an entry of
  * its own, made from its preview.
  */
 
@@ -62,7 +62,8 @@ export function loadPreview(id: string): Promise<ImageBitmap> {
     const photo = await db.photos.get(photoIdOf(id));
     if (!photo) throw new Error(`Photo ${id} is missing`);
     // The file, not the decoded photo: copying that to the worker would hold up the screen.
-    if (isFilmId(id)) return imageWorker().film(photo.preview);
+    const look = lookOfId(id);
+    if (look) return imageWorker().look(photo.preview, look);
     return createImageBitmap(photo.preview);
   })().then(
     (bitmap) => {
@@ -81,6 +82,9 @@ export function loadPreview(id: string): Promise<ImageBitmap> {
   );
   return e.promise;
 }
+
+/** Whether making this image failed. */
+export const hasFailed = (id: string) => !!entries.get(id)?.error;
 
 /** Add an already-decoded preview (e.g. straight after import). */
 export function put(id: string, bitmap: ImageBitmap) {

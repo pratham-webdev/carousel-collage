@@ -17,7 +17,7 @@ const FILTERS: { label: string; only: (e: TemplateEntry) => boolean }[] = [
   { label: "2 slides", only: (e) => e.template.slideCount === 2 },
   { label: "3 slides", only: (e) => e.template.slideCount === 3 },
   { label: "4 or more", only: (e) => e.template.slideCount > 3 },
-  { label: "Film", only: (e) => e.template.tags.includes("film") || e.template.elements.some((el) => "look" in el && el.look === "film") },
+  { label: "Film", only: (e) => e.template.tags.includes("film") || e.template.elements.some((el) => "look" in el && !!el.look) },
   { label: "Yours", only: (e) => e.source === "mine" },
 ];
 

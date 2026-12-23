@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Circle, Ellipse, Group, Image as KImage, Rect, Text } from "react-konva";
 import type Konva from "konva";
-import { clampFill, fillPlacement, newFill } from "../model/photoFit";
+import { clampFill, fillPlacement, resetFill } from "../model/photoFit";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
-import { filmId } from "../photos/film";
+import { isPhotoLook, lookId } from "../photos/looks";
 import { useEditorHandlers } from "./editorContext";
-import { FilmOverlay } from "./FilmOverlay";
+import { FrameOverlay } from "./FilmOverlay";
+import { useFrameCache } from "./useFrameCache";
 import { usePhotoImage } from "./PhotoSource";
 import { showTurn, startTurn } from "./turning";
 
@@ -30,13 +31,16 @@ type Props = { el: FrameLike; fill?: PhotoFill };
 export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const handlers = useEditorHandlers();
   const fill = useMemo(
-    () => (el.kind === "photoFrame" ? fillProp : { blobId: el.blobId, ...el.fit }),
+    () => (el.kind === "photoFrame" ? fillProp : { blobId: el.blobId, takenAt: el.takenAt, ...el.fit }),
     [el, fillProp],
   );
-  const film = usePhotoImage(el.look === "film" && fill ? filmId(fill.blobId) : undefined);
-  // The plain photo stands in while its film version is being made, and is let go of after.
-  const plain = usePhotoImage(film ? undefined : fill?.blobId);
-  const image = film ?? plain;
+  const look = isPhotoLook(el.look) ? el.look : undefined;
+  const looked = usePhotoImage(look && fill ? lookId(fill.blobId, look) : undefined);
+  // The plain photo stands in while its look is being made, and is let go of after.
+  const plain = usePhotoImage(looked ? undefined : fill?.blobId);
+  const image = looked ?? plain;
+  // A stamp with no known date (a sample photo) shows today's.
+  const [today] = useState(Date.now);
   const imageRef = useRef<Konva.Image>(null);
   // The whole photo, dimmed, outside the crop window: shows what is being cut.
   const ghostRef = useRef<Konva.Image>(null);
@@ -46,6 +50,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const radius =
     el.kind === "photoFrame" ? (el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0) : (el.cornerRadius ?? 0);
   const active = !!handlers && handlers.adjustId === el.id && !!fill && !!image;
+  const exportMode = !handlers;
 
   const commit = (f: PhotoFill) => {
     if (!handlers) return;
@@ -145,7 +150,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
         const now = Date.now();
         if (now - lastTap.current < DOUBLE_TAP_MS && fill) {
           lastTap.current = 0;
-          const reset = { ...newFill(fill.blobId) };
+          const reset = resetFill(fill);
           live.current = reset;
           apply(reset);
           commit(reset);
@@ -170,6 +175,13 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, fill, image, w, h, el.box.rotation]);
+
+  // Blend modes and glow are slow to draw again on every step of a swipe.
+  const date = el.stamp && fill ? (fill.takenAt ?? today) : undefined;
+  const cached = useFrameCache(
+    !exportMode && !active && !!looked === !!look && !!image && ((!!look && look !== "film") || date !== undefined),
+    el.box, [image, fill, look, el.leak, date, radius, shape, el.box.rotation],
+  );
 
   const onPointerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
     if (!active) return;
@@ -220,7 +232,6 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const placement = fill && image ? fillPlacement(clamp(fill), w, h, image.width, image.height) : null;
   const shadow = el.shadow;
   const border = el.border;
-  const exportMode = !handlers;
   const labelSize = Math.max(24, Math.min(w, h) * 0.08);
   // Freeform crop mode shows it all the time; a template frame while a finger is down.
   const showGhost = active && !!placement && (el.kind === "photo" || gesturing);
@@ -267,6 +278,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
         />
       )}
       <Group
+        ref={cached}
         clipFunc={(ctx) => {
           if (shape === "circle") {
             ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
@@ -304,7 +316,12 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
             />
           )
         )}
-        {el.look === "film" && image && <FilmOverlay id={el.id} w={w} h={h} />}
+        {image && fill && (
+          <FrameOverlay
+            id={el.id} photo={fill.blobId} box={el.box} shape={shape} look={look} leak={el.leak}
+            date={date}
+          />
+        )}
       </Group>
       {border && border.width > 0 && (
         shape === "circle" ? (

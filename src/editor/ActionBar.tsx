@@ -8,12 +8,13 @@ import {
 import { newTextElement } from "../canvas/textLayout";
 import { newFit } from "../model/photoFit";
 import type { Background, Element, PhotoElement, PhotoFrameElement, ShapeElement, TextElement } from "../model/types";
-import { emptyFrameIds, nextLayer, photoElements, uid, useEditorStore } from "../store/editorStore";
+import { emptyFrameIds, nextLayer, uid, useEditorStore } from "../store/editorStore";
 import { ColourPanel } from "./ColourPanel";
 import { ColourPicker } from "./ColourPicker";
 import { CropPanel } from "./CropPanel";
 import { DropUp } from "./DropUp";
 import { FontPicker } from "./FontPicker";
+import { LookPanel } from "./LookPanel";
 import { redo, undo } from "./liveEdit";
 import { useCloseRequest } from "../ui/useCloseRequest";
 import { TextStylePanel } from "./TextStylePanel";
@@ -99,7 +100,6 @@ function Bar({ children, menu }: { children: React.ReactNode; menu?: React.React
               <ZoomIn size={20} aria-hidden />
             </button>
           ))}
-        {!typing && !cropping && !swapping && <FilmOnAll />}
         {selected && !swapping && (
           <button className="tray-done" onPointerDown={(e) => typing && e.preventDefault()} onClick={finish}>
             <Check size={17} strokeWidth={2.4} aria-hidden />
@@ -145,40 +145,12 @@ function ProjectBar({ busy }: { busy: boolean }) {
   );
 }
 
-/** One photo has the film look and others don't: offer it to the rest. The same after taking it off one. */
-function FilmOnAll() {
-  const doc = useEditorStore((s) => s.doc);
-  const fills = useEditorStore((s) => s.fills);
-  const selectedId = useEditorStore((s) => s.selectedId);
-  const setLook = useEditorStore((s) => s.setLook);
-  const filmOffId = useEditorStore((s) => s.filmOffId);
-  const photos = photoElements({ doc, fills });
-  const all = photos.map((p) => p.id);
-  if (selectedId && filmOffId === selectedId && photos.some((p) => p.look === "film")) {
-    return (
-      <button className="tray-zoom tray-film" onClick={() => setLook(all)} aria-label={`Film off all ${photos.length}`}>
-        <Film size={17} aria-hidden />
-        <span>Film </span>off all {photos.length}
-      </button>
-    );
-  }
-  if (photos.find((p) => p.id === selectedId)?.look !== "film" || photos.every((p) => p.look === "film")) return null;
-  return (
-    <button className="tray-zoom tray-film" onClick={() => setLook(all, "film")} aria-label={`Film on all ${photos.length}`}>
-      <Film size={17} aria-hidden />
-      <span>Film </span>on all {photos.length}
-    </button>
-  );
+/** Looks and the date stamp for one photo. Accent when either is on. */
+function FilmTool({ el, open, setMenu }: { el: PhotoElement | PhotoFrameElement; open: Menu; setMenu: (m: Menu) => void }) {
+  return <Tool icon={Film} label="Film" on={!!(el.look || el.stamp)} open={open === "film"} onClick={() => setMenu("film")} />;
 }
 
-/** The film look for one photo: tap for on, tap again for the original. */
-function FilmTool({ el }: { el: PhotoElement | PhotoFrameElement }) {
-  const setLook = useEditorStore((s) => s.setLook);
-  const on = el.look === "film";
-  return <Tool icon={Film} label={`Film: ${on ? "On" : "Off"}`} on={on} onClick={() => setLook([el.id], on ? undefined : "film")} ariaLabel="Film" />;
-}
-
-type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | "slides" | "settings" | null;
+type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | "film" | "slides" | "settings" | null;
 
 type MenuState = { open: Menu; setMenu: (m: Menu) => void; closeMenu: () => void };
 
@@ -259,13 +231,15 @@ function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Pro
       <TextMenus el={selected} open={open} onClose={closeMenu} />
     ) : open === "more" ? (
       <MoreMenu el={selected} onClose={closeMenu} />
+    ) : selected.kind === "photo" && open === "film" ? (
+      <LookPanel id={selected.id} onClose={closeMenu} />
     ) : selected.kind === "shape" && open === "colour" ? (
       <ShapeColour el={selected} onClose={closeMenu} />
     ) : null;
 
   return (
     <Bar menu={menus}>
-      {selected.kind === "photo" && <PhotoTools el={selected} />}
+      {selected.kind === "photo" && <PhotoTools el={selected} open={open} setMenu={setMenu} />}
       {selected.kind === "shape" && (
         <>
           <Tool icon={Palette} label="Colour" open={open === "colour"} onClick={() => setMenu("colour")} />
@@ -319,9 +293,14 @@ function TemplateBar({ openPicker, open, setMenu, closeMenu }: {
   }
   if (selectedId && selectedFill) {
     return (
-      <Bar menu={open === "adjust" && <CropPanel id={selectedId} onDone={closeMenu} />}>
+      <Bar
+        menu={
+          (open === "adjust" && <CropPanel id={selectedId} onDone={closeMenu} />) ||
+          (open === "film" && <LookPanel key={selectedId} id={selectedId} onClose={closeMenu} />)
+        }
+      >
         <Tool icon={Crop} label="Adjust" open={open === "adjust"} onClick={() => setMenu("adjust")} ariaLabel="Adjust photo" />
-        {frame?.kind === "photoFrame" && <FilmTool el={frame} />}
+        {frame?.kind === "photoFrame" && <FilmTool el={frame} open={open} setMenu={setMenu} />}
         <Tool icon={Replace} label="Replace" onClick={() => openPicker(selectedId)} ariaLabel="Replace photo" />
         {canSwap && (
           <Tool icon={ArrowRightLeft} label="Swap" onClick={() => { closeMenu(); setSwapId(selectedId); }} ariaLabel="Swap with another photo" />
@@ -414,7 +393,7 @@ const BORDERS: { label: string; border?: { width: number; color: string } }[] = 
   { label: "Black", border: { width: 24, color: "#000000" } },
 ];
 
-function PhotoTools({ el }: { el: Extract<Element, { kind: "photo" }> }) {
+function PhotoTools({ el, open, setMenu }: { el: Extract<Element, { kind: "photo" }>; open: Menu; setMenu: (m: Menu) => void }) {
   const update = useEditorStore((s) => s.updateElement);
   const setCropId = useEditorStore((s) => s.setCropId);
   const borderIndex = Math.max(0, el.border ? BORDERS.findIndex((b) => b.border?.color === el.border?.color) : 0);
@@ -422,7 +401,7 @@ function PhotoTools({ el }: { el: Extract<Element, { kind: "photo" }> }) {
   return (
     <>
       <Tool icon={Crop} label="Crop" onClick={() => setCropId(el.id)} ariaLabel="Crop photo" />
-      <FilmTool el={el} />
+      <FilmTool el={el} open={open} setMenu={setMenu} />
       <RatioLock />
       <Tool
         icon={el.border ? Square : SquareDashed}
