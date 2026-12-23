@@ -9,6 +9,8 @@ export type ReaderDoc = {
   title?: string;
   /** SVG markup, from your own code. See `icons`. */
   icon?: string;
+  /** For a page inside another document: it gets no tab, and the back button leads to that document. */
+  under?: { slug: string; href: string; label: string };
   /** A finished document, or a function that fetches one when it is opened (see `fromUrl`). */
   doc: Doc | (() => Doc | Promise<Doc>);
 };
@@ -21,7 +23,7 @@ export type ReaderOptions = {
   current?: string;
   /** Called when someone picks a document. Change your route, then call `show`. Without it the reader switches by itself. */
   onNavigate?: (slug: string) => void;
-  /** The back button. */
+  /** Where the back button leads, except on a page `under` another. */
   home?: { href: string; label: string };
   /** Other pages to list next to the documents. */
   links?: ReaderLink[];

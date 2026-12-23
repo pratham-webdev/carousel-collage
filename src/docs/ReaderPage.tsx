@@ -3,10 +3,8 @@ import { DocsReader } from "@pratham-webdev/docs-reader/react";
 import "@pratham-webdev/docs-reader/reader.css";
 import { useEffect } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { watchDiary } from "../diary/viewer";
 import { DOCS } from "./docs";
 import "./reader.css";
-import "../diary/diary.css";
 
 const HOME = { href: "#/", label: "Back to home" };
 const LINKS = [{ href: "#/how-it-works", label: "Diagram", title: "How it works", icon: icons.diagram }];
@@ -18,12 +16,8 @@ export default function ReaderPage() {
   // `?at=<heading id>` opens a document at one of its sections.
   const at = useSearchParams()[0].get("at");
   useEffect(() => {
-    if (!at) return;
-    const section = document.getElementById(at);
-    if (section instanceof HTMLDetailsElement) section.open = true;
-    section?.scrollIntoView();
+    if (at) document.getElementById(at)?.scrollIntoView();
   }, [slug, at]);
-  useEffect(() => watchDiary(document), []);
   return (
     <DocsReader
       className="app-docs"

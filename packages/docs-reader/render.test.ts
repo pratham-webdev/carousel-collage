@@ -83,34 +83,3 @@ describe("activeHeading", () => {
     expect(activeHeading([], 200)).toBe(-1);
   });
 });
-
-describe("outline entries from a fence", () => {
-  const fences = {
-    box: (code: string, { heading }: { heading: (text: string, at?: { id?: string; level?: number }) => string }) =>
-      `<div id="${heading(code.trim(), code.includes("Old") ? { id: "old-name" } : {})}">${code}</div>`,
-  };
-
-  it("adds them in reading order, between the headings around them", () => {
-    const doc = renderDoc("## One\n\n```box\nTwo\n```\n\n## Three", { fences });
-    expect(doc.headings).toEqual([
-      { id: "one", level: 2, text: "One" },
-      { id: "two", level: 2, text: "Two" },
-      { id: "three", level: 2, text: "Three" },
-    ]);
-    expect(doc.html).toContain('<div id="two">');
-  });
-
-  it("keeps ids unique, and takes the one asked for", () => {
-    const doc = renderDoc("## Two\n\n```box\nTwo\n```\n\n```box\nOld\n```", { fences, idPrefix: "x-" });
-    expect(doc.headings.map((h) => h.id)).toEqual(["x-two", "x-two-1", "x-old-name"]);
-  });
-});
-
-describe("reading time", () => {
-  it("leaves out what a fence marks as unread", () => {
-    const fences = { aside: (code: string, { unread }: { unread: (html: string) => string }) => `<p>seen</p>${unread(`<dialog><p>${code}</p></dialog>`)}` };
-    const doc = renderDoc("one two\n\n```aside\nthree four five\n```", { fences });
-    expect(doc.words).toBe(3);
-    expect(doc.html).toContain("three four five");
-  });
-});

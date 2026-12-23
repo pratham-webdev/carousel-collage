@@ -46,14 +46,9 @@ export function createReader(root, options) {
 
   const bar = make("header", "doc-bar");
   const heading = make("span", "doc-bar-title");
-  if (home) {
-    const back = make("a", "doc-back");
-    back.href = home.href;
-    back.innerHTML = icons.back;
-    back.setAttribute("aria-label", home.label);
-    bar.append(back);
-  }
-  bar.append(heading);
+  const back = make("a", "doc-back");
+  back.innerHTML = icons.back;
+  bar.append(back, heading);
 
   const side = make("nav", "doc-side");
   side.setAttribute("aria-label", text.contents);
@@ -75,7 +70,7 @@ export function createReader(root, options) {
   const contents = tool(make("button"), icons.contents, text.contents);
   contents.classList.add("doc-tool-contents");
   dock.append(contents);
-  const tabs = new Map(docs.map((d) => {
+  const tabs = new Map(docs.filter((d) => !d.under).map((d) => {
     const tab = tool(make("button"), d.icon ?? icons.page, d.label, d.title);
     tab.addEventListener("click", () => (onNavigate ? onNavigate(d.slug) : void show(d.slug)));
     dock.append(tab);
@@ -128,27 +123,16 @@ export function createReader(root, options) {
     top = scroller.scrollTop;
   }, { passive: true });
 
-  /** Note how far down the page is and which of its rows are open. */
+  /** Note how far down the page is. */
   const note = () => {
-    if (!reading) return;
-    const opened = [...scroller.querySelectorAll("details")].flatMap((d, i) => (d.open ? [i] : []));
-    pages.leave(reading, scroller.isConnected ? scroller.scrollTop : top, opened);
+    if (reading) pages.leave(reading, scroller.isConnected ? scroller.scrollTop : top);
   };
   addEventListener("pagehide", note); // a reload, or leaving the site
-
-  /** Note the place, and shut any dialog: taken off the page while open, it would come back broken. */
-  const leave = () => {
-    note();
-    scroller.querySelectorAll("dialog[open]").forEach((d) => /** @type {HTMLDialogElement} */ (d).close());
-    reading = "";
-  };
 
   /** @param {string} slug @param {import("./render.js").Doc} doc */
   const render = (slug, doc) => {
     const kept = pages.open(slug, doc);
     scroller.replaceChildren(kept.page);
-    const rows = kept.page.querySelectorAll("details");
-    kept.opened?.forEach((i) => rows[i] && (rows[i].open = true));
     scroller.scrollTop = top = kept.top;
     reading = slug;
     if (pageTitle) document.title = pageTitle(doc);
@@ -188,10 +172,17 @@ export function createReader(root, options) {
     stopTracking();
     stopTracking = () => {};
     setMenu(false);
-    leave();
+    note();
+    reading = "";
     heading.textContent = entry.title ?? entry.label;
+    const up = entry.under ?? home;
+    back.hidden = !up;
+    if (up) {
+      back.href = up.href;
+      back.setAttribute("aria-label", up.label);
+    }
     for (const [s, tab] of tabs) {
-      if (s === entry.slug) tab.setAttribute("aria-current", "page");
+      if (s === (entry.under?.slug ?? entry.slug)) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");
     }
     if (typeof entry.doc !== "function") return render(entry.slug, entry.doc);

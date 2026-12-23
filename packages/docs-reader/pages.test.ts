@@ -32,19 +32,19 @@ describe("places kept for the next visit", () => {
     return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
   };
 
-  it("gives a new page the place and the opened rows noted before", () => {
+  it("gives a new page the place noted before", () => {
     const storage = memory();
     const before = keepPages(() => ({}), storage);
     before.open("story", doc);
-    before.leave("story", 300, [1, 4]);
-    expect(keepPages(() => ({}), storage).open("story", doc)).toEqual({ page: {}, top: 300, opened: [1, 4] });
+    before.leave("story", 300);
+    expect(keepPages(() => ({}), storage).open("story", doc)).toEqual({ page: {}, top: 300 });
   });
 
-  it("forgets them when the document has changed", () => {
+  it("forgets it when the document has changed", () => {
     const storage = memory();
     const before = keepPages(() => ({}), storage);
     before.open("story", doc);
-    before.leave("story", 300, [1]);
+    before.leave("story", 300);
     expect(keepPages(() => ({}), storage).open("story", { html: "<p>longer</p>" }).top).toBe(0);
   });
 
@@ -52,7 +52,7 @@ describe("places kept for the next visit", () => {
     const shut = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); } };
     const pages = keepPages(() => ({}), shut);
     expect(pages.open("story", doc).top).toBe(0);
-    expect(() => pages.leave("story", 10, [])).not.toThrow();
+    expect(() => pages.leave("story", 10)).not.toThrow();
     expect(keepPages(() => ({}), { getItem: () => "{oops", setItem: () => {} }).open("story", doc).top).toBe(0);
   });
 });

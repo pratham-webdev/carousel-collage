@@ -8,3 +8,7 @@
 .app-docs .doc td:first-child { white-space: nowrap; font-weight: 600; }
 /* Phone screens stay phone sized. */
 .app-docs .doc img[width="560"] { width: 264px; margin: 8px auto; border: 1px solid var(--line); border-radius: 24px; }
+/* The timeline and the changelog: days, with entries under them. */
+.app-docs .doc h2:has(+ h3) { font-size: 1.75em; margin-top: 56px; }
+.app-docs .doc h3 { font-size: 1.3em; margin-top: 44px; }
+.app-docs .doc h2 + h3 { margin-top: 18px; }
