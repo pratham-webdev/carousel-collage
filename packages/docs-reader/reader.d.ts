@@ -9,6 +9,10 @@ export type ReaderDoc = {
   title?: string;
   /** SVG markup, from your own code. See `icons`. */
   icon?: string;
+  /** The slug of the document it belongs with. They share a tab, with a row above the bar to switch between them. */
+  under?: string;
+  /** Its name in that row. Defaults to `label`. */
+  part?: string;
   /** A finished document, or a function that fetches one when it is opened (see `fromUrl`). */
   doc: Doc | (() => Doc | Promise<Doc>);
 };

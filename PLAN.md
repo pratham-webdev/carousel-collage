@@ -168,10 +168,10 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 
 ### 5.1 Home
 - Opens on templates: three real ones in a strip that runs off the screen, and **All 16** for the rest. Then **Make your own**, and your projects two across (thumbnails from IndexedDB). The **⋯** on a project renames, duplicates or deletes it.
-- One quiet list at the end: back up (with the date of the last one), restore, "How it works" and "How it was built". The guide is linked at the top.
+- One quiet list at the end: back up (with the date of the last one), restore, "How it works" and the development diary. The guide is linked at the top.
 
 - **"How this app works"** (`/how-it-works`, loaded only when opened): an overview and six flows drawn with React Flow, laid out as a carousel, one slide per flow. It uses the editor's tray, tools, menu and colours. The content is in `src/diagram/flows.ts`; a test fails if a file it names is moved or an arrow loses an end.
-- **Guide and article** (`/docs/guide`, `/docs/story`): written in Markdown in `content/`, turned into HTML at build time by `packages/docs-reader` (made to be reused in other projects), and shown in its reader, with callouts and an outline that follows the scroll. The story page is the **development diary**: one `timeline` block in `content/story.md`, drawn by `src/diary/` (big points open full screen, the rest unfold in place). Its pictures are in `public/docs/diary/`, with 168 px copies in `thumb/`. `scripts/shoot-docs.cjs` retakes the pictures.
+- **Guide and article** (`/docs/guide`, `/docs/story`): written in Markdown in `content/`, turned into HTML at build time by `packages/docs-reader` (made to be reused in other projects), and shown in its reader, with callouts and an outline that follows the scroll. The story page is the **development diary**. A row of tabs above the bar switches between the story, the timeline (`content/timeline.md`, every sketch and change of mind) and the changelog (`content/changelog.md`). All of it is plain Markdown; the sketches are in `public/docs/diary/`. `scripts/shoot-docs.cjs` retakes the pictures.
 
 ### 5.2 Template picker
 - Each card shows the whole carousel, with slide breaks as ticks below it, and opens on a tap. One-slide templates sit two across.

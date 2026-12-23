@@ -46,14 +46,15 @@ export function createReader(root, options) {
 
   const bar = make("header", "doc-bar");
   const heading = make("span", "doc-bar-title");
+  const back = make("a", "doc-back");
+  back.innerHTML = icons.back;
+  const barMinutes = make("span", "doc-where-time");
+  bar.append(back, heading, barMinutes);
+  back.hidden = !home;
   if (home) {
-    const back = make("a", "doc-back");
     back.href = home.href;
-    back.innerHTML = icons.back;
     back.setAttribute("aria-label", home.label);
-    bar.append(back);
   }
-  bar.append(heading);
 
   const side = make("nav", "doc-side");
   side.setAttribute("aria-label", text.contents);
@@ -75,9 +76,13 @@ export function createReader(root, options) {
   const contents = tool(make("button"), icons.contents, text.contents);
   contents.classList.add("doc-tool-contents");
   dock.append(contents);
-  const tabs = new Map(docs.map((d) => {
+  const go = (/** @type {string} */ slug) => (onNavigate ? onNavigate(slug) : void show(slug));
+  const parts = make("nav", "doc-parts");
+  /** The documents that share a tab: the one it is named after, then those under it. @param {string} slug */
+  const partsOf = (slug) => docs.filter((d) => d.slug === slug || d.under === slug);
+  const tabs = new Map(docs.filter((d) => !d.under).map((d) => {
     const tab = tool(make("button"), d.icon ?? icons.page, d.label, d.title);
-    tab.addEventListener("click", () => (onNavigate ? onNavigate(d.slug) : void show(d.slug)));
+    tab.addEventListener("click", () => go(d.slug));
     dock.append(tab);
     return [d.slug, tab];
   }));
@@ -86,7 +91,7 @@ export function createReader(root, options) {
     a.href = l.href;
     dock.append(tool(a, l.icon ?? icons.link, l.label, l.title));
   }
-  tray.append(menu, where, dock);
+  tray.append(menu, where, parts, dock);
 
   /** @param {boolean} open */
   const setMenu = (open) => {
@@ -128,31 +133,20 @@ export function createReader(root, options) {
     top = scroller.scrollTop;
   }, { passive: true });
 
-  /** Note how far down the page is and which of its rows are open. */
+  /** Note how far down the page is. */
   const note = () => {
-    if (!reading) return;
-    const opened = [...scroller.querySelectorAll("details")].flatMap((d, i) => (d.open ? [i] : []));
-    pages.leave(reading, scroller.isConnected ? scroller.scrollTop : top, opened);
+    if (reading) pages.leave(reading, scroller.isConnected ? scroller.scrollTop : top);
   };
   addEventListener("pagehide", note); // a reload, or leaving the site
-
-  /** Note the place, and shut any dialog: taken off the page while open, it would come back broken. */
-  const leave = () => {
-    note();
-    scroller.querySelectorAll("dialog[open]").forEach((d) => /** @type {HTMLDialogElement} */ (d).close());
-    reading = "";
-  };
 
   /** @param {string} slug @param {import("./render.js").Doc} doc */
   const render = (slug, doc) => {
     const kept = pages.open(slug, doc);
     scroller.replaceChildren(kept.page);
-    const rows = kept.page.querySelectorAll("details");
-    kept.opened?.forEach((i) => rows[i] && (rows[i].open = true));
     scroller.scrollTop = top = kept.top;
     reading = slug;
     if (pageTitle) document.title = pageTitle(doc);
-    minutes.textContent = `${doc.minutes} ${text.minutes}`;
+    minutes.textContent = barMinutes.textContent = `${doc.minutes} ${text.minutes}`;
     contents.toggleAttribute("disabled", doc.headings.length === 0);
 
     const lists = [side, menu].map((holder) => {
@@ -180,6 +174,31 @@ export function createReader(root, options) {
     });
   };
 
+  /**
+   * The row that switches between the documents under one tab, in place of the line
+   * that names the section. Kept while moving inside it, so focus stays on it.
+   * @param {import("./reader.js").ReaderDoc} main @param {string} slug
+   */
+  const showParts = (main, slug) => {
+    const list = partsOf(main.slug);
+    const several = list.length > 1;
+    parts.hidden = barMinutes.hidden = !several;
+    where.hidden = several;
+    if (parts.dataset.of !== main.slug) {
+      parts.dataset.of = main.slug;
+      parts.setAttribute("aria-label", main.title ?? main.label);
+      parts.replaceChildren(...list.map((d) => {
+        const button = make("button", "", d.part ?? d.label);
+        button.addEventListener("click", () => go(d.slug));
+        return button;
+      }));
+    }
+    list.forEach((d, i) => {
+      if (d.slug === slug) parts.children[i].setAttribute("aria-current", "page");
+      else parts.children[i].removeAttribute("aria-current");
+    });
+  };
+
   /** @type {import("./reader.js").Reader["show"]} */
   const show = async (slug) => {
     const entry = docs.find((d) => d.slug === slug) ?? docs[0];
@@ -188,15 +207,18 @@ export function createReader(root, options) {
     stopTracking();
     stopTracking = () => {};
     setMenu(false);
-    leave();
-    heading.textContent = entry.title ?? entry.label;
+    note();
+    reading = "";
+    const main = docs.find((d) => d.slug === entry.under) ?? entry;
+    heading.textContent = main.title ?? main.label;
+    showParts(main, entry.slug);
     for (const [s, tab] of tabs) {
-      if (s === entry.slug) tab.setAttribute("aria-current", "page");
+      if (s === (main.slug)) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");
     }
     if (typeof entry.doc !== "function") return render(entry.slug, entry.doc);
 
-    section.textContent = minutes.textContent = "";
+    section.textContent = minutes.textContent = barMinutes.textContent = "";
     side.replaceChildren();
     menu.replaceChildren();
     scroller.replaceChildren(make("p", "doc-status", text.loading));

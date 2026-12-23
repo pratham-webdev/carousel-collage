@@ -49,6 +49,14 @@
 .doc-where { display: flex; align-items: center; gap: 16px; min-height: 42px; padding: 4px 16px 2px; font-size: 0.875rem; }
 .doc-where-section { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-where-time { flex: none; font-size: 0.8125rem; color: var(--doc-muted); }
+.doc-bar .doc-where-time { margin-left: auto; }
+/* Documents that belong together. */
+.doc-parts { display: flex; flex-wrap: wrap; gap: 4px; max-width: 480px; margin: 10px auto; padding: 4px; border-radius: 14px; background: var(--doc-fill); width: calc(100% - 32px); }
+.doc-parts button {
+  flex: 1 1 auto; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 11px; background: transparent; color: var(--doc-muted);
+  font: inherit; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.doc-parts [aria-current] { background: var(--doc-surface); color: var(--doc-text); box-shadow: 0 1px 3px rgb(0 0 0 / 0.14); }
 .doc-dock {
   display: flex; justify-content: center; gap: 2px;
   padding: 0 max(6px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
