@@ -2,6 +2,12 @@
  * Test hooks for browser tests and benchmarks. Loaded only when the URL has
  * ?debug (see main.tsx), so normal use never downloads this chunk.
  */
+import { findEdges } from "./export/edgeCheck";
+import { textInk } from "./export/textInk";
+import { keptSlides } from "./export/keptSlides";
+import { ensureFonts, fontsIn } from "./fonts/loadFonts";
+import { loadBundledTemplates } from "./templates";
+import type { Template } from "./model/types";
 import { exportSlides } from "./export/exportSlides";
 import { migrateTemplate } from "./model/migrate";
 import { loadPreview } from "./photos/photoCache";
@@ -34,7 +40,21 @@ async function createFromTemplate(json: unknown): Promise<string> {
   return project.id;
 }
 
+/** The export preview's edge warnings for any layout, fonts loaded first. */
+async function edgesOf(doc: Template) {
+  await ensureFonts(fontsIn(doc));
+  return findEdges(doc, textInk);
+}
+
 const api = {
+  edgesOf,
+  textInk,
+  /** Whether finished slides of the open project are still held in memory. */
+  holdsSlides: () => {
+    const { doc, fills } = useEditorStore.getState();
+    return [1, 2].some((scale) => keptSlides({ doc, fills, scale }) !== null);
+  },
+  bundledTemplates: loadBundledTemplates,
   db,
   store: useEditorStore,
   exportSlides,

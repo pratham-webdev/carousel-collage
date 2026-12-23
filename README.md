@@ -44,6 +44,7 @@ These need the preview server running and Playwright with Chromium:
 | `node scripts/check-tray.cjs` | Checks the editor's menus and their reach |
 | `node scripts/check-editing.cjs` | Checks saving, undo, swapping, projects and the picker |
 | `node scripts/check-film.cjs` | Checks the film look, on screen and in exports |
+| `node scripts/check-export.cjs` | Checks the export preview, sharing, saving and the edge warnings |
 | `node scripts/check-zoom.cjs` | Checks zooming the canvas |
 | `node scripts/check-level.cjs` | Checks that photos stay level while pinching |
 | `node scripts/shoot-docs.cjs` | Retakes the guide's pictures |
@@ -67,7 +68,7 @@ src/
   photos/     photo import and preview cache
   workers/    decodes and resizes photos off the main thread
   render/     draws slides to images
-  export/     the export sheet, JPEGs and .zip
+  export/     the export preview, edge warnings, JPEGs and .zip
   fonts/      the font list and loading
   docs/       shows the guide and the article
   diagram/    "How it works", drawn with React Flow

@@ -162,10 +162,10 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     await shot(page, `t-${scheme}-crop`);
     await page.getByRole('button', { name: 'Done' }).click(); ok((await S()).cropId === null && (await S()).selectedId === pid, 'cropping: Done ends the crop only');
     await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(100);
-    // One menu at a time, and Export opens its sheet
+    // One menu at a time, and Export opens its preview
     await page.getByRole('button', { name: 'Add shape' }).click(); ok(await page.locator('.dropup').count() === 1 && await page.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded') === 'false', 'opening a tool closes Settings');
     await page.keyboard.press('Escape');
-    await page.locator('.tray').getByRole('button', { name: 'Export' }).click(); await page.waitForSelector('dialog[open]'); ok(true, 'Export opens the export sheet');
+    await page.locator('.tray').getByRole('button', { name: 'Export' }).click(); await page.waitForSelector('dialog[open]'); ok(true, 'Export opens the export preview');
     ok(errors.length === 0, errors.length ? `console errors: ${errors.join(' | ')}` : 'no console errors');
     await ctx.close();
   }
