@@ -1,23 +1,29 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import {
-  ArrowRightLeft, BringToFront, CaseSensitive, Check, Circle, Copy, Crop, Ellipsis, Film, GalleryHorizontal, ImageMinus, ImagePlus,
-  Lock, LockOpen, Minus, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Settings, Shapes, Share, Square,
+  ArrowRightLeft, BringToFront, CaseSensitive, Check, Copy, Crop, Ellipsis, Film, GalleryHorizontal, ImageMinus, ImagePlus,
+  Layers, Lock, LockOpen, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Settings, Shapes, Share, Square,
   Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
 import { newTextElement } from "../canvas/textLayout";
-import { newFit } from "../model/photoFit";
-import type { Background, Element, PhotoElement, PhotoFrameElement, ShapeElement, TextElement } from "../model/types";
-import { emptyFrameIds, nextLayer, photoElements, uid, useEditorStore } from "../store/editorStore";
+import { newFit, resetFill } from "../model/photoFit";
+import { archPath, isFree, takesPhoto } from "../model/shapes";
+import type { Background, Border, Element, PhotoElement, PhotoFrameElement, ShapeElement, TextElement } from "../model/types";
+import { emptyFrameIds, nextLayer, uid, useEditorStore } from "../store/editorStore";
 import { ColourPanel } from "./ColourPanel";
 import { ColourPicker } from "./ColourPicker";
 import { CropPanel } from "./CropPanel";
 import { DropUp } from "./DropUp";
 import { FontPicker } from "./FontPicker";
+import { LayersPanel } from "./LayersPanel";
+import { LookPanel } from "./LookPanel";
 import { redo, undo } from "./liveEdit";
 import { useCloseRequest } from "../ui/useCloseRequest";
 import { TextStylePanel } from "./TextStylePanel";
-import { Tool } from "./Tool";
+import { Tool, type Icon } from "./Tool";
+import { ArchGlyph, LineGlyph, OvalGlyph, RectGlyph, RoundedGlyph } from "./shapeIcons";
+import { useStrayTapGuard } from "./strayTap";
+import { CLOSED, followSelection, pressTool, type Menu } from "./menuState";
 
 export const BACKGROUNDS: { label: string; bg: Background }[] = [
   { label: "Black", bg: { type: "solid", color: "#000000" } },
@@ -41,6 +47,8 @@ type Props = {
   visibleCentre: () => { x: number; y: number };
   /** Zoom in on the selection, or fit the slide again. */
   onZoom: () => void;
+  /** Bring an element out from under the Layers panel, which covers `cover` px at the bottom. */
+  onShow: (id: string, cover: number) => void;
   /** Open the export sheet; null until the project has loaded. */
   onExport: (() => void) | null;
   /** The bottom bar's menus, given what closes them. */
@@ -49,9 +57,16 @@ type Props = {
 };
 
 /** What the bars around the tools need, whichever tools are showing. `menu` is the bottom bar's open menu. */
-type BarsContext = Pick<Props, "onZoom" | "onExport"> & MenuState & { projectMenu: React.ReactNode };
+type BarsContext = Pick<Props, "onZoom" | "onExport"> & MenuState & {
+  projectMenu: React.ReactNode;
+  /** The Layers button. `byKeyboard` moves the focus into the panel. */
+  toggleLayers: (byKeyboard: boolean) => void;
+  /** Whether a menu had the bottom bar hidden at the last draw. */
+  barGone: React.RefObject<boolean>;
+};
 const Bars = createContext<BarsContext>({
-  onZoom: () => {}, onExport: null, projectMenu: null, open: null, setMenu: () => {}, closeMenu: () => {},
+  onZoom: () => {}, onExport: null, projectMenu: null, open: null, picker: false, showPicker: () => {}, setMenu: () => {},
+  closeMenu: () => {}, toggleLayers: () => {}, barGone: { current: false },
 });
 
 /**
@@ -59,8 +74,14 @@ const Bars = createContext<BarsContext>({
  * bars with one job each: undo, zoom and Done; the tools for what is selected; and
  * the project's own Slides, Settings and Export, which never change.
  */
-function Bar({ children, menu }: { children: React.ReactNode; menu?: React.ReactNode }) {
-  const { onZoom, projectMenu } = useContext(Bars);
+function Bar({ children, menu, onDone }: {
+  children: React.ReactNode;
+  menu?: React.ReactNode;
+  /** Shows Done with nothing selected, for a menu that has no other way to finish. */
+  onDone?: () => void;
+}) {
+  const { onZoom, open, projectMenu, toggleLayers, barGone } = useContext(Bars);
+  const layers = useEditorStore((s) => s.layersSlide !== null);
   const zoom = useEditorStore((s) => s.viewZoom);
   const selected = useEditorStore((s) => s.selectedId !== null);
   const select = useEditorStore((s) => s.select);
@@ -69,16 +90,30 @@ function Bar({ children, menu }: { children: React.ReactNode; menu?: React.React
   const setCropId = useEditorStore((s) => s.setCropId);
   const swapping = useEditorStore((s) => s.swapId !== null);
   const zoomed = zoom > 1;
+  // A template's own pieces can't be reordered, so there is no list until you add something.
+  const listable = useEditorStore((s) => s.meta.mode === "freeform" || s.doc.elements.some((e) => e.added));
+  const setLayersSlide = useEditorStore((s) => s.setLayersSlide);
+  useEffect(() => {
+    if (!listable && layers) setLayersSlide(null);
+  }, [listable, layers, setLayersSlide]);
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
   /** Done ends whatever you are in the middle of. Swapping has Cancel instead. */
   const finish = () => {
-    if (typing) (document.activeElement as HTMLElement | null)?.blur(); // the textarea commits on blur
+    if (onDone) onDone();
+    else if (typing) (document.activeElement as HTMLElement | null)?.blur(); // the textarea commits on blur
     else if (cropping) setCropId(null);
     else select(null);
   };
+  // A tool's menu takes the bottom bar's room. Slides and Settings open from that bar.
+  const toolMenu = !typing && !swapping && (cropping || (!!open && !projectMenu));
+  const footer = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (toolMenu && !barGone.current) slideDown(footer.current!);
+    barGone.current = toolMenu;
+  });
   return (
-    <footer className={`tray actionbar${typing ? " typing" : ""}`}>
+    <footer ref={footer} className={`tray actionbar${typing ? " typing" : ""}${toolMenu ? " tool-menu" : ""}`}>
       {typing || cropping || swapping ? menu : projectMenu || menu}
       <div className="tray-row">
         <button className="tb-btn" onClick={() => undo()} disabled={!canUndo} aria-label="Undo" title="Undo">
@@ -99,8 +134,18 @@ function Bar({ children, menu }: { children: React.ReactNode; menu?: React.React
               <ZoomIn size={20} aria-hidden />
             </button>
           ))}
-        {!typing && !cropping && !swapping && <FilmOnAll />}
-        {selected && !swapping && (
+        {listable && !typing && !cropping && !swapping && (
+          <button
+            className={`tb-btn layers-btn${layers ? " tb-on" : ""}`}
+            onClick={(e) => toggleLayers(e.detail === 0)}
+            aria-label="Layers"
+            aria-expanded={layers}
+            title="Layers"
+          >
+            <Layers size={20} aria-hidden />
+          </button>
+        )}
+        {(selected || onDone) && !swapping && (
           <button className="tray-done" onPointerDown={(e) => typing && e.preventDefault()} onClick={finish}>
             <Check size={17} strokeWidth={2.4} aria-hidden />
             Done
@@ -113,6 +158,21 @@ function Bar({ children, menu }: { children: React.ReactNode; menu?: React.React
       <ProjectBar busy={typing || cropping || swapping} />
     </footer>
   );
+}
+
+/**
+ * The row and the dock have just dropped into the bottom bar's place: they start
+ * from where they were. Measured, as the distance changes with the text size.
+ */
+function slideDown(footer: HTMLElement) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const rows = [...footer.querySelectorAll<HTMLElement>(".tray-row, .dock")];
+  const tops = () => rows.map((r) => r.getBoundingClientRect().top);
+  const after = tops();
+  footer.classList.remove("tool-menu");
+  const before = tops();
+  footer.classList.add("tool-menu");
+  rows.forEach((r, i) => r.animate([{ transform: `translateY(${before[i] - after[i]}px)` }, {}], { duration: 200, easing: "ease-out" }));
 }
 
 /** Slides, Settings and Export: the whole project, whatever is selected. They wait while you type, crop or swap. */
@@ -145,68 +205,74 @@ function ProjectBar({ busy }: { busy: boolean }) {
   );
 }
 
-/** One photo has the film look and others don't: offer it to the rest. The same after taking it off one. */
-function FilmOnAll() {
-  const doc = useEditorStore((s) => s.doc);
-  const fills = useEditorStore((s) => s.fills);
-  const selectedId = useEditorStore((s) => s.selectedId);
-  const setLook = useEditorStore((s) => s.setLook);
-  const filmOffId = useEditorStore((s) => s.filmOffId);
-  const photos = photoElements({ doc, fills });
-  const all = photos.map((p) => p.id);
-  if (selectedId && filmOffId === selectedId && photos.some((p) => p.look === "film")) {
-    return (
-      <button className="tray-zoom tray-film" onClick={() => setLook(all)} aria-label={`Film off all ${photos.length}`}>
-        <Film size={17} aria-hidden />
-        <span>Film </span>off all {photos.length}
-      </button>
-    );
-  }
-  if (photos.find((p) => p.id === selectedId)?.look !== "film" || photos.every((p) => p.look === "film")) return null;
-  return (
-    <button className="tray-zoom tray-film" onClick={() => setLook(all, "film")} aria-label={`Film on all ${photos.length}`}>
-      <Film size={17} aria-hidden />
-      <span>Film </span>on all {photos.length}
-    </button>
-  );
+/** Looks and the date stamp for one photo. Accent when either is on. */
+function FilmTool({ el, open, setMenu }: { el: PhotoElement | PhotoFrameElement; open: Menu; setMenu: (m: Menu) => void }) {
+  return <Tool icon={Film} label="Film" on={!!(el.look || el.stamp)} open={open === "film"} onClick={() => setMenu("film")} />;
 }
 
-/** The film look for one photo: tap for on, tap again for the original. */
-function FilmTool({ el }: { el: PhotoElement | PhotoFrameElement }) {
-  const setLook = useEditorStore((s) => s.setLook);
-  const on = el.look === "film";
-  return <Tool icon={Film} label={`Film: ${on ? "On" : "Off"}`} on={on} onClick={() => setLook([el.id], on ? undefined : "film")} ariaLabel="Film" />;
-}
-
-type Menu = "shape" | "background" | "colour" | "style" | "font" | "more" | "adjust" | "slides" | "settings" | null;
-
-type MenuState = { open: Menu; setMenu: (m: Menu) => void; closeMenu: () => void };
+type MenuState = {
+  open: Menu;
+  /** The open colour or background menu shows the picker. */
+  picker: boolean;
+  showPicker: () => void;
+  setMenu: (m: Menu) => void;
+  closeMenu: () => void;
+};
 
 /** The bottom bar: tools for whatever is selected. */
-export function ActionBar({ onZoom, onExport, slidesMenu, settingsMenu, ...props }: Props) {
+export function ActionBar({ onZoom, onExport, onShow, slidesMenu, settingsMenu, ...props }: Props) {
   const selectedId = useEditorStore((s) => s.selectedId);
-  const [menu, setMenuState] = useState<{ menu: Menu; for: string | null }>({ menu: null, for: null });
-  // A menu belongs to the selection it was opened for.
-  const open = menu.for === (selectedId ?? null) ? menu.menu : null;
-  const setMenu = (m: Menu) => setMenuState({ menu: open === m ? null : m, for: selectedId ?? null });
-  const closeMenu = () => setMenuState({ menu: null, for: null });
+  const [state, setState] = useState(CLOSED);
+  // A menu belongs to the selection it was opened for, and doesn't come back with it.
+  const menu = followSelection(state, selectedId);
+  if (menu !== state) setState(menu);
+  const open = menu.menu;
+  const barGone = useRef(false);
+  useStrayTapGuard();
+  const layersSlide = useEditorStore((s) => s.layersSlide);
+  const setLayersSlide = useEditorStore((s) => s.setLayersSlide);
+  // The list steps aside while you type, crop or swap, and comes back after.
+  const busy = useEditorStore((s) => s.editingTextId !== null || s.cropId !== null || s.swapId !== null);
+  const focusLayers = useRef(false);
+  // One thing open above the tray at a time.
+  const setMenu = (m: Menu) => {
+    if (m && open !== m) setLayersSlide(null);
+    setState(pressTool(menu, m, selectedId));
+  };
+  const toggleLayers = (byKeyboard: boolean) => {
+    focusLayers.current = byKeyboard;
+    closeMenu();
+    setLayersSlide(layersSlide === null ? useEditorStore.getState().viewSlide : null);
+  };
+  const closeMenu = () => setState(CLOSED);
+  const picker = menu.picker;
+  const showPicker = () => setState({ ...menu, picker: true });
   const projectMenu = open === "slides" ? slidesMenu(closeMenu) : open === "settings" ? settingsMenu(closeMenu) : null;
   return (
-    <Bars value={{ onZoom, onExport, projectMenu, open, setMenu, closeMenu }}>
-      <Tools {...props} open={open} setMenu={setMenu} closeMenu={closeMenu} />
+    <Bars value={{ onZoom, onExport, projectMenu, open, picker, showPicker, setMenu, closeMenu, toggleLayers, barGone }}>
+      {/* Beside the tray rather than in it: the tray is rebuilt as the selection changes, and the list stays. */}
+      {layersSlide !== null && !busy && <LayersPanel focusOnOpen={focusLayers} onShow={onShow} />}
+      <Tools {...props} open={open} picker={picker} showPicker={showPicker} setMenu={setMenu} closeMenu={closeMenu} />
     </Bars>
   );
 }
 
-function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Props, "openPicker" | "visibleCentre"> & MenuState) {
+function Tools({ openPicker, visibleCentre, open, picker, showPicker, setMenu, closeMenu }: Pick<Props, "openPicker" | "visibleCentre"> & MenuState) {
   const mode = useEditorStore((s) => s.meta.mode);
   const doc = useEditorStore((s) => s.doc);
+  const fills = useEditorStore((s) => s.fills);
   const selectedId = useEditorStore((s) => s.selectedId);
   const cropId = useEditorStore((s) => s.cropId);
+  const setCropId = useEditorStore((s) => s.setCropId);
   const editingTextId = useEditorStore((s) => s.editingTextId);
   const addElements = useEditorStore((s) => s.addElements);
   const setEditingText = useEditorStore((s) => s.setEditingText);
+  const swapId = useEditorStore((s) => s.swapId);
+  const setSwapId = useEditorStore((s) => s.setSwapId);
   const selected = selectedId ? doc.elements.find((e) => e.id === selectedId) : undefined;
+  const free = !!selected && isFree(selected, mode);
+  const swapping = !!swapId && !!fills[swapId];
+  useCloseRequest(swapping, () => setSwapId(null));
   // Colour and style panels cover the lower canvas: keep the element in view above them.
   const setPanelFocus = useEditorStore((s) => s.setPanelFocus);
   const focusOnPanel = !!open && !["shape", "background", "slides", "settings"].includes(open) && !!selectedId ? selectedId : null;
@@ -214,30 +280,46 @@ function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Pro
     setPanelFocus(focusOnPanel);
     return () => setPanelFocus(null);
   }, [focusOnPanel, setPanelFocus]);
+  // Undo can take away the photo being cropped.
+  const lost = !!cropId && !(fills[cropId] || doc.elements.some((e) => e.id === cropId && e.kind === "photo"));
+  useEffect(() => {
+    if (lost) setCropId(null);
+  }, [lost, setCropId]);
 
   if (editingTextId && selected?.id === editingTextId) return <TypingBar />;
   if (cropId && selected?.id === cropId) return <CropBar id={cropId} />;
-
-  if (mode === "template") {
-    if (selected?.kind === "text") {
-      return (
-        <Bar menu={<TextMenus el={selected} open={open} onClose={closeMenu} />}>
-          <TextTools el={selected} open={open} setMenu={setMenu} />
-        </Bar>
-      );
-    }
-    return <TemplateBar openPicker={openPicker} open={open} setMenu={setMenu} closeMenu={closeMenu} />;
+  if (swapping) {
+    return (
+      <Bar>
+        <span className="ab-hint ab-ask">Tap the photo to swap with</span>
+        <button className="btn ab-cancel" onClick={() => setSwapId(null)}>Cancel</button>
+      </Bar>
+    );
   }
 
-  if (!selected) {
+  // A template's own pieces: words can be restyled and photos adjusted, nothing moves.
+  if (selected?.kind === "text") {
+    return (
+      <Bar menu={<TextMenus el={selected} open={open} onClose={closeMenu} />}>
+        <TextTools el={selected} open={open} setMenu={setMenu} />
+      </Bar>
+    );
+  }
+  if (selected && !free && fills[selected.id] && selected.kind === "photoFrame") {
+    return <OwnFrameBar el={selected} openPicker={openPicker} open={open} setMenu={setMenu} closeMenu={closeMenu} />;
+  }
+
+  if (!selected || !free) {
+    const empty = mode === "template" ? emptyFrameIds({ doc, fills }).length : 0;
     return (
       <Bar
         menu={
           (open === "shape" && <ShapeMenu onDone={closeMenu} visibleCentre={visibleCentre} />) ||
-          (open === "background" && <BackgroundMenu onDone={closeMenu} />)
+          (open === "background" && <BackgroundMenu onDone={closeMenu} picker={picker} showPicker={showPicker} toSwatches={() => setMenu("background")} />)
         }
+        onDone={picker ? closeMenu : undefined}
       >
-        <Tool icon={ImagePlus} label="Photos" onClick={() => openPicker(null)} ariaLabel="Add photos" />
+        <Tool icon={ImagePlus} label={empty ? `Photos ${empty}` : "Photos"} onClick={() => openPicker(null)} ariaLabel="Add photos" />
         <Tool
           icon={Type}
           label="Text"
@@ -254,26 +336,63 @@ function Tools({ openPicker, visibleCentre, open, setMenu, closeMenu }: Pick<Pro
     );
   }
 
+  const filled = selected.kind === "photoFrame" && !!fills[selected.id];
   const menus =
-    selected.kind === "text" ? (
-      <TextMenus el={selected} open={open} onClose={closeMenu} />
-    ) : open === "more" ? (
+    open === "more" ? (
       <MoreMenu el={selected} onClose={closeMenu} />
+    ) : (selected.kind === "photo" || filled) && open === "film" ? (
+      <LookPanel key={selected.id} id={selected.id} onClose={closeMenu} />
     ) : selected.kind === "shape" && open === "colour" ? (
       <ShapeColour el={selected} onClose={closeMenu} />
     ) : null;
 
   return (
     <Bar menu={menus}>
-      {selected.kind === "photo" && <PhotoTools el={selected} />}
-      {selected.kind === "shape" && (
-        <>
-          <Tool icon={Palette} label="Colour" open={open === "colour"} onClick={() => setMenu("colour")} />
-          {selected.shape !== "line" && <RatioLock />}
-        </>
+      {(selected.kind === "photo" || (selected.kind === "photoFrame" && filled)) && (
+        <PhotoTools el={selected} openPicker={openPicker} open={open} setMenu={setMenu} />
       )}
-      {selected.kind === "text" && <TextTools el={selected} open={open} setMenu={setMenu} />}
-      {selected.kind !== "text" && <Tool icon={Ellipsis} label="More" open={open === "more"} onClick={() => setMenu("more")} ariaLabel="More for this item" />}
+      {((selected.kind === "photoFrame" && !filled) || takesPhoto(selected)) && (
+        <Tool icon={ImagePlus} label="Photo" onClick={() => openPicker(selected.id)} ariaLabel="Add a photo" />
+      )}
+      {selected.kind === "shape" && <Tool icon={Palette} label="Colour" open={open === "colour"} onClick={() => setMenu("colour")} />}
+      {((selected.kind === "photoFrame" && !filled) || (selected.kind === "shape" && selected.shape !== "line")) && <RatioLock />}
+      <Tool icon={Ellipsis} label="More" open={open === "more"} onClick={() => setMenu("more")} ariaLabel="More for this item" />
+    </Bar>
+  );
+}
+
+/** A filled frame of the template: it stays where it is, and its photo is adjusted inside it. */
+function OwnFrameBar({ el, openPicker, open, setMenu, closeMenu }: {
+  el: PhotoFrameElement;
+  openPicker: (target: string) => void;
+} & Pick<MenuState, "open" | "setMenu" | "closeMenu">) {
+  const takePhoto = useEditorStore((s) => s.takePhoto);
+  const select = useEditorStore((s) => s.select);
+  const setSwapId = useEditorStore((s) => s.setSwapId);
+  const canSwap = useEditorStore((s) => s.doc.elements.filter((e) => e.kind === "photoFrame").length > 1);
+  return (
+    <Bar
+      menu={
+        (open === "crop" && <CropPanel id={el.id} onDone={closeMenu} />) ||
+        (open === "film" && <LookPanel key={el.id} id={el.id} onClose={closeMenu} />)
+      }
+    >
+      <Tool icon={Crop} label="Crop" open={open === "crop"} onClick={() => setMenu("crop")} ariaLabel="Crop photo" />
+      <FilmTool el={el} open={open} setMenu={setMenu} />
+      <Tool icon={Replace} label="Replace" onClick={() => openPicker(el.id)} ariaLabel="Replace photo" />
+      {canSwap && (
+        <Tool icon={ArrowRightLeft} label="Swap" onClick={() => { closeMenu(); setSwapId(el.id); }} ariaLabel="Swap with another photo" />
+      )}
+      <Tool
+        icon={ImageMinus}
+        label="Remove"
+        danger
+        onClick={() => {
+          takePhoto(el.id);
+          select(null);
+        }}
+        ariaLabel="Remove photo"
+      />
     </Bar>
   );
 }
@@ -289,68 +408,6 @@ function RatioLock() {
       onClick={() => setLocked(!locked)}
       ariaLabel={locked ? "Aspect ratio locked. Tap to resize freely" : "Free resize. Tap to lock the aspect ratio"}
     />
-  );
-}
-
-function TemplateBar({ openPicker, open, setMenu, closeMenu }: {
-  openPicker: (frameId: string | null) => void;
-} & MenuState) {
-  const doc = useEditorStore((s) => s.doc);
-  const fills = useEditorStore((s) => s.fills);
-  const selectedId = useEditorStore((s) => s.selectedId);
-  const commitFill = useEditorStore((s) => s.commitFill);
-  const select = useEditorStore((s) => s.select);
-  const swapId = useEditorStore((s) => s.swapId);
-  const setSwapId = useEditorStore((s) => s.setSwapId);
-  const swapping = !!swapId && !!fills[swapId];
-  useCloseRequest(swapping, () => setSwapId(null));
-  const canSwap = doc.elements.filter((e) => e.kind === "photoFrame").length > 1;
-  const selectedFill = selectedId ? fills[selectedId] : undefined;
-  const frame = doc.elements.find((e) => e.id === selectedId);
-  const emptyCount = emptyFrameIds({ doc, fills }).length;
-
-  if (swapping) {
-    return (
-      <Bar>
-        <span className="ab-hint ab-ask">Tap the photo to swap with</span>
-        <button className="btn ab-cancel" onClick={() => setSwapId(null)}>Cancel</button>
-      </Bar>
-    );
-  }
-  if (selectedId && selectedFill) {
-    return (
-      <Bar menu={open === "adjust" && <CropPanel id={selectedId} onDone={closeMenu} />}>
-        <Tool icon={Crop} label="Adjust" open={open === "adjust"} onClick={() => setMenu("adjust")} ariaLabel="Adjust photo" />
-        {frame?.kind === "photoFrame" && <FilmTool el={frame} />}
-        <Tool icon={Replace} label="Replace" onClick={() => openPicker(selectedId)} ariaLabel="Replace photo" />
-        {canSwap && (
-          <Tool icon={ArrowRightLeft} label="Swap" onClick={() => { closeMenu(); setSwapId(selectedId); }} ariaLabel="Swap with another photo" />
-        )}
-        <Tool
-          icon={ImageMinus}
-          label="Remove"
-          danger
-          onClick={() => {
-            commitFill(selectedId, null);
-            select(null);
-          }}
-          ariaLabel="Remove photo"
-        />
-      </Bar>
-    );
-  }
-  if (emptyCount === 0) {
-    return (
-      <Bar>
-        <span className="ab-hint ab-hint-only">Tap a photo to adjust it. Double-tap text to edit it.</span>
-      </Bar>
-    );
-  }
-  return (
-    <Bar>
-      <Tool icon={ImagePlus} label="Photos" onClick={() => openPicker(null)} ariaLabel="Add photos" />
-      <span className="ab-hint">{`Tap an empty frame to fill it (${emptyCount} left)`}</span>
-    </Bar>
   );
 }
 
@@ -376,19 +433,29 @@ function TextTools({ el, open, setMenu }: { el: TextElement; open: Menu; setMenu
 }
 
 function TextMenus({ el, open, onClose }: { el: TextElement; open: Menu; onClose: () => void }) {
+  const { picker, showPicker, setMenu } = useContext(Bars);
   const update = useEditorStore((s) => s.updateElement);
   if (open === "more") return <MoreMenu el={el} onClose={onClose} />;
   if (open === "style") return <TextStylePanel el={el} onClose={onClose} />;
   if (open === "font") return <FontPicker el={el} onClose={onClose} />;
-  if (open === "colour") return <ColourPanel title="Text colour" current={el.color} onPick={(color) => update(el.id, { color })} onClose={onClose} />;
+  if (open === "colour") {
+    return (
+      <ColourPanel title="Text colour" current={el.color} onPick={(color) => update(el.id, { color })} onClose={onClose}
+        picker={picker} showPicker={showPicker} toSwatches={() => setMenu("colour")} />
+    );
+  }
   return null;
 }
 
 function ShapeColour({ el, onClose }: { el: ShapeElement; onClose: () => void }) {
   const update = useEditorStore((s) => s.updateElement);
   const isLine = el.shape === "line";
+  const { picker, showPicker, setMenu } = useContext(Bars);
   return (
     <ColourPanel
+      picker={picker}
+      showPicker={showPicker}
+      toSwatches={() => setMenu("colour")}
       title={isLine ? "Line colour" : "Fill colour"}
       current={isLine ? el.stroke?.color : el.fill}
       onPick={(color) => update(el.id, isLine ? { stroke: { width: el.stroke?.width ?? 6, color } } : { fill: color })}
@@ -399,11 +466,18 @@ function ShapeColour({ el, onClose }: { el: ShapeElement; onClose: () => void })
 
 function CropBar({ id }: { id: string }) {
   const commitFit = useEditorStore((s) => s.commitFit);
+  const commitFill = useEditorStore((s) => s.commitFill);
   const setCropId = useEditorStore((s) => s.setCropId);
+  const reset = () => {
+    const fill = useEditorStore.getState().fills[id];
+    if (fill) commitFill(id, resetFill(fill));
+    else commitFit(id, newFit());
+  };
   return (
     <Bar menu={<CropPanel id={id} onDone={() => setCropId(null)} />}>
-      <Tool icon={RotateCcw} label="Reset" onClick={() => commitFit(id, newFit())} ariaLabel="Reset crop" />
-      <span className="ab-hint">Drag the photo, pinch to zoom</span>
+      <Tool icon={RotateCcw} label="Reset" onClick={reset} ariaLabel="Reset crop" />
+      {/* The panel has the hint; this keeps Reset in its place. */}
+      <span className="ab-hint" />
     </Bar>
   );
 }
@@ -414,60 +488,91 @@ const BORDERS: { label: string; border?: { width: number; color: string } }[] = 
   { label: "Black", border: { width: 24, color: "#000000" } },
 ];
 
-function PhotoTools({ el }: { el: Extract<Element, { kind: "photo" }> }) {
+/** A photo you can move: one you added, or one in a shape. */
+function PhotoTools({ el, openPicker, open, setMenu }: {
+  el: PhotoElement | PhotoFrameElement;
+  openPicker: (target: string) => void;
+  open: Menu;
+  setMenu: (m: Menu) => void;
+}) {
   const update = useEditorStore((s) => s.updateElement);
   const setCropId = useEditorStore((s) => s.setCropId);
-  const borderIndex = Math.max(0, el.border ? BORDERS.findIndex((b) => b.border?.color === el.border?.color) : 0);
-  const nextBorder = BORDERS[(borderIndex + 1) % BORDERS.length];
+  const template = useEditorStore((s) => s.meta.mode === "template");
   return (
     <>
       <Tool icon={Crop} label="Crop" onClick={() => setCropId(el.id)} ariaLabel="Crop photo" />
-      <FilmTool el={el} />
-      <RatioLock />
-      <Tool
-        icon={el.border ? Square : SquareDashed}
-        label={el.border ? BORDERS[borderIndex].label : "Border"}
-        on={!!el.border}
-        onClick={() => update(el.id, { border: nextBorder.border })}
-        ariaLabel={`Border ${BORDERS[borderIndex].label.toLowerCase()}. Tap for ${nextBorder.label.toLowerCase()}`}
-      />
+      <FilmTool el={el} open={open} setMenu={setMenu} />
+      {el.kind === "photo" && !template ? <RatioLock /> : (
+        <Tool icon={Replace} label="Replace" onClick={() => openPicker(el.id)} ariaLabel="Replace photo" />
+      )}
+      <BorderTool border={el.border} onChange={(border) => update(el.id, { border })} />
     </>
   );
 }
 
-/** More: the less frequent actions for the selection, in one row of the tray. */
+/** Off, white, black, one tap each. */
+function BorderTool({ border, onChange }: { border?: Border; onChange: (border?: Border) => void }) {
+  const at = Math.max(0, border ? BORDERS.findIndex((b) => b.border?.color === border.color) : 0);
+  const next = BORDERS[(at + 1) % BORDERS.length];
+  return (
+    <Tool
+      icon={border ? Square : SquareDashed}
+      label={border ? BORDERS[at].label : "Border"}
+      on={!!border}
+      onClick={() => onChange(next.border)}
+      ariaLabel={`Border ${BORDERS[at].label.toLowerCase()}. Tap for ${next.label.toLowerCase()}`}
+    />
+  );
+}
+
+/** More: the less frequent actions for the selection, in the tray. */
 function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
   const moveLayer = useEditorStore((s) => s.moveLayer);
   const duplicate = useEditorStore((s) => s.duplicateElement);
   const remove = useEditorStore((s) => s.removeElement);
   const update = useEditorStore((s) => s.updateElement);
-  // Nothing can be moved in a template, so a copy would be stuck next to the original.
+  const takePhoto = useEditorStore((s) => s.takePhoto);
+  const setSwapId = useEditorStore((s) => s.setSwapId);
   const elements = useEditorStore((s) => s.doc.elements);
-  const canDuplicate = useEditorStore((s) => s.meta.mode === "freeform");
-  const what = el.kind === "text" ? "text" : el.kind === "photo" ? "photo" : "shape";
+  const mode = useEditorStore((s) => s.meta.mode);
+  const filled = useEditorStore((s) => !!s.fills[el.id]);
+  // A template's own lettering can be deleted, but not moved or copied: a copy would be stuck next to it.
+  const free = isFree(el, mode);
+  const template = mode === "template";
+  const what = el.kind === "text" ? "text" : el.kind === "photo" || filled ? "photo" : "shape";
+  const shadow = el.kind === "photo" || el.kind === "photoFrame" || el.kind === "shape" ? el.shadow : undefined;
+  const drawn = el.kind === "shape" && el.shape !== "line";
   return (
     <DropUp title={`More for this ${what}`} onClose={onClose}>
       <div className="menu-tools">
-        {el.kind === "photo" && (
-          <>
-            <Tool
-              icon={Sun}
-              label="Shadow"
-              on={!!el.shadow}
-              onClick={() => update(el.id, { shadow: el.shadow ? undefined : { blur: 28, offsetY: 12, color: "rgba(0,0,0,0.35)" } })}
-            />
-            <Tool
-              icon={SquareRoundCorner}
-              label="Rounded"
-              on={!!el.cornerRadius}
-              onClick={() => update(el.id, { cornerRadius: el.cornerRadius ? undefined : 32 })}
-            />
-          </>
+        {drawn && <BorderTool border={el.stroke} onChange={(stroke) => update(el.id, { stroke })} />}
+        {(drawn || filled || el.kind === "photo") && (
+          <Tool
+            icon={Sun}
+            label="Shadow"
+            on={!!shadow}
+            onClick={() => update(el.id, { shadow: shadow ? undefined : { blur: 28, offsetY: 12, color: "rgba(0,0,0,0.35)" } })}
+          />
         )}
-        <Tool icon={BringToFront} label="Forward" disabled={nextLayer(elements, el.id, "up") < 0} onClick={() => moveLayer(el.id, "up")} ariaLabel="Bring forward" />
-        <Tool icon={SendToBack} label="Back" disabled={nextLayer(elements, el.id, "down") < 0} onClick={() => moveLayer(el.id, "down")} ariaLabel="Send backward" />
-        {canDuplicate && (
-          <Tool icon={Copy} label="Duplicate" onClick={() => { duplicate(el.id); onClose(); }} ariaLabel="Duplicate" />
+        {el.kind === "photo" && (
+          <Tool
+            icon={SquareRoundCorner}
+            label="Rounded"
+            on={!!el.cornerRadius}
+            onClick={() => update(el.id, { cornerRadius: el.cornerRadius ? undefined : 32 })}
+          />
+        )}
+        {(filled || (el.kind === "photo" && template)) && <RatioLock />}
+        {filled && elements.filter((e) => e.kind === "photoFrame").length > 1 && (
+          <Tool icon={ArrowRightLeft} label="Swap" onClick={() => { onClose(); setSwapId(el.id); }} ariaLabel="Swap with another photo" />
+        )}
+        {filled && <Tool icon={ImageMinus} label="Take out" onClick={() => { takePhoto(el.id); onClose(); }} ariaLabel="Take out the photo" />}
+        {free && (
+          <>
+            <Tool icon={BringToFront} label="Forward" disabled={nextLayer(elements, el.id, "up") < 0} onClick={() => moveLayer(el.id, "up")} ariaLabel="Bring forward" />
+            <Tool icon={SendToBack} label="Back" disabled={nextLayer(elements, el.id, "down") < 0} onClick={() => moveLayer(el.id, "down")} ariaLabel="Send backward" />
+            <Tool icon={Copy} label="Duplicate" onClick={() => { duplicate(el.id); onClose(); }} ariaLabel="Duplicate" />
+          </>
         )}
         <Tool icon={Trash2} label="Delete" danger onClick={() => { remove(el.id); onClose(); }} />
       </div>
@@ -475,45 +580,56 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
   );
 }
 
+const SHAPE_FILL = "#e0457b";
+
+/** The shapes on offer, at the size each starts with. All but the line can hold a photo. */
+const NEW_SHAPES: { label: string; icon: Icon; w: number; h: number; make: (w: number, h: number) => Partial<ShapeElement> }[] = [
+  { label: "Rectangle", icon: RectGlyph, w: 360, h: 360, make: () => ({ shape: "rect" }) },
+  { label: "Rounded", icon: RoundedGlyph, w: 360, h: 360, make: () => ({ shape: "rect", cornerRadius: 48 }) },
+  { label: "Oval", icon: OvalGlyph, w: 360, h: 440, make: () => ({ shape: "ellipse" }) },
+  { label: "Arch", icon: ArchGlyph, w: 360, h: 480, make: (w, h) => ({ shape: "path", outline: "arch", svgPath: archPath(w, h) }) },
+  { label: "Line", icon: LineGlyph, w: 600, h: 12, make: () => ({ shape: "line", fill: undefined, stroke: { width: 6, color: "#ffffff" } }) },
+];
+
 function ShapeMenu({ onDone, visibleCentre }: { onDone: () => void; visibleCentre: () => { x: number; y: number } }) {
   const add = useEditorStore((s) => s.addElements);
-  const make = (shape: ShapeElement["shape"]) => {
-    const c = visibleCentre();
-    const w = shape === "line" ? 600 : 360;
-    const h = shape === "line" ? 12 : 360;
-    const el: ShapeElement = {
-      kind: "shape",
-      id: uid(),
-      shape,
-      box: { x: c.x - w / 2, y: c.y - h / 2, w, h, rotation: 0 },
-      ...(shape === "line" ? { stroke: { width: 6, color: "#ffffff" } } : { fill: "#e0457b" }),
-    };
-    add([el]);
-    onDone();
-  };
   return (
     <DropUp title="Add shape" onClose={onDone}>
-      <div className="menu-tools">
-        <Tool icon={Square} label="Rectangle" onClick={() => make("rect")} />
-        <Tool icon={Circle} label="Ellipse" onClick={() => make("ellipse")} />
-        <Tool icon={Minus} label="Line" onClick={() => make("line")} />
+      <div className="menu-tools shape-picks">
+        {NEW_SHAPES.map(({ label, icon, w, h, make }) => (
+          <Tool
+            key={label}
+            icon={icon}
+            label={label}
+            onClick={() => {
+              const c = visibleCentre();
+              const box = { x: Math.round(c.x - w / 2), y: Math.round(c.y - h / 2), w, h, rotation: 0 };
+              add([{ kind: "shape", id: uid(), shape: "rect", fill: SHAPE_FILL, box, ...make(w, h) }]);
+              onDone();
+            }}
+          />
+        ))}
       </div>
     </DropUp>
   );
 }
 
-function BackgroundMenu({ onDone }: { onDone: () => void }) {
+function BackgroundMenu({ onDone, picker, showPicker, toSwatches }: {
+  onDone: () => void;
+  picker: boolean;
+  showPicker: () => void;
+  toSwatches: () => void;
+}) {
   const bg = useEditorStore((s) => s.doc.background);
   const setBackground = useEditorStore((s) => s.setBackground);
-  const [custom, setCustom] = useState(false);
   const current = BACKGROUNDS.find((b) => cssBackground(b.bg) === cssBackground(bg));
-  if (custom) {
+  if (picker) {
     return (
       <DropUp title="Background colour" onClose={onDone}>
         <ColourPicker
           value={bg.type === "solid" ? bg.color : "#000000"}
           onPick={(color) => setBackground({ type: "solid", color })}
-          onDone={() => setCustom(false)}
+          onCancel={toSwatches}
         />
       </DropUp>
     );
@@ -536,7 +652,7 @@ function BackgroundMenu({ onDone }: { onDone: () => void }) {
             <span>{b.label}</span>
           </button>
         ))}
-        <button className={`bg-chip bg-custom${current ? "" : " on"}`} role="radio" aria-checked={!current} onClick={() => setCustom(true)}>
+        <button className={`bg-chip bg-custom${current ? "" : " on"}`} role="radio" aria-checked={!current} onClick={showPicker}>
           <span>Custom</span>
         </button>
       </div>

@@ -118,25 +118,25 @@ type Element =
       cornerRadius?: number; svgPath?: string;            // rpx
       border?: { width: number; color: string };
       shadow?: { blur: number; offsetY: number; color: string };
-      look?: "film" }                                     // §5.7
+      look?: PhotoLook, stamp?: true, leak?: number }      // §5.7
   | { kind: "photo"; id: string; box: Box;                // freeform photo, placed directly
       blobId: string;
       fit: { zoom: number; offsetX: number; offsetY: number; rotation: number }; // same as a frame fill: the box is the crop window
       cornerRadius?: number;
       border?: { width: number; color: string };
       shadow?: { blur: number; offsetY: number; color: string };
-      look?: "film" }
+      look?: PhotoLook, stamp?: true, leak?: number, takenAt?: number }
   | { kind: "text"; id: string; box: Box; text: string;
       font: FontRef; size: number;                        // rpx
       color: string; align: "left" | "center" | "right";
       letterSpacing?: number; lineHeight?: number }       // rpx, multiplier
   | { kind: "sticker"; id: string; box: Box; asset: AssetRef; opacity?: number }
-  | { kind: "shape"; id: string; box: Box; shape: "rect" | "ellipse" | "line" | "path";
+  | { kind: "shape"; id: string; box: Box; shape: "rect" | "ellipse" | "line" | "path";   // cornerRadius on a rect; outline: "arch"
       svgPath?: string;                                   // the outline of a "path", rpx
       fill?: string; stroke?: { width: number; color: string } };
 ```
 
-A `photo` element is only used in projects. Saving a project as a template turns each `photo` into an empty `photoFrame` with the same box.
+A `photo` element is only used in projects. Saving a project as a template turns each `photo` into an empty `photoFrame` with the same box, as does a shape that holds one; a shape with no photo stays the shape it is. The photos you choose to keep are listed by frame in `kept`. Nothing saved keeps `added`: it is all the template's own.
 
 ### Project
 
@@ -167,14 +167,15 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 ## 5. Screens and features
 
 ### 5.1 Home
-- Opens on templates: three real ones in a strip that runs off the screen, and **All 12** for the rest. Then **Make your own**, and your projects two across (thumbnails from IndexedDB). The **⋯** on a project renames, duplicates or deletes it.
+- Opens on templates: three real ones in a strip that runs off the screen, and **All 16** for the rest. Then **Make your own**, and your projects two across (thumbnails from IndexedDB). The **⋯** on a project renames, duplicates or deletes it.
 - One quiet list at the end: back up (with the date of the last one), restore, "How it works" and "How it was built". The guide is linked at the top.
 
 - **"How this app works"** (`/how-it-works`, loaded only when opened): an overview and six flows drawn with React Flow, laid out as a carousel, one slide per flow. It uses the editor's tray, tools, menu and colours. The content is in `src/diagram/flows.ts`; a test fails if a file it names is moved or an arrow loses an end.
-- **Guide and article** (`/docs/guide`, `/docs/story`): written in Markdown in `content/`, turned into HTML at build time by `packages/docs-reader` (made to be reused in other projects), and shown in its reader, with callouts and an outline that follows the scroll. `scripts/shoot-docs.cjs` retakes the pictures.
+- **Guide and article** (`/docs/guide`, `/docs/story`): written in Markdown in `content/`, turned into HTML at build time by `packages/docs-reader` (made to be reused in other projects), and shown in its reader, with callouts and an outline that follows the scroll. The story page is the **development diary**: one `timeline` block in `content/story.md`, drawn by `src/diary/` (big points open full screen, the rest unfold in place). Its pictures are in `public/docs/diary/`, with 168 px copies in `thumb/`. `scripts/shoot-docs.cjs` retakes the pictures.
 
 ### 5.2 Template picker
-- Each card shows the whole carousel, with slide breaks as ticks below it, and opens on a tap. One-slide templates sit two across; your own come first.
+- Each card shows the whole carousel, with slide breaks as ticks below it, and opens on a tap. One-slide templates sit two across.
+- **Yours** comes first, under its own heading: your saved templates, with dashed slide lines. **⋯** on one renames it, sends it as a file or deletes it (asked first), and **Open a template file** takes one in.
 - One row of filters: slide count, Film, Yours. Search (behind its icon) finds names, tags and shapes.
 - The home screen shows three of them as ready-made pictures (`src/app/featured/`, redrawn by `scripts/shoot-featured.cjs`), so it never loads the canvas code.
 - A saved carousel too long to show whole keeps a readable height and scrolls sideways.
@@ -183,17 +184,17 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 - **Large-stage pattern:** the Konva stage is the size of the screen, and scrolling moves the scene. The stage is never as wide as the whole canvas. `Konva.pixelRatio` is capped at 2, which keeps memory in check on mid-range Android phones.
 - **Slide divider guides** (dashed lines) and slide numbers.
 - **Seam warning:** highlight text, and faces in photos (later), that a slide boundary cuts through. Photos and frames crossing seams are expected and not flagged.
-- **Template mode:** tap an empty frame to pick a photo. Auto-fill: pick N photos and they fill the frames in order. Inside a frame: drag to pan, pinch to zoom, two-finger rotate. **Reset** is in Adjust. **Swap** in the tray, then a tap on another frame, exchanges two photos or moves one to an empty frame.
+- **Template mode:** tap an empty frame to pick a photo. Auto-fill: pick N photos and they fill the frames in order. Inside a frame: drag to pan, pinch to zoom, two-finger rotate. **Reset** is in Crop. **Swap** in the tray, then a tap on another frame, exchanges two photos or moves one to an empty frame.
 - **Freeform mode ("make your own"):**
   - Start: choose slide count, aspect, and background (**Black**, **White**, any colour, gradient or image).
   - "Add photos": pick several, and they land one per slide from the slide on screen, at a sensible size. A single photo is selected; several are not.
   - Each photo: move, resize, rotate (Konva `Transformer`), crop, border, shadow, duplicate, delete. Crop mode reuses the frame gesture code: the box is the crop window, and you pan, pinch or scroll the photo inside it (double-click or the Crop button to enter, Done or Esc to leave).
-  - Add text, stickers and shapes (lines, rectangles, ellipses).
+  - Add text, stickers and shapes (lines, rectangles, rounded rectangles, ovals, arches).
   - Snap to slide edges and centres, and to other elements' edges.
 - Both modes: forward and back (past the next item it overlaps), add or remove slides, change background.
 - **Phone first:** a bottom bar of icon-over-label tools (Lucide icons, 56 px tall, thumb-reachable), with undo, zoom and Done above it and Slides, Settings and Export below. Resizing **keeps the aspect ratio by default** (corner handles only); a Ratio lock toggle frees it. Two-finger pinch on the selected element resizes and rotates it. Handles have 44 px touch targets. While typing, the page shrinks above the keyboard (`interactive-widget=resizes-content`) and the canvas moves just enough to keep the text in view.
-- **Drop-up panels** rise from the bottom bar and keep the edited element in view above them. Your zoom and place stay as they are while you style or type text; the canvas moves only when the text would be covered, and goes back afterwards: **Colour** (seven greys, six solid colours, colours from the photos; **+** opens a picker inside the menu, with recent colours and a hex field, so the canvas stays in view), **Text style** (font, weight, italic, size, line height, letter spacing, alignment) and **Crop** (shape presets Original/1:1/4:5/3:4/16:9/9:16, zoom and straighten sliders). While cropping, the whole photo shows dimmed outside the crop window and the view zooms to the photo. Each slider drag is one undo step.
-- **Canvas zoom:** 100% (the fitted slide) to 300%, about the detail of a 2× export. **The selection decides what a pinch does:** with something selected it edits that, wherever the fingers are; otherwise it zooms and moves the canvas. A **Zoom / Fit** button in the tray goes to the selection and back, and **Done** lets go of it. Ctrl + scroll on desktop. The zoom is kept through selecting, editing, undo, panels and typing, and resets when a project opens.
+- **Drop-up panels** rise from the bottom bar and keep the edited element in view above them. Your zoom and place stay as they are while you style or type text; the canvas moves only when the text would be covered, and goes back afterwards: **Colour** (seven greys, six solid colours, colours from the photos; **+** opens a picker inside the menu, with recent colours and a hex field, so the canvas stays in view; the bar's Done keeps the colour, Cancel puts the old one back and pressing the tool again returns to the swatches), **Text style** (font, weight, italic, size, line height, letter spacing, alignment) and **Crop** (shape presets Original/1:1/4:5/3:4/16:9/9:16, zoom and straighten sliders). While cropping, the whole photo shows dimmed outside the crop window and the view zooms to the photo. Each slider drag is one undo step.
+- **Canvas zoom:** 100% (the fitted slide) to 300%, about the detail of a 2× export. **The selection decides what a pinch does:** with something selected it edits that, wherever the fingers are (something you added to a template: only with a finger on it); otherwise it zooms and moves the canvas. A **Zoom / Fit** button in the tray goes to the selection and back, and **Done** lets go of it. Ctrl + scroll on desktop. The zoom is kept through selecting, editing, undo, panels and typing, and resets when a project opens.
 - **Staying level** (`src/canvas/turning.ts`): a pinch does not rotate anything until the fingers have turned 6°. After that a grid and the angle show, and it catches with a buzz within 3° of level or a quarter turn. The same for photos in frames, crop mode and whole items. The Straighten slider catches within 1°; arrow keys and typed numbers do not catch. `scripts/check-level.cjs` checks it with real touches.
 - **Undo/redo:** one step per gesture (a whole pinch or drag is one step, not one per frame), and one for photos picked together. Undo history stores blob IDs only, never photo data.
 - **Preview mode:** a mock Instagram post with swipe and dot indicators.
@@ -201,16 +202,20 @@ Templates and projects are loaded through `migrate(json)`, which upgrades older 
 ### 5.4 Template editor
 - Same canvas, placing empty **photo frames** plus text, stickers and shapes. Snap to slide edges, centres and a grid.
 - Save as template. Import and export template JSON, so templates live in this repo under `/templates/*.json` and ship with the app.
-- "Save as template" from any project, including freeform: photos become empty frames.
+- "Save as template" from any project, including freeform: a sheet shows the carousel with your photos faint, and tapping one keeps it. The name is filled in. From a carousel made with one of your templates, **Save as new** comes first and **Replace** second.
+- Kept photos are ordinary stored photos. The clean-up counts them, in a transaction that includes the templates, and backups hold them.
+- **Template files** (`src/storage/templateFile.ts`): JSON with the kept photos inside, named `.txt` and typed `text/plain`, because Android's share sheet turns `.json` away. It leaves out when a photo was taken, its date stamp, and all hidden data in the picture (`src/photos/imageBytes.ts`). An opened file is treated as hostile: its size is checked before it is read, each picture's size before it is decoded, only known fields with bounded values are copied, everything gets new ids, and nothing is stored until **Add to Templates**. Limits for the whole template keep a phone from stalling on it (200 items, 20k characters of text, 24k of drawn outlines, 50 shadows, 50 film looks on kept photos, borders of 50, and a sum of these); the same ones are applied before sending.
 
 ### 5.5 Export
-- **Resolution: 2× (2160 px wide) by default**, or 1× (1080 px).
-- **Any slides:** every slide starts ticked; untick the ones to leave out. File names keep each slide's own number.
-- **Two steps.** Web Share only works straight after a tap, and rendering takes time:
-  1. **"Render"** renders the slides one at a time into JPEG blobs (quality 0.92), with a progress bar.
-  2. Then pick one:
-     - **"Download all":** saves `name-01.jpg … name-NN.jpg` to Downloads, where they appear in Google Photos and Gallery. On desktop, a single .zip.
-     - **"Share":** `navigator.share({ files })` opens the Android share sheet, for example to Instagram. Check that `navigator.canShare({ files })` is true first. If one share fails, send batches of up to 10.
+- **Export opens a preview**, full screen: the slides swipe in a plain post frame of our own, with a counter and dots. Drawing the slides starts at once (never before), one at a time into JPEG blobs (quality 0.92).
+- **Share and Save are one tap.** The row above them picks the slides: all, the one on screen, or a chosen few. File names keep each slide's own number.
+  - **Share:** `navigator.share({ files })` opens the Android share sheet. Without file sharing there is no Share button. More than 10 slides go in batches of 10 (`SHARE_LIMIT`, from a search excerpt, not checked on a phone), and Save is then the main button.
+  - **Save:** `name-01.jpg … name-NN.jpg` to Downloads, where they appear in Google Photos and Gallery. Options has a single .zip.
+- **A tap before the slides are ready** shows "Preparing 2/3" and runs when they are. Web Share only works a few seconds after a tap, so if that has passed the button reads "Share now".
+- **Resolution: 2× (2160 px wide) by default**, or 1× (1080 px), under Options and remembered.
+- One save runs at a time, counted on the button. Closing the preview lets it finish.
+- Finished slides are kept until the project is edited or the editor is left, so reopening is instant. Closing the preview stops the drawing.
+- **Edge warnings**, one at a time, with **Fix** (back to the item, with the warning shown again) and **Keep it** (saved with the project; moving the item brings it back). They never block Share or Save. In slide units (1080 wide): a word cut by a seam by more than 4 on both sides; a text line under 16 from a slide edge; a level shape or photo poking 1–24 over a seam; a photo stopping 1–15 short of an edge, on a side of its outline that is straight (never an oval, nor an arch's rounded top). Text of size 300 or more is lettering, and exempt. No bundled template warns.
 - File names carry the project name and the time of the download, so they never repeat (Chrome on Android stops on a repeated name). They are zero-padded and numbered, so they sort in slide order when picked in Instagram.
 - Optional (not built yet): the full panorama as one PNG.
 
@@ -235,7 +240,7 @@ All text fonts come from the [Google Fonts](https://fonts.google.com) library, t
 - Before rendering a project (editor or export), load every `FontRef` in it, then check with `document.fonts.check(...)`. `document.fonts.load()` resolves with an empty array, not an error, when a font is missing, so its result can't be trusted on its own.
 - If a font is unavailable (offline and never downloaded), draw a fallback font and show a warning icon on the text node.
 
-**Font picker UI:** each name is shown in its own typeface, loaded as its row scrolls into view (the bundled files are local, so no preview images are needed). Filter by category. Recently used fonts stay at the top. Weight and italic toggles show only what the family offers.
+**Font picker UI:** two rows of tiles that scroll sideways as one, each just the font's name in its own typeface and as wide as the name. Widths come from `src/fonts/nameWidths.ts` (made by `scripts/measure-font-names.cjs`; run it after adding a font), so no tile moves when a face arrives, and faces load only as tiles come near view. Filter by category. Under All, recently used fonts come first; the chosen one starts in view. A screen under 500 px tall (a sideways phone) gets one row, and a mouse wheel scrolls the rows sideways. Weight and italic toggles show only what the family offers.
 
 ### 5.7 Visual design: light and dark, one tray (M8)
 
@@ -264,24 +269,39 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
 [‹ Film reel                       ]   top: Back and the title only
 [          live canvas             ]   lifts so the selection stays above an open menu
 [ menu (only when open)            ]   no title, no X; ≤ 30 % of the screen
-[ ↶ ↷ ⌕                     ✓ Done ]   history, zoom (Layers next), and Done while something is selected
+[ ↶ ↷ ⌕                     ✓ Done ]   history, zoom, Layers, and Done while something is selected
 [ Edit  Font [Style] Colour  More  ]   the dock: never more than 5 tools, never scrolls
 [ Slides 1/3  |  Settings  | Export]   the project: always the same, always here
 ```
 
 - Three bars with one job each, on one surface with thin inset lines between them, about 160 px in all. The dock button whose menu is open keeps a grey background. Tap it again, or swipe the handle down, to close.
-- Template photos: Adjust (with Reset), Film, Replace, Swap, Remove. After taking film off one photo, the row above offers it for the rest.
-- Text: Edit, Font, Style, Colour, More. Font has the list with a check on the chosen face, and the weights as a segmented control plus italic. Style has size, line height, spacing and alignment. Colour has two rows of colours ending in a picker for any other, then colours taken from the project's photos, then recent ones.
-- Photos: Crop, Film, Ratio, Border, More. Shapes: Colour, Ratio, More. More holds the rarer actions in one row: Shadow and Rounded (photos), Forward, Back, Duplicate, Delete.
-- **Slides** has small pictures of every slide: tap one to go to it, add one at the end, or remove the last. **Settings** has light or dark, Save as template and the performance overlay. Both, and Export, wait while you type, crop or swap; while typing on a phone the bar makes room for the keyboard, and the canvas keeps its place.
+- Template photos: Crop (with Reset), Film, Replace, Swap, Remove. Film opens the looks, the date stamp and "Use on all".
+- While a tool's menu (or cropping) is open the project bar is hidden and the other two bars slide down; it stays for Slides, Settings and Layers. The canvas doesn't move for it. A second tap on the same spot within 400 ms of the bars moving (for a menu or the keyboard) is ignored (`src/editor/strayTap.ts`).
+- Text boxes under 64 px tall on screen drop their corner handles; the side and turn handles stay (`src/canvas/textHandles.ts`).
+- Text: Edit, Font, Style, Colour, More. Font has two rows of names with a ring on the chosen one, and the weights as a segmented control plus italic. Style has size, line height, spacing and alignment. Colour has two rows of colours ending in a picker for any other, then colours taken from the project's photos, then recent ones.
+- Photos: Crop, Film, Ratio, Border, More (a photo added to a template has Replace there, and Ratio in More). Shapes: Photo, Colour, Ratio, More (a line: Colour, More). Filled shapes: Crop, Film, Replace, Border, More. More holds the rarer actions, on two rows when there are more than five: Shadow, Rounded, Border, Swap, Remove, Forward, Back, Duplicate, Delete, as they apply.
+- **Additions to templates** (`src/model/shapes.ts`): `added: true` on an element marks what you put into a template. `isFree` (mode "freeform", or `added`) decides whether an item moves. A template's own pieces never do; its lettering can still be restyled or deleted. In a template an addition is draggable only while selected, so a swipe over it scrolls. With nothing selected the tools are Photos (with the number of empty frames), Text, Shape, Background; Photos fills empty frames in reading order, then puts the rest on top of the slide on screen: smaller (454 wide, 0.42 of its height at most), each 56 further on, five to a slide before the next, and a full slide starts the next five elsewhere. Tapping an empty shape you added selects it; its Photo tool fills it. An empty frame opens the picker. A selected one can be dragged from behind a template piece, and only a pinch with a finger on it resizes it; elsewhere it zooms. A moved or resized box keeps its middle on the canvas (both modes). A date stamp keeps inside the photo's border.
+- **Photos in shapes:** a rect, rounded rect, oval or arch with a photo is a `photoFrame` of that outline in either mode, remembering the shape's colour in `paint`; taking the photo out turns it back. An arch stores `outline: "arch"` and its `svgPath` is drawn again when resized. All these fields are optional; older builds ignore them (additions look fixed there, and an empty rounded shape square).
+- **Slides** has small pictures of every slide: tap one to go to it, add one at the end, or remove the last. **Settings** has light or dark, Save as template and the performance overlay. Both, and Export, wait while you type or swap (cropping hides them); while typing on a phone the bar makes room for the keyboard, and the canvas keeps its place.
 - **Done** is one button in one corner. It ends typing, then the crop, then the selection. It is a quiet tint, at least 8 px clear of the tools below it (Remove is one of them). Only Back and the title are at the top.
-- Next: **Layers**, an icon beside Zoom. It lists what is on the slide in view, front first; tap to select, drag to reorder in your own layouts.
+- **Layers** (`src/editor/LayersPanel.tsx`), an icon beside Zoom: a drop-up listing what is on one slide, front first, with a small picture and a name. Tap a row to select, even an item hidden under another. In your own layouts, drag a row's grip, or use the arrows on the selected row (or the arrow keys on a grip); a move is one undo step. There is no hide, lock or duplicate. In a template the button appears once something is added; the list holds additions and frames, not the template's lettering, and only additions can be reordered (`canReorder` in `src/editor/layers.ts`). They can go between the template's own pieces; moved to the front of the list, over all of them.
+  - The slide listed is pinned when the panel opens and changes only when you swipe the canvas. The canvas moves only to bring a chosen item out from under the panel, and a fitted view goes back when it closes, unless you have moved or zoomed it yourself since. Selecting and editing never move the view on their own.
+  - The order is one list for the whole canvas, so only the moved item changes place: just in front of the row it passed going forward, just behind going back. No other pair changes, on any slide.
+  - The panel sits beside the tray rather than in it, so it survives the tray changing with the selection. Opening a dock menu closes it, and the reverse; it steps aside while typing, cropping or swapping. `scripts/check-layers.cjs` checks it with real touches.
 - **Back and Escape** close the open menu, crop or typing before anything else (`src/ui/useCloseRequest.ts`, CloseWatcher).
 - Reach is tested: `scripts/check-tray.cjs` asserts in a real browser that every control in every menu, and the bottom bar, sit in the bottom 45 % of a Pixel 7 screen, in both themes, along with undo, the Slides menu, the slide indicator, Done and the theme switch.
 
-**Motion and feel.** Menus rise on a short spring and follow the finger when dragged down. A light haptic tick on every dock tap and when an element snaps to a guide. Export still fans the slides out once. Everything respects `prefers-reduced-motion`.
+**Motion and feel.** Menus rise on a short spring and follow the finger when dragged down. A light haptic tick on every dock tap and when an element snaps to a guide. Everything respects `prefers-reduced-motion`.
 
-**One look, not an editor.** Photos have a single on/off film look: teal shadows, cream highlights, crisp edges, a slight red and blue fringe, grain, dust and soft corners. It is a property of the frame (`look: "film"`), so resetting or replacing a photo keeps it and the stored photo never changes. The colour part runs in the image worker, once per photo, and is cached beside the preview. Grain, dust and corners are drawn in rpx, so preview and export match. `scripts/check-film.cjs` checks the switch, the exports and the template previews in a real browser.
+**Looks, not an editor.** The menu offers Off, Reel, Flash, Sunburn and Home movie, chosen from live thumbnails in the Film drop-up. A project stores only a look's name. From the next release **a name draws the same for ever** and a new version of a look gets a new name. Stored now: `reel`, `flash`, `sunburn` and `movie`, the menu's four, and `film`, the first Reel, the one look released before these. `film` still draws as it did (`src/photos/film.test.ts` and `oldLooks.test.ts` hold its pixels) and shows as Reel; tapping Reel moves the photo to `reel`, one undo step. A name this version doesn't know draws the plain photo. The names are listed once, in `src/photos/looks.ts`. A look belongs to the frame, so resetting or replacing a photo keeps it, and the stored photo never changes. **Date stamp** is a separate switch (`stamp: true`) in our own segment digits; **Use on all**, shown when other photos differ, copies the look and stamp to every photo in one undo step. There are no sliders.
+
+- **Pixels** (image worker, once per photo and look, cached beside the preview): sharpen or soften and a slight fringe; a little halation, in linear light, from the brightest parts only and in red more than green; then the colour from a 17-point table derived from a model of real film (`src/photos/tableLook.ts`, `src/photos/tables/`, CC BY-SA 4.0, made by `scripts/bake-film-tables.mjs`). Tables are fetched when a look is first used and precached for offline. `film` keeps its own curves (`film.ts`).
+- **Over the frame** (`src/canvas/overlays.ts`, in rpx, so preview and export match): grain in soft coloured clumps with the "overlay" blend, which weights the mid tones and leaves pure black and white alone; Flash's oval fall-off with "soft light"; light leaks seeded by element id, photo id and `leak`; the gate, not on circles or drawn outlines; and the stamp, which these looks put under their grain, as film would (`film` has it on top). The stamp never crosses a cut between slides: it takes the nearest free spot on either side, then gets smaller, and is left off a frame with no room for readable digits (under 18 rpx); the Film drop-up then says so, and the choice is kept. A look not made yet, or one that failed, draws none of this but the stamp: the photo stays plain. On circles and drawn outlines it sits inside the shape near the lower edge.
+- **The date** (`takenAt`) is the EXIF capture date, else the file's date, else today. `src/photos/exifDate.ts` is a small bounds-checked reader of that one field; nothing else in EXIF is read or kept. It holds clock time as if it were UTC, so the date never moves with the time zone.
+- **Panning:** a frame with a look or a stamp is kept as one bitmap while nothing about it changes, on the slide in view and its neighbours (`src/canvas/useFrameCache.ts`), and made again when the stage's scale settles. A kept bitmap is resampled, so Reel frames use one only while the canvas moves, and are drawn exactly at rest.
+- **Making looks** (`src/photos/photoCache.ts`): one at a time, the slide in view first; one that nothing shows any more is dropped, and a failed one is tried again when tapped. Previews are freed only after the step that stopped using them.
+
+`scripts/check-film.cjs` checks the drop-up, undo, the date, that the editor and the export match across a seam, and the template previews in a real browser.
 
 **Other photo editing is out of scope.** Instagram's own editor and its Edits app already cover filters, adjustments and colour grading for carousels, for free. This app does the part they don't: layouts that run across the seams, templates, and text, with no ads and the photos never leaving the phone.
 
@@ -316,7 +336,7 @@ The canvas draws selection and seam markers in one cobalt (`#3D5AFE`) in both mo
    - Call `navigator.storage.persist()`. Installed PWAs are usually granted it on Chrome.
    - Chrome can still clear data under storage pressure, and clearing site data or uninstalling deletes everything.
    - So **"Back up everything" (a .zip of JSON and photo blobs) and "Restore a backup" arrive with persistence (M2), not at the end.**
-   - **Photo cleanup:** when the home screen opens, and after deleting a project, photos that no project refers to are deleted. Open editors (whose undo history may still need a photo) and running imports hold a shared Web Lock, in any tab, and cleanup is skipped while one does. This mark-and-sweep is simpler than reference counts and just as safe.
+   - **Photo cleanup:** when the home screen opens, and after deleting a project, photos that no project, draft or saved template refers to are deleted. Open editors (whose undo history may still need a photo) and running imports hold a shared Web Lock, in any tab, and cleanup is skipped while one does. This mark-and-sweep is simpler than reference counts and just as safe.
 
 ---
 
@@ -368,7 +388,7 @@ The app should feel instant on a **mid-range Android phone** (Pixel 6a / Galaxy 
 - **No React re-render per pointer move.** Gestures update Konva nodes directly. The result is committed to the Zustand store **once, at gesture end**, which is also the single undo step. Components subscribe with narrow selectors (per element), so editing one element doesn't re-render the rest.
 - **Cheap drawing settings:** `listening(false)` on non-interactive nodes (guides, backgrounds), `perfectDrawEnabled(false)`, `shadowForStrokeEnabled(false)`, `batchDraw()` instead of `draw()`.
 - **Caching:** nodes with shadows or complex clip paths are `cache()`d into a bitmap and re-cached only when they change.
-- **The film look** is coloured once per photo in the image worker and cached, so drawing it costs no more than any other photo (§5.7).
+- **Film looks** are coloured once per photo in the image worker and cached. The blend modes drawn over them are slow to repeat on every step of a swipe, so finished frames are kept as bitmaps (§5.7).
 - **Pixel ratio:** capped at 2 (§5.3). A canvas pinch moves the stage directly and tells React once, when it ends; hit testing is off meanwhile.
 
 ### 7.5 Export
@@ -419,7 +439,7 @@ The README's [Where things are](README.md#where-things-are) lists the folders an
 | **M4** ✅ | Make your own | Freeform mode: black/white/colour background, free photos (move, resize, rotate, crop), shapes, snapping. |
 | **M5** ✅ | Text | Text tool, the bundled Google Fonts set (loaded on demand), font picker (names in their own face), wrap-once text. |
 | **M6** ✅ | Templates | Hand-write 5 templates in JSON. Picker with filters. "Save as template" (photos become frames). |
-| **M7** ✅ | Design refresh: "Studio" | The first visual language (replaced in M8): graphite wall, frosted floating dock and sheets, champagne accent, Instrument Sans and Serif, swipe-to-close sheets, haptics, the export fan-out. Old and new screenshots reviewed side by side. |
+| **M7** ✅ | Design refresh: "Studio" | The first visual language (replaced in M8): graphite wall, frosted floating dock and sheets, champagne accent, Instrument Sans and Serif, swipe-to-close sheets, haptics, the export fan-out (since replaced by the preview). Old and new screenshots reviewed side by side. |
 | **M8** ✅ | Menus in thumb reach, light and dark | §5.7: the tray (undo, slide indicator, a five-tool dock), menus joined to their tab with no title bars, Font, Style, Colour and More reworked, colours from your photos, Hanken Grotesk, light and dark themes following the phone with a manual switch. A browser check covers reach, tabs, menus and both themes. |
 | **M9** | Template editor and full font library | Place frames with snapping. Import/export JSON. Fontsource search with fonts downloaded to IndexedDB on first use. |
 | **M10** | Polish | Instagram preview mode, seam warnings, custom gradients and stickers. Grow the library to 15–20 templates. (Photo filters dropped: see the end of §5.7.) |
@@ -439,11 +459,11 @@ Every milestone ends with a performance check against the budgets in §7.1, on t
 
 ## 11. Starter template ideas (originals to design)
 
-These were the first ideas. The library was redone in December 2026 around the photos themselves: 12 layouts, three of them film, with sample photos in the picker (`src/render/samplePhotos.ts`, credits in `templates/samples/README.md` and at the end of the guide).
+These were the first ideas. The library was redone in December 2026 around the photos themselves (16 layouts, four of them on film), with sample photos in the picker (`src/render/samplePhotos.ts`, credits in `templates/samples/README.md` and at the end of the guide).
 
 1. **Film strip:** 3 slides, a run of equal frames with a black border and sprocket-hole stickers.
 2. **Hero spill:** 2 slides, one large photo crossing the seam plus 2 small photos on slide 2.
-3. **Staggered polaroids:** 4 slides, rotated white-bordered frames placed across each seam.
+3. **Staggered instant prints:** 4 slides, rotated white-bordered frames placed across each seam.
 4. **Panorama + caption:** 3 slides, one full-bleed photo with a title in the middle of slide 1.
 5. **Grid diary:** 5 slides, a 2×3 grid on each slide with date text.
 6. **Circle spotlight:** 2 slides, a big circular frame centred on the seam.
@@ -458,7 +478,7 @@ These were the first ideas. The library was redone in December 2026 around the p
 | Coordinates normalized to the whole canvas broke when slides were added, and distorted shapes | One uniform unit (rpx on a 1080-wide slide). Adding a slide just widens the canvas (§4) |
 | The editor stage could exhaust memory | Large-stage pattern, `pixelRatio` cap of 2 (§5.3) |
 | Decoding full-size photos at export could crash | Decode per slide, only overlapping photos, at the needed size, then `close()` (§6.2) |
-| Share fails after a long render | Two-step export: Render, then Download or Share (§5.5) |
+| Share fails after a long render | Drawing starts with the preview; a tap that has aged asks for one more (§5.5) |
 | No saving until M4 risked losing work | Autosave, backup and undo moved to M1–M2 (§9) |
 | The rotated cover clamp was underspecified | Formula and corner-based clamp (§6.3) |
 | Text could wrap differently in the export | Wrap once at reference size, then scale (§6.6) |

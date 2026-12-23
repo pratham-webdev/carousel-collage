@@ -4,7 +4,7 @@ import { ensureFonts, fontsIn } from "../fonts/loadFonts";
 import { SLIDE_W } from "../model/geometry";
 import { coverScale } from "../model/photoFit";
 import type { PhotoFill, Template } from "../model/types";
-import { isFilmId, photoIdOf } from "../photos/film";
+import { lookOfId, photoIdOf } from "../photos/looks";
 import { imageWorker } from "../photos/imageWorker";
 import { db } from "../storage/db";
 import {
@@ -20,6 +20,8 @@ export type ExportOptions = {
   slideWidthPx: number;
   quality?: number;
   onProgress?: (done: number, total: number) => void;
+  /** Each slide as soon as it is encoded. */
+  onSlide?: (slide: ExportedSlide) => void;
   signal?: AbortSignal;
 };
 
@@ -46,7 +48,7 @@ export const allSlides = (doc: Template) => Array.from({ length: doc.slideCount 
  * A missing photo or font doesn't stop the export; the result says so.
  */
 export async function exportSlides(opts: ExportOptions): Promise<ExportResult> {
-  const { doc, fills, slides = allSlides(opts.doc), slideWidthPx, quality = 0.92, onProgress, signal } = opts;
+  const { doc, fills, slides = allSlides(opts.doc), slideWidthPx, quality = 0.92, onProgress, onSlide, signal } = opts;
   const pxPerRpx = slideWidthPx / SLIDE_W;
   const out: ExportedSlide[] = [];
   const slidesMissingPhotos: number[] = [];
@@ -65,6 +67,7 @@ export async function exportSlides(opts: ExportOptions): Promise<ExportResult> {
       const canvas = await renderSlide({ doc, fills, images, slide: i, slideWidthPx });
       try {
         out.push({ index: i, blob: await canvasToBlob(canvas, "image/jpeg", quality) });
+        onSlide?.(out[out.length - 1]);
       } finally {
         releaseCanvas(canvas);
       }
@@ -150,7 +153,8 @@ async function decodeForSlide(
     }
     try {
       const bitmap = await createImageBitmap(source, options);
-      images.set(id, isFilmId(id) ? await imageWorker().film(transfer(bitmap, [bitmap])) : bitmap);
+      const look = lookOfId(id);
+      images.set(id, look ? await imageWorker().look(transfer(bitmap, [bitmap]), look) : bitmap);
     } catch (err) {
       console.error(`Photo ${id} couldn't be decoded`, err);
       missing = true;

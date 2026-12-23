@@ -39,3 +39,53 @@ describe("layoutNewPhotos", () => {
     expect(els[3].box.x).toBe(els[0].box.x + 48);
   });
 });
+
+describe("extra photos in a template", () => {
+  const extras = (n: number, from = 1, elements: Template["elements"] = []) =>
+    layoutNewPhotos(doc(elements), Array.from({ length: n }, (_, i) => ({ blobId: `p${i}`, width: 3000, height: 4000 })), from, "template");
+  const slideOf = (el: { box: { x: number; w: number } }) => Math.floor((el.box.x + el.box.w / 2) / 1080);
+  const inside = (el: { box: { x: number; y: number; w: number; h: number } }) =>
+    el.box.x >= slideOf(el) * 1080 && el.box.x + el.box.w <= (slideOf(el) + 1) * 1080 && el.box.y >= 0 && el.box.y + el.box.h <= 1350;
+
+  it("fit within 454 wide and 0.42 of the slide's height, keeping their shape", () => {
+    const [tall] = extras(1);
+    expect(tall.box.h).toBeLessThanOrEqual(1350 * 0.42 + 0.5);
+    expect(tall.box.w / tall.box.h).toBeCloseTo(3 / 4, 2);
+    const [wide] = layoutNewPhotos(doc(), [{ blobId: "w", width: 4000, height: 1000 }], 0, "template");
+    expect(wide.box.w).toBe(454);
+  });
+
+  it("go on the slide in view, each 56 further on", () => {
+    const [a, b, c] = extras(3);
+    expect([a, b, c].map(slideOf)).toEqual([1, 1, 1]);
+    expect([b.box.x - a.box.x, b.box.y - a.box.y, c.box.x - b.box.x]).toEqual([56, 56, 56]);
+  });
+
+  it("carry on to the next slides after five, then start a new round elsewhere", () => {
+    const els = extras(17);
+    expect(els.map(slideOf)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 1, 1]);
+    expect(els[5].box.x - 1080).toBe(els[0].box.x);
+    expect(els[15].box.x).toBeLessThan(els[0].box.x);
+    expect(els.every(inside)).toBe(true);
+  });
+
+  it.each([[3000, 4000], [4000, 3000], [3000, 3000], [2250, 4000]])("leaves a part of each in sight, even twenty on one slide (%i×%i)", (width, height) => {
+    const els = layoutNewPhotos({ ...doc(), slideCount: 1 }, Array.from({ length: 20 }, (_, i) => ({ blobId: `p${i}`, width, height })), 0, "template");
+    expect(els.every(inside)).toBe(true);
+    const seen = els.map(() => 0);
+    for (let y = 2; y < 1350; y += 4) {
+      for (let x = 2; x < 1080; x += 4) {
+        const top = els.findLastIndex(({ box: b }) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+        if (top >= 0) seen[top] += 16;
+      }
+    }
+    expect(Math.min(...seen)).toBeGreaterThan(48 * 48);
+  });
+
+  it("count the ones already there, and no template frames", () => {
+    const frame = { kind: "photoFrame" as const, id: "f", shape: "rect" as const, box: { x: 1080, y: 0, w: 1080, h: 1350, rotation: 0 } };
+    const [first] = extras(1, 1, [frame]);
+    const [second] = extras(1, 1, [frame, first]);
+    expect(second.box.x - first.box.x).toBe(56);
+  });
+});

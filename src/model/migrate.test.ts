@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { migrateTemplate } from "./migrate";
+import { migrateProject, migrateTemplate } from "./migrate";
 import { bundledTemplateIds, loadBundledTemplate } from "../templates";
 
 const valid = {
@@ -49,5 +49,14 @@ describe("bundled templates", () => {
       expect(el.box.x).toBeGreaterThanOrEqual(0);
       expect(el.box.x + el.box.w).toBeLessThanOrEqual(t.slideCount * 1080);
     }
+  });
+});
+
+describe("answered edge warnings", () => {
+  const project = { schemaVersion: 1, id: "p", mode: "freeform", fills: {}, doc: { schemaVersion: 1, id: "d", name: "d", slideCount: 1, aspect: "4:5", background: { type: "solid", color: "#fff" }, elements: [] } };
+  it("are kept, and a damaged list is dropped without losing the project", () => {
+    expect(migrateProject({ ...project, okEdges: ["a"] }).okEdges).toEqual(["a"]);
+    expect(migrateProject(project).okEdges).toBeUndefined();
+    expect(migrateProject({ ...project, okEdges: "a" }).okEdges).toBeUndefined();
   });
 });

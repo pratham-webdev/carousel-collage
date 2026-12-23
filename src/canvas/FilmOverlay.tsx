@@ -1,64 +1,13 @@
 import { useMemo } from "react";
-import { Path, Rect } from "react-konva";
-
-const GRAIN_SIZE = 256;
-let grain: HTMLCanvasElement | null = null;
-
-/** Repeatable random numbers in 0–1, so dust stays put and exports match the editor. */
-function randomFrom(seed: string) {
-  let r = 2166136261;
-  for (const c of seed) r = Math.imul(r ^ c.charCodeAt(0), 16777619);
-  r = r || 1;
-  return () => {
-    r ^= r << 13;
-    r ^= r >>> 17;
-    r ^= r << 5;
-    return (r >>> 0) / 4294967296;
-  };
-}
-
-/** One tile of grain: light and dark specks with a hint of colour. */
-function grainTile(): HTMLCanvasElement {
-  if (grain) return grain;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = GRAIN_SIZE;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-  const tile = ctx.createImageData(GRAIN_SIZE, GRAIN_SIZE);
-  const random = randomFrom("grain");
-  for (let i = 0; i < tile.data.length; i += 4) {
-    const v = random() + random() - 1;
-    const tint = (random() - 0.5) * 110;
-    const level = v > 0 ? 200 : 55;
-    tile.data[i] = level + tint;
-    tile.data[i + 1] = level;
-    tile.data[i + 2] = level - tint;
-    tile.data[i + 3] = Math.abs(v) * 62;
-  }
-  ctx.putImageData(tile, 0, 0);
-  grain = canvas;
-  return canvas;
-}
-
-/** Short hairs and specks as one path, more of them on a bigger frame. */
-function dustPath(seed: string, w: number, h: number): string {
-  const random = randomFrom(seed);
-  const n = Math.min(24, Math.max(4, Math.round((w * h) / 60000)));
-  let d = "";
-  for (let i = 0; i < n; i++) {
-    const x = random() * w;
-    const y = random() * h;
-    const angle = random() * Math.PI * 2;
-    const length = i % 5 === 0 ? 26 : 4;
-    d += `M${x.toFixed(1)} ${y.toFixed(1)}q${(8 * Math.cos(angle)).toFixed(1)} 3 ${(length * Math.cos(angle)).toFixed(1)} ${(length * Math.sin(angle)).toFixed(1)}`;
-  }
-  return d;
-}
+import { Path, Rect, Shape } from "react-konva";
+import type { Box, PhotoFrameElement } from "../model/types";
+import type { PhotoLook } from "../photos/looks";
+import { dateText, drawLook, drawStamp, dustPath, reelGrainTile, REEL_DUST, REEL_VIGNETTE, insideShape, stampLayout, type Inside } from "./overlays";
 
 const quiet = { listening: false, perfectDrawEnabled: false } as const;
 
-/** The part of the film look that belongs to the frame, not the photo: soft corners, grain and dust. */
-export function FilmOverlay({ id, w, h }: { id: string; w: number; h: number }) {
+/** The part of Reel that belongs to the frame, not the photo: soft corners, grain and dust. */
+function ReelOverlay({ id, w, h }: { id: string; w: number; h: number }) {
   const dust = useMemo(() => dustPath(id, w, h), [id, w, h]);
   const centre = { x: w / 2, y: h / 2 };
   return (
@@ -67,11 +16,73 @@ export function FilmOverlay({ id, w, h }: { id: string; w: number; h: number }) 
         width={w} height={h}
         fillRadialGradientStartPoint={centre} fillRadialGradientEndPoint={centre}
         fillRadialGradientStartRadius={0} fillRadialGradientEndRadius={Math.hypot(w, h) / 2}
-        fillRadialGradientColorStops={[0, "rgba(0,0,0,0)", 0.5, "rgba(0,0,0,0.02)", 1, "rgba(0,0,0,0.16)"]}
+        fillRadialGradientColorStops={[...REEL_VIGNETTE]}
         {...quiet}
       />
-      <Rect width={w} height={h} fillPatternImage={grainTile() as unknown as HTMLImageElement} fillPatternRepeat="repeat" {...quiet} />
-      <Path data={dust} stroke="rgba(255,248,236,0.5)" strokeWidth={1.8} lineCap="round" {...quiet} />
+      <Rect width={w} height={h} fillPatternImage={reelGrainTile() as unknown as HTMLImageElement} fillPatternRepeat="repeat" {...quiet} />
+      <Path data={dust} stroke={REEL_DUST} strokeWidth={1.8} lineCap="round" {...quiet} />
+    </>
+  );
+}
+
+/** Asks a canvas of its own, so the drawing's transform doesn't come into it. */
+function insidePath(d: string): Inside {
+  const outline = new Path2D(d);
+  const g = document.createElement("canvas").getContext("2d")!;
+  return (x, y) => g.isPointInPath(outline, x, y);
+}
+
+type Props = {
+  id: string;
+  /** The photo's id. */
+  photo: string;
+  box: Box;
+  shape: PhotoFrameElement["shape"];
+  /** Corner radius and drawn outline, to keep the stamp inside them. */
+  radius: number;
+  path?: string;
+  look?: PhotoLook;
+  leak?: number;
+  /** When to stamp the frame with the date, ms. Left out for no stamp. */
+  date?: number;
+  /** Width of the frame's border: the stamp keeps inside it. */
+  border?: number;
+};
+
+const insideFrame = (shape: Props["shape"], w: number, h: number, radius: number, path?: string) =>
+  shape === "path" && path ? insidePath(path) : insideShape(shape, w, h, radius);
+
+/** Whether a frame has room for a date stamp with digits that can be read. */
+export function stampFits({ box, shape, radius, path, date, border }: Pick<Props, "box" | "shape" | "radius" | "path" | "border"> & { date: number }) {
+  return !!stampLayout(box, shape, dateText(date), insideFrame(shape, box.w, box.h, radius, path), border);
+}
+
+/** What a photo's look and date stamp draw over its frame. */
+export function FrameOverlay({ id, photo, box, shape, radius, path, look, leak, date, border }: Props) {
+  const { w, h } = box;
+  const inside = useMemo(() => insideFrame(shape, w, h, radius, path), [shape, path, w, h, radius]);
+  return (
+    <>
+      {look === "film" && <ReelOverlay id={id} w={w} h={h} />}
+      {((look && look !== "film") || date !== undefined) && (
+        <Shape
+          width={w}
+          height={h}
+          sceneFunc={(context) => {
+            const g = context._context;
+            const stamp = () => {
+              if (date === undefined) return;
+              const text = dateText(date);
+              const place = stampLayout(box, shape, text, inside, border);
+              if (place) drawStamp(g, text, place);
+            };
+            // A look puts the stamp under its grain; with "film" or no look it goes on top.
+            if (look && look !== "film") drawLook(g, { look, id, photo, leak, shape, w, h, stamp });
+            else stamp();
+          }}
+          {...quiet}
+        />
+      )}
     </>
   );
 }

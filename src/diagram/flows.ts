@@ -145,9 +145,9 @@ export const PARTS: Record<PartId, Part> = {
     files: ["src/render/thumbnail.ts", "src/render/renderSlide.tsx"],
   },
   sheet: {
-    name: "Export sheet", sub: "Pick slides and size", kind: "code",
-    about: "Slides come out 2160 px wide, or 1080 px. Making them and sharing them are separate taps, because Android only opens the share sheet right after one.",
-    files: ["src/export/ExportSheet.tsx"],
+    name: "Export preview", sub: "Swipe, then share or save", kind: "code",
+    about: "Shows the post as it will swipe and starts drawing the slides at once, 2160 px wide or 1080 px. Android only opens the share sheet right after a tap, so a tap that had to wait too long is asked for again.",
+    files: ["src/export/ExportScreen.tsx"],
   },
   exporter: {
     name: "Slide exporter", sub: "One slide at a time", kind: "code",

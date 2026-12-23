@@ -1,17 +1,9 @@
 /**
- * The film look (PLAN.md §5.7): teal shadows, cream highlights, crisp edges and
+ * Reel, the first film look (PLAN.md §5.7): teal shadows, cream highlights, crisp edges and
  * a slight colour fringe towards the sides. This part changes the photo's own
  * pixels, so it runs in the image worker, once per photo. Grain, dust and soft
  * corners are drawn over the frame instead: see canvas/FilmOverlay.tsx.
  */
-
-const PREFIX = "film:";
-
-/** Where a photo's film version is kept: next to the photo itself, under its own id. */
-export const filmId = (blobId: string) => PREFIX + blobId;
-export const isFilmId = (id: string) => id.startsWith(PREFIX);
-/** The photo an image id belongs to, film version or not. */
-export const photoIdOf = (id: string) => (isFilmId(id) ? id.slice(PREFIX.length) : id);
 
 /** Input level → red, green, blue. Straight lines in between. */
 const CURVE = [

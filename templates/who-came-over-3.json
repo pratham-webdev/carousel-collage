@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "who-came-over-3",
+  "name": "Who came over",
+  "tags": [
+    "3-slide",
+    "friends",
+    "arches",
+    "warm"
+  ],
+  "slideCount": 3,
+  "aspect": "4:5",
+  "background": {
+    "type": "solid",
+    "color": "#9c4a33"
+  },
+  "elements": [
+    {"kind": "photoFrame", "id": "photo1", "box": {"x": 40, "y": 320, "w": 560, "h": 860, "rotation": 0}, "shape": "path", "svgPath": "M0 860 L0 280 A280 280 0 0 1 560 280 L560 860 Z"},
+    {"kind": "photoFrame", "id": "photo2", "box": {"x": 670, "y": 110, "w": 560, "h": 860, "rotation": 0}, "shape": "path", "svgPath": "M0 860 L0 280 A280 280 0 0 1 560 280 L560 860 Z"},
+    {"kind": "photoFrame", "id": "photo3", "box": {"x": 1340, "y": 320, "w": 560, "h": 860, "rotation": 0}, "shape": "path", "svgPath": "M0 860 L0 280 A280 280 0 0 1 560 280 L560 860 Z"},
+    {"kind": "photoFrame", "id": "photo4", "box": {"x": 2010, "y": 110, "w": 560, "h": 860, "rotation": 0}, "shape": "path", "svgPath": "M0 860 L0 280 A280 280 0 0 1 560 280 L560 860 Z"},
+    {"kind": "photoFrame", "id": "photo5", "box": {"x": 2640, "y": 320, "w": 560, "h": 860, "rotation": 0}, "shape": "path", "svgPath": "M0 860 L0 280 A280 280 0 0 1 560 280 L560 860 Z"},
+    {"kind": "text", "id": "title", "box": {"x": 40, "y": 70, "w": 560, "h": 210, "rotation": 0}, "text": "Who came\nover", "font": {"family": "DM Serif Display", "weight": 400, "style": "normal"}, "size": 84, "color": "#f7ead9", "align": "center", "lineHeight": 1.08},
+    {"kind": "text", "id": "cap1", "box": {"x": 40, "y": 1220, "w": 560, "h": 70, "rotation": 0}, "text": "came early", "font": {"family": "DM Serif Display", "weight": 400, "style": "italic"}, "size": 48, "color": "#f7ead9", "align": "center", "lineHeight": 1.2},
+    {"kind": "text", "id": "cap3", "box": {"x": 1340, "y": 1220, "w": 560, "h": 70, "rotation": 0}, "text": "brought a cake", "font": {"family": "DM Serif Display", "weight": 400, "style": "italic"}, "size": 48, "color": "#f7ead9", "align": "center", "lineHeight": 1.2},
+    {"kind": "text", "id": "cap5", "box": {"x": 2640, "y": 1220, "w": 560, "h": 70, "rotation": 0}, "text": "stayed till one", "font": {"family": "DM Serif Display", "weight": 400, "style": "italic"}, "size": 48, "color": "#f7ead9", "align": "center", "lineHeight": 1.2}
+  ]
+}

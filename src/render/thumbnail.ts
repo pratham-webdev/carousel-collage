@@ -1,6 +1,6 @@
 import type { PhotoFill, Template } from "../model/types";
 import { SLIDE_W, slideHeight } from "../model/geometry";
-import { loadPreview } from "../photos/photoCache";
+import { loadPreview, release, retain } from "../photos/photoCache";
 import { canvasToBlob, photoIdsOnSlide, releaseCanvas, renderRegion, renderSlide, type SlideImages } from "./renderSlide";
 
 /** Thumbnail height in device px: the home card is 184 CSS px tall. */
@@ -14,12 +14,15 @@ async function previewsFor(ids: Set<string>): Promise<SlideImages> {
   for (const id of ids) {
     try {
       images.set(id, await loadPreview(id));
+      retain(id); // until it has been drawn
     } catch {
       // Left out: drawn as an empty frame.
     }
   }
   return images;
 }
+
+const letGo = (images: SlideImages) => images.forEach((_, id) => release(id));
 
 /** A small JPEG of one slide, drawn from editor previews, for choosing slides to export. */
 export async function renderSlideThumbnail(doc: Template, fills: Record<string, PhotoFill>, slide: number): Promise<Blob> {
@@ -29,6 +32,7 @@ export async function renderSlideThumbnail(doc: Template, fills: Record<string, 
     return await canvasToBlob(canvas, "image/jpeg", 0.8);
   } finally {
     releaseCanvas(canvas);
+    letGo(images);
   }
 }
 
@@ -53,5 +57,6 @@ export async function renderThumbnail(doc: Template, fills: Record<string, Photo
     return await canvasToBlob(canvas, "image/jpeg", 0.8);
   } finally {
     releaseCanvas(canvas);
+    letGo(images);
   }
 }

@@ -27,10 +27,15 @@ export function measureTextHeight(el: Measurable): number {
   return Math.ceil(probe.height());
 }
 
+/** The lines Konva draws, with the width each is aligned by. */
+export function wrappedLines(el: Measurable): { text: string; width: number }[] {
+  measureTextHeight(el);
+  return probe?.textArr ?? [];
+}
+
 /** How many lines the text wraps to at its box width. */
 export function countLines(el: Measurable): number {
-  measureTextHeight(el);
-  return Math.max(1, probe?.textArr.length ?? 1);
+  return Math.max(1, wrappedLines(el).length);
 }
 
 /**

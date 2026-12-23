@@ -15,3 +15,6 @@ export function trackHeadings(root: HTMLElement, headings: Heading[], onChange: 
 
 /** Scroll to a heading, smoothly unless the reader asked for less motion. */
 export function scrollToHeading(id: string): void;
+
+/** The section to name: -1 above the first heading, the last one at the end of the page. */
+export function sectionAt(tops: number[], line: number, atEnd: boolean): number;

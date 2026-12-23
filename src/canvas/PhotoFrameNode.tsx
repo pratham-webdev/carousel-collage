@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Circle, Ellipse, Group, Image as KImage, Rect, Text } from "react-konva";
+import { Circle, Group, Image as KImage, Path, Rect, Text } from "react-konva";
 import type Konva from "konva";
-import { clampFill, fillPlacement, newFill } from "../model/photoFit";
+import { clampFill, fillPlacement, resetFill } from "../model/photoFit";
+import { isFree, MARK } from "../model/shapes";
 import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
-import { filmId } from "../photos/film";
+import { wallClock } from "../photos/exifDate";
+import { isPhotoLook, lookId } from "../photos/looks";
 import { useEditorHandlers } from "./editorContext";
-import { FilmOverlay } from "./FilmOverlay";
-import { usePhotoImage } from "./PhotoSource";
+import { FrameOverlay } from "./FilmOverlay";
+import { clipOutline, InsideBorder, OutlinePaint, shadowPaint, type OutlineOf } from "./Outline";
+import { useFrameCache } from "./useFrameCache";
+import { usePhotoImage, usePictureStyle } from "./PhotoSource";
 import { showTurn, startTurn } from "./turning";
 
 const PLACEHOLDER_FILL = "#d8d2c6";
 const PLACEHOLDER_INK = "#8c8577";
+const GREY_FILL = "#a3a7b0";
 const TAP_SLOP_PX = 8;
 const DOUBLE_TAP_MS = 320;
 
@@ -21,8 +26,8 @@ type Props = { el: FrameLike; fill?: PhotoFill };
  * A photo frame: the photo clipped to the frame shape, with shadow behind and
  * border on top (PLAN.md §6.4).
  *
- * Gestures (while the frame is being adjusted: selected in template mode, or in
- * crop mode for a freeform photo):
+ * Gestures (while the frame is being adjusted: a template's own frame when
+ * selected, anything that can be moved only in crop mode):
  * drag to pan, pinch to zoom, two-finger rotate (held level until meant, see turning.ts), wheel to zoom, double-tap to reset.
  * Konva nodes are updated directly during a gesture; the store gets one commit
  * at the end (one undo step).
@@ -30,13 +35,16 @@ type Props = { el: FrameLike; fill?: PhotoFill };
 export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const handlers = useEditorHandlers();
   const fill = useMemo(
-    () => (el.kind === "photoFrame" ? fillProp : { blobId: el.blobId, ...el.fit }),
+    () => (el.kind === "photoFrame" ? fillProp : { blobId: el.blobId, takenAt: el.takenAt, ...el.fit }),
     [el, fillProp],
   );
-  const film = usePhotoImage(el.look === "film" && fill ? filmId(fill.blobId) : undefined);
-  // The plain photo stands in while its film version is being made, and is let go of after.
-  const plain = usePhotoImage(film ? undefined : fill?.blobId);
-  const image = film ?? plain;
+  const look = isPhotoLook(el.look) ? el.look : undefined;
+  const looked = usePhotoImage(look && fill ? lookId(fill.blobId, look) : undefined);
+  // The plain photo stands in while its look is being made, and is let go of after.
+  const plain = usePhotoImage(looked ? undefined : fill?.blobId);
+  const image = looked ?? plain;
+  // A stamp with no known date (a sample photo) shows today's.
+  const [today] = useState(() => wallClock(Date.now()));
   const imageRef = useRef<Konva.Image>(null);
   // The whole photo, dimmed, outside the crop window: shows what is being cut.
   const ghostRef = useRef<Konva.Image>(null);
@@ -45,7 +53,10 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const shape = el.kind === "photoFrame" ? el.shape : "rect";
   const radius =
     el.kind === "photoFrame" ? (el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0) : (el.cornerRadius ?? 0);
+  const outline: OutlineOf = { shape, w, h, radius, path: el.kind === "photoFrame" ? el.svgPath : undefined };
   const active = !!handlers && handlers.adjustId === el.id && !!fill && !!image;
+  const exportMode = !handlers;
+  const style = usePictureStyle();
 
   const commit = (f: PhotoFill) => {
     if (!handlers) return;
@@ -145,7 +156,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
         const now = Date.now();
         if (now - lastTap.current < DOUBLE_TAP_MS && fill) {
           lastTap.current = 0;
-          const reset = { ...newFill(fill.blobId) };
+          const reset = resetFill(fill);
           live.current = reset;
           apply(reset);
           commit(reset);
@@ -171,6 +182,15 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, fill, image, w, h, el.box.rotation]);
 
+  // Blend modes and glow are slow to draw again on every step of a swipe.
+  const date = el.stamp && fill ? (fill.takenAt ?? today) : undefined;
+  const cached = useFrameCache(
+    !exportMode && !active && !!looked === !!look && !!image && (!!look || date !== undefined),
+    el.box, [image, fill, look, el.leak, date, radius, shape, el.box.rotation, el.border?.width],
+    // Reel is exact at rest: its quick copy is only for swiping.
+    look === "film" || look === "reel",
+  );
+
   const onPointerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
     if (!active) return;
     e.cancelBubble = true;
@@ -192,7 +212,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
     if (!active || !live.current) return;
     // Ctrl + scroll zooms the canvas, except while cropping, when the view is held on the photo.
-    if ((e.evt.ctrlKey || e.evt.metaKey) && !handlers?.movable) return;
+    if ((e.evt.ctrlKey || e.evt.metaKey) && !(handlers && isFree(el, handlers.mode))) return;
     e.cancelBubble = true;
     e.evt.preventDefault();
     live.current = clamp({ ...live.current, zoom: live.current.zoom * Math.exp(-e.evt.deltaY * 0.0015) });
@@ -207,23 +227,21 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const onClick = (e: Konva.KonvaEventObject<PointerEvent>) => {
     if (!handlers || active) return;
     e.cancelBubble = true;
-    if (el.kind === "photoFrame" && !handlers.movable) handlers.onFrameTap(el.id);
+    // A tap on a frame fills it, takes a swap or selects it, whether or not it can be moved.
+    if (el.kind === "photoFrame") handlers.onFrameTap(el.id);
     else handlers.onSelect(el.id);
   };
   const onDoubleTap = (e: Konva.KonvaEventObject<Event>) => {
-    if (!handlers || active || el.kind !== "photo") return;
+    if (!handlers || active || !fill || !isFree(el, handlers.mode)) return;
     e.cancelBubble = true;
     handlers.onEnterCrop(el.id);
   };
 
   // Clamp at render time too: after a box is resized its saved fit may no longer cover it.
   const placement = fill && image ? fillPlacement(clamp(fill), w, h, image.width, image.height) : null;
-  const shadow = el.shadow;
-  const border = el.border;
-  const exportMode = !handlers;
   const labelSize = Math.max(24, Math.min(w, h) * 0.08);
   // Freeform crop mode shows it all the time; a template frame while a finger is down.
-  const showGhost = active && !!placement && (el.kind === "photo" || gesturing);
+  const showGhost = active && !!placement && (gesturing || isFree(el, handlers.mode));
 
   return (
     <Group
@@ -235,21 +253,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
       onDblClick={onDoubleTap}
       onDblTap={onDoubleTap}
     >
-      {shadow && (
-        shape === "circle" ? (
-          <Ellipse
-            x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} fill={PLACEHOLDER_FILL}
-            shadowColor={shadow.color} shadowBlur={shadow.blur} shadowOffsetY={shadow.offsetY}
-            listening={false} perfectDrawEnabled={false}
-          />
-        ) : (
-          <Rect
-            width={w} height={h} cornerRadius={radius} fill={PLACEHOLDER_FILL}
-            shadowColor={shadow.color} shadowBlur={shadow.blur} shadowOffsetY={shadow.offsetY}
-            listening={false} perfectDrawEnabled={false}
-          />
-        )
-      )}
+      {el.shadow && <OutlinePaint outline={outline} fill={PLACEHOLDER_FILL} {...shadowPaint(el.shadow)} />}
       {showGhost && placement && image && (
         <KImage
           ref={ghostRef}
@@ -267,62 +271,68 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
         />
       )}
       <Group
-        clipFunc={(ctx) => {
-          if (shape === "circle") {
-            ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-          } else if (shape === "path" && el.kind === "photoFrame" && el.svgPath) {
-            return [new Path2D(el.svgPath)];
-          } else {
-            ctx.roundRect(0, 0, w, h, Math.min(radius, w / 2, h / 2));
-          }
-          return undefined;
-        }}
+        ref={cached}
+        clipFunc={clipOutline(outline)}
       >
         {/* Hit area and placeholder. */}
-        <Rect width={w} height={h} fill={PLACEHOLDER_FILL} perfectDrawEnabled={false} />
-        {placement && image ? (
-          <KImage
-            ref={imageRef}
-            image={image as CanvasImageSource}
-            x={placement.x}
-            y={placement.y}
-            offsetX={image.width / 2}
-            offsetY={image.height / 2}
-            scaleX={placement.scale}
-            scaleY={placement.scale}
-            rotation={placement.rotation}
-            listening={false}
-            perfectDrawEnabled={false}
-          />
-        ) : (
-          !exportMode && (
-            <Text
-              width={w} height={h} align="center" verticalAlign="middle"
-              text={fill ? "Loading…" : "+ Photo"}
-              fontSize={labelSize} fontFamily="system-ui, sans-serif" fill={PLACEHOLDER_INK}
-              listening={false} perfectDrawEnabled={false}
+        <Rect width={w} height={h} fill={style.grey ? GREY_FILL : PLACEHOLDER_FILL} perfectDrawEnabled={false} />
+        {/* Faint: a photo that is left out of a template. */}
+        <MaybeFaint faint={!!style.faint?.has(el.id)}>
+          {placement && image ? (
+            <KImage
+              ref={imageRef}
+              image={image as CanvasImageSource}
+              x={placement.x}
+              y={placement.y}
+              offsetX={image.width / 2}
+              offsetY={image.height / 2}
+              scaleX={placement.scale}
+              scaleY={placement.scale}
+              rotation={placement.rotation}
+              listening={false}
+              perfectDrawEnabled={false}
             />
-          )
-        )}
-        {el.look === "film" && image && <FilmOverlay id={el.id} w={w} h={h} />}
+          ) : style.grey ? (
+            !style.unmarked?.has(el.id) && <EmptyMark w={w} h={h} />
+          ) : (
+            !exportMode && (
+              <Text
+                width={w} height={h} align="center" verticalAlign="middle"
+                text={fill ? "Loading…" : "+ Photo"}
+                fontSize={labelSize} fontFamily="system-ui, sans-serif" fill={PLACEHOLDER_INK}
+                listening={false} perfectDrawEnabled={false}
+              />
+            )
+          )}
+          {image && fill && (
+            <FrameOverlay
+              id={el.id} photo={fill.blobId} box={el.box} shape={shape} radius={radius}
+              path={el.kind === "photoFrame" ? el.svgPath : undefined} leak={el.leak}
+              // A look that isn't there yet, or couldn't be made, draws nothing of its own.
+              look={looked ? look : undefined}
+              date={date}
+              border={el.border?.width}
+            />
+          )}
+        </MaybeFaint>
       </Group>
-      {border && border.width > 0 && (
-        shape === "circle" ? (
-          <Circle
-            x={w / 2} y={h / 2} radius={(Math.min(w, h) - border.width) / 2}
-            stroke={border.color} strokeWidth={border.width}
-            listening={false} perfectDrawEnabled={false} shadowForStrokeEnabled={false}
-          />
-        ) : (
-          <Rect
-            x={border.width / 2} y={border.width / 2}
-            width={w - border.width} height={h - border.width}
-            cornerRadius={Math.max(0, radius - border.width / 2)}
-            stroke={border.color} strokeWidth={border.width}
-            listening={false} perfectDrawEnabled={false} shadowForStrokeEnabled={false}
-          />
-        )
-      )}
+      <InsideBorder outline={outline} border={el.border} />
+    </Group>
+  );
+}
+
+const MaybeFaint = ({ faint, children }: { faint: boolean; children: React.ReactNode }) =>
+  faint ? <Group opacity={0.35}>{children}</Group> : <>{children}</>;
+
+/** A picture mark in the middle of an empty frame: the icon of the Photos tool. */
+function EmptyMark({ w, h }: { w: number; h: number }) {
+  const size = Math.min(w, h) * MARK;
+  const ink = { stroke: "#ffffff", strokeWidth: 1.8, lineCap: "round", lineJoin: "round", listening: false, perfectDrawEnabled: false } as const;
+  return (
+    <Group x={(w - size) / 2} y={(h - size) / 2} scaleX={size / 24} scaleY={size / 24}>
+      <Rect x={3} y={3} width={18} height={18} cornerRadius={2} {...ink} />
+      <Circle x={9} y={9} radius={2} {...ink} />
+      <Path data="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" {...ink} />
     </Group>
   );
 }

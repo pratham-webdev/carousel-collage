@@ -33,6 +33,15 @@ function isDrawable(el: Record<string, unknown>): boolean {
   }
 }
 
+/** Kept photos that make sense; the rest are dropped, not the template. */
+function keptIn(kept: unknown, frames: Set<string>): Template["kept"] {
+  if (!isObject(kept)) return undefined;
+  const good = Object.entries(kept).filter(
+    ([id, f]) => frames.has(id) && isObject(f) && typeof f.blobId === "string" && allNumbers(f, ["zoom", "offsetX", "offsetY", "rotation"]),
+  );
+  return good.length ? (Object.fromEntries(good) as Template["kept"]) : undefined;
+}
+
 /**
  * Loads a template from unknown JSON, upgrading older schema versions.
  * Missing tags are only a search aid, so they become an empty list. Throws if
@@ -63,7 +72,9 @@ export function migrateTemplate(json: unknown): Template {
     if (!isDrawable(el)) throw new Error(`Element ${el.id} is incomplete`);
   }
   const tags = Array.isArray(t.tags) ? t.tags.filter((tag) => typeof tag === "string") : [];
-  return { ...t, tags } as unknown as Template;
+  const { kept: raw, ...rest } = t;
+  const kept = keptIn(raw, new Set((t.elements as { id: string; kind: string }[]).filter((e) => e.kind === "photoFrame").map((e) => e.id)));
+  return { ...rest, tags, ...(kept && { kept }) } as unknown as Template;
 }
 
 /** Loads a project from unknown JSON, upgrading older schema versions. */
@@ -77,5 +88,10 @@ export function migrateProject(json: unknown): Project {
   if (p.mode !== "template" && p.mode !== "freeform") throw new Error(`Unknown project mode: ${String(p.mode)}`);
   if (typeof p.fills !== "object" || p.fills === null) throw new Error("Project needs fills");
   const doc = migrateTemplate(p.doc);
-  return { ...(p as unknown as Project), doc };
+  const project = { ...(p as unknown as Project), doc };
+  // Only answers to warnings: a damaged list is dropped, not the project.
+  if (project.okEdges !== undefined && !(Array.isArray(project.okEdges) && project.okEdges.every((k) => typeof k === "string"))) {
+    delete project.okEdges;
+  }
+  return project;
 }

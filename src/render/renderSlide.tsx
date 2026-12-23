@@ -6,9 +6,10 @@ import { Layer, Stage } from "react-konva";
 import Konva from "konva";
 import { SLIDE_W, boxBounds, slideHeight } from "../model/geometry";
 import type { Element, PhotoFill, Template } from "../model/types";
-import { PhotoSourceProvider, type PhotoSource } from "../canvas/PhotoSource";
-import { filmId } from "../photos/film";
+import { PhotoSourceProvider, type PhotoSource, type PictureStyle } from "../canvas/PhotoSource";
+import { isPhotoLook, lookId } from "../photos/looks";
 import { SceneBackground, SceneElements } from "../canvas/SceneContent";
+import { coveredMarks } from "../model/shapes";
 
 export type SlideImages = Extract<PhotoSource, { kind: "static" }>["images"];
 
@@ -41,7 +42,7 @@ export type RenderRegionOptions = {
   /** Region width, rpx. */
   widthRpx: number;
   pxPerRpx: number;
-};
+} & PictureStyle;
 
 let last: Promise<unknown> = Promise.resolve();
 
@@ -57,7 +58,7 @@ export function renderRegion(opts: RenderRegionOptions): Promise<HTMLCanvasEleme
 }
 
 async function drawRegion(opts: RenderRegionOptions): Promise<HTMLCanvasElement> {
-  const { doc, fills, images, x0, widthRpx, pxPerRpx } = opts;
+  const { doc, fills, images, x0, widthRpx, pxPerRpx, faint, grey } = opts;
   const scale = pxPerRpx;
   const width = Math.round(widthRpx * scale);
   const height = Math.round(slideHeight(doc.aspect) * scale);
@@ -91,7 +92,7 @@ async function drawRegion(opts: RenderRegionOptions): Promise<HTMLCanvasElement>
             listening={false}
           >
             <Layer listening={false}>
-              <PhotoSourceProvider value={{ kind: "static", images }}>
+              <PhotoSourceProvider value={{ kind: "static", images, faint, grey, unmarked: grey ? coveredMarks(doc.elements) : undefined }}>
                 <SceneBackground doc={doc} />
                 <SceneElements doc={doc} fills={fills} />
               </PhotoSourceProvider>
@@ -120,12 +121,12 @@ export function isOnSlide(el: Element, slide: number): boolean {
   return b.maxX > slide * SLIDE_W && b.minX < (slide + 1) * SLIDE_W;
 }
 
-/** The image an element draws: its photo, or the film version of it. Null for an empty frame. */
+/** The image an element draws: its photo, or a look's version of it. Null for an empty frame. */
 export function imageIdOf(el: Element, fills: Record<string, PhotoFill>): string | null {
   if (el.kind !== "photo" && el.kind !== "photoFrame") return null;
   const blobId = el.kind === "photo" ? el.blobId : fills[el.id]?.blobId;
   if (!blobId) return null;
-  return el.look === "film" ? filmId(blobId) : blobId;
+  return isPhotoLook(el.look) ? lookId(blobId, el.look) : blobId;
 }
 
 /** Image ids drawn on a given slide (only those need decoding for it). */

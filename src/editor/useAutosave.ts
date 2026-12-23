@@ -54,7 +54,7 @@ export function useAutosave(enabled: boolean): SaveStatus {
     };
 
     const unsubscribe = useEditorStore.subscribe((s, prev) => {
-      if (s.doc === prev.doc && s.fills === prev.fills && s.meta.name === prev.meta.name) return;
+      if (s.doc === prev.doc && s.fills === prev.fills && s.meta.name === prev.meta.name && s.meta.okEdges === prev.meta.okEdges && s.meta.savedTemplateId === prev.meta.savedTemplateId) return;
       if (s.meta.id !== prev.meta.id) return; // a project was just opened
       const now = Date.now();
       if (!dirty.current) dirtySince.current = now;

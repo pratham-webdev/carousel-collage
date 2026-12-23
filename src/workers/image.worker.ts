@@ -1,6 +1,8 @@
 /// <reference lib="webworker" />
 import { expose, transfer } from "comlink";
 import { filmPixels } from "../photos/film";
+import type { PhotoLook } from "../photos/looks";
+import { isTableLook, TABLE_BYTES, tablePixels, type TableLook } from "../photos/tableLook";
 
 /**
  * Image work off the main thread (PLAN.md §7.3): decoding full-size photos and
@@ -56,11 +58,37 @@ async function encode(bitmap: ImageBitmap, quality: number): Promise<Blob> {
   return blob;
 }
 
-/** The film look, on a photo of any size, decoded or not. Returns an image of the same size. */
-async function film(source: ImageBitmap | Blob): Promise<ImageBitmap> {
+// Each look's colour table (photos/tables/NOTICE.md) is fetched the first time it is used.
+const TABLES: Record<TableLook, URL> = {
+  reel: new URL("../photos/tables/reel.bin", import.meta.url),
+  flash: new URL("../photos/tables/flash.bin", import.meta.url),
+  sunburn: new URL("../photos/tables/sunburn.bin", import.meta.url),
+  movie: new URL("../photos/tables/movie.bin", import.meta.url),
+};
+const tables = new Map<TableLook, Promise<Uint8Array>>();
+
+function colourTable(look: TableLook): Promise<Uint8Array> {
+  let table = tables.get(look);
+  if (!table) {
+    // A request that hangs would hold up every look after it: give up, and let a tap try again.
+    table = fetch(TABLES[look], { signal: AbortSignal.timeout(20_000) }).then(async (response) => {
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (!response.ok || bytes.length !== TABLE_BYTES) throw new Error(`No colour table for ${look}`);
+      return bytes;
+    });
+    tables.set(look, table);
+    // Offline before it was ever kept: ask again next time.
+    table.catch(() => tables.delete(look));
+  }
+  return table;
+}
+
+/** A look, on a photo of any size, decoded or not. Returns an image of the same size. */
+async function look(source: ImageBitmap | Blob, name: PhotoLook): Promise<ImageBitmap> {
   const photo = source instanceof Blob ? await createImageBitmap(source) : source;
   const { width, height } = photo;
   try {
+    const table = isTableLook(name) ? await colourTable(name) : undefined;
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) throw new Error("No 2D context in worker");
@@ -79,13 +107,16 @@ async function film(source: ImageBitmap | Blob): Promise<ImageBitmap> {
     ctx.drawImage(small, 0, 0, width, height);
     const soft = ctx.getImageData(0, 0, width, height).data;
     canvas.width = canvas.height = 0;
-    const result = await createImageBitmap(new ImageData(filmPixels(src, soft, width, height), width, height));
+    const pixels = isTableLook(name)
+      ? tablePixels(src, soft, width, height, name, table!)
+      : filmPixels(src, soft, width, height);
+    const result = await createImageBitmap(new ImageData(pixels, width, height));
     return transfer(result, [result]);
   } finally {
     photo.close();
   }
 }
 
-const api = { process, film };
+const api = { process, look };
 export type ImageWorkerApi = typeof api;
 expose(api);

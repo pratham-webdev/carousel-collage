@@ -12,22 +12,30 @@ import filmFrame1 from "../templates/film-frame-1.json";
 import photoBooth1 from "../templates/photo-booth-1.json";
 import weekendCover1 from "../templates/weekend-cover-1.json";
 import eightAndAWord1 from "../templates/eight-and-a-word-1.json";
+import backFromTheLab3 from "../templates/back-from-the-lab-3.json";
+import whoCameOver3 from "../templates/who-came-over-3.json";
+import dayTrip2 from "../templates/day-trip-2.json";
+import instantPrint1 from "../templates/instant-print-1.json";
 
 /** Templates bundled with the app (JSON files in /templates), in picker order. */
 const BUNDLED: Record<string, unknown> = {
   "that-was-3": thatWas3,
   "film-reel-3": filmReel3,
   "prints-on-a-view-3": printsOnAView3,
-  "good-things-3": goodThings3,
-  // One-slide layouts, two across in the picker
+  "who-came-over-3": whoCameOver3,
+  // One-slide layouts sit two across in the picker, so they come in pairs
   "film-frame-1": filmFrame1,
+  "instant-print-1": instantPrint1,
+  "day-trip-2": dayTrip2,
+  "good-things-3": goodThings3,
+  "back-from-the-lab-3": backFromTheLab3,
   "photo-booth-1": photoBooth1,
   "weekend-cover-1": weekendCover1,
-  "eight-and-a-word-1": eightAndAWord1,
-  "film-strips-2": filmStrips2,
   "this-or-that-2": thisOrThat2,
   "loose-prints-3": loosePrints3,
   "long-view-3": longView3,
+  "film-strips-2": filmStrips2,
+  "eight-and-a-word-1": eightAndAWord1,
 };
 
 export function bundledTemplateIds(): string[] {

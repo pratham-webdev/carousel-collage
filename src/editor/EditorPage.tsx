@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import type Konva from "konva";
@@ -6,10 +6,11 @@ import { EditorStage, type StageApi } from "../canvas/EditorStage";
 import { viewCentre } from "../canvas/viewport";
 import { TextEditOverlay } from "./TextEditOverlay";
 import { canvasSize } from "../model/geometry";
-import { ExportSheet } from "../export/ExportSheet";
+import { forgetSlides } from "../export/keptSlides";
 import { PerfOverlay } from "../perf/PerfOverlay";
 import { importPhoto } from "../photos/importPhoto";
 import { holdPhotos } from "../storage/photoLock";
+import { isFree } from "../model/shapes";
 import { emptyFrameIds, useEditorStore } from "../store/editorStore";
 import { ActionBar } from "./ActionBar";
 import { redo, undo } from "./liveEdit";
@@ -24,6 +25,8 @@ import { usePageTitle } from "../ui/usePageTitle";
 import { useElementSize } from "../ui/useElementSize";
 
 const PERF_KEY = "perf-overlay";
+const ExportScreen = lazy(() => import("../export/ExportScreen").then((m) => ({ default: m.ExportScreen })));
+const SaveTemplateSheet = lazy(() => import("./SaveTemplateSheet").then((m) => ({ default: m.SaveTemplateSheet })));
 
 export default function EditorPage() {
   const { projectId = "" } = useParams();
@@ -42,6 +45,7 @@ export default function EditorPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [showExport, setShowExport] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const rename = useEditorStore((s) => s.rename);
 
   const meta = useEditorStore((s) => s.meta);
@@ -69,6 +73,9 @@ export default function EditorPage() {
       photos.release();
     };
   }, [projectId]);
+
+  // Finished export slides are only worth their memory while this editor is open.
+  useEffect(() => forgetSlides, [projectId]);
 
   // Time from opening to the first painted frame (PLAN.md §7.7).
   useEffect(() => {
@@ -100,9 +107,10 @@ export default function EditorPage() {
         if (!hasCloseRequest()) select(null); // otherwise it closes the open menu
       } else if ((e.key === "Delete" || e.key === "Backspace")) {
         const st = useEditorStore.getState();
-        if (st.meta.mode === "freeform" && st.selectedId) {
+        const el = st.doc.elements.find((x) => x.id === st.selectedId);
+        if (el && isFree(el, st.meta.mode)) {
           e.preventDefault();
-          st.removeElement(st.selectedId);
+          st.removeElement(el.id);
         }
       }
     };
@@ -117,19 +125,29 @@ export default function EditorPage() {
   }, [notice, importing]);
 
   // ----- photos -----
-  const openPicker = useCallback((frameId: string | null) => {
-    pickTarget.current = frameId;
-    fileRef.current?.click();
+  /** `target` is the frame, shape or added photo the picture is for; null for "Photos". */
+  const openPicker = useCallback((target: string | null) => {
+    pickTarget.current = target;
+    const input = fileRef.current;
+    if (!input) return;
+    // One picture for a shape or in place of another; an empty frame may start a batch.
+    input.multiple = !target || emptyFrameIds(useEditorStore.getState()).includes(target);
+    input.click();
   }, []);
 
   const onFrameTap = useCallback(
     (frameId: string) => {
-      const { swapId, fills, swapPhotos } = useEditorStore.getState();
+      const { swapId, fills, swapPhotos, doc } = useEditorStore.getState();
+      const el = doc.elements.find((x) => x.id === frameId);
       if (swapId && fills[swapId]) {
-        if (frameId !== swapId) swapPhotos(swapId, frameId);
+        if (frameId !== swapId && el?.kind === "photoFrame") swapPhotos(swapId, frameId);
         select(frameId); // the photo stays selected in its new place
       } else if (fills[frameId]) select(frameId);
-      else openPicker(frameId);
+      else {
+        // An empty frame you added is selected too, so it can be moved.
+        if (el?.added) select(frameId);
+        openPicker(frameId);
+      }
     },
     [select, openPicker],
   );
@@ -141,35 +159,28 @@ export default function EditorPage() {
     setNotice(null);
 
     const state = useEditorStore.getState();
-    if (state.meta.mode === "freeform") {
-      // One per slide from the one on screen. A single photo is selected; several aren't, as they spread out.
-      const first = state.viewSlide;
-      const placed = await importPhotos(files, (i) => ({ slide: (first + i) % state.doc.slideCount }));
-      const { meta: open, doc: now } = useEditorStore.getState();
-      const id = placed[0];
-      if (files.length === 1 && open.id === state.meta.id && now.elements.some((el) => el.id === id)) {
-        select(id);
-        requestAnimationFrame(() => stageApi.current?.reveal(id));
-      }
-      return;
-    }
-
-    // Target frame first, then the empty frames in order (auto-fill).
+    const template = state.meta.mode === "template";
     const target = pickTarget.current;
-    const order = [
-      ...(target ? [target] : []),
-      ...emptyFrameIds(state).filter((id) => id !== target),
-    ];
-    if (order.length === 0) {
-      setNotice("Every frame already has a photo. Tap a photo, then Replace.");
-      return;
-    }
-    await importPhotos(files, (i) => (i < order.length ? { frameId: order[i] } : null));
-    // After several photos nothing is selected, so a swipe moves along the slides.
+    const empty = emptyFrameIds(state);
+    const single = !!target && !empty.includes(target);
+    // The frame tapped first; in a template then the other empty frames, in reading order.
+    const order = [...(target ? [target] : []), ...(template && !single ? empty.filter((id) => id !== target) : [])];
+    // Extras go on top: in a template on the slide on screen, else one per slide from it.
+    const first = state.viewSlide;
+    const placed = await importPhotos(files, (i) =>
+      i < order.length
+        ? { frameId: order[i] }
+        : single ? null : { slide: template ? first : (first + i - order.length) % state.doc.slideCount },
+    );
     const now = useEditorStore.getState();
     if (now.meta.id !== state.meta.id) return;
-    if (files.length > 1) select(null);
-    else if (target && now.fills[target]) select(target);
+    // A single photo is selected. After several nothing is, as they spread out and a swipe should move along the slides.
+    if (files.length > 1) return select(null);
+    const el = now.doc.elements.find((x) => x.id === placed[0]);
+    // One that filled a template's frame from "Photos" isn't, for the same reason.
+    if (!el || (!target && el.kind === "photoFrame")) return;
+    select(el.id);
+    if (!target) requestAnimationFrame(() => stageApi.current?.reveal(el.id));
   };
 
   /**
@@ -206,12 +217,7 @@ export default function EditorPage() {
       hold.release();
       setImporting(null);
     }
-    const skipped = files.length - done - failed;
-    const messages = [
-      skipped > 0 && `Every frame is full, so ${skipped} photo${skipped === 1 ? " was" : "s were"} skipped.`,
-      failed > 0 && `${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`,
-    ].filter(Boolean);
-    if (messages.length) setNotice(messages.join(" "));
+    if (failed > 0) setNotice(`${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`);
     return placed;
   };
 
@@ -231,15 +237,16 @@ export default function EditorPage() {
   }, [size, insets]);
   const onZoom = useCallback(() => stageApi.current?.toggleZoom(), []);
   const showSlide = useCallback((slide: number) => stageApi.current?.showSlide(slide), []);
+  // The next frame, so the canvas has drawn the new selection.
+  const showAbove = useCallback((id: string, cover: number) => {
+    requestAnimationFrame(() => stageApi.current?.showAbove(id, cover));
+  }, []);
 
-  const onSaveTemplate = async () => {
-    const st = useEditorStore.getState();
-    const name = window.prompt("Name the template", st.meta.name);
-    if (name === null) return;
-    // Photos become empty frames; nothing personal is kept (PLAN.md §9 M6).
-    const { saveUserTemplate, templateFromDoc } = await import("../storage/templates");
-    await saveUserTemplate(templateFromDoc(st.doc, name));
-    setNotice("Saved to Templates.");
+  /** From an edge warning: show the item in the editor, and say again what is wrong. */
+  const onFix = (id: string, reminder: string) => {
+    setNotice(reminder);
+    select(id);
+    requestAnimationFrame(() => requestAnimationFrame(() => stageApi.current?.reveal(id)));
   };
 
   const togglePerf = () => {
@@ -302,15 +309,25 @@ export default function EditorPage() {
         openPicker={openPicker}
         visibleCentre={visibleCentre}
         onZoom={onZoom}
+        onShow={showAbove}
         onExport={loaded ? () => setShowExport(true) : null}
         slidesMenu={(close) => <SlidesMenu onClose={close} showSlide={showSlide} />}
         settingsMenu={(close) => (
-          <SettingsMenu onClose={close} onSaveTemplate={onSaveTemplate} showPerf={showPerf} togglePerf={togglePerf} />
+          <SettingsMenu onClose={close} onSaveTemplate={() => setSavingTemplate(true)} showPerf={showPerf} togglePerf={togglePerf} />
         )}
       />
 
       {renaming && <RenameSheet name={meta.name} onSave={rename} onClose={() => setRenaming(false)} />}
-      {showExport && <ExportSheet onClose={() => setShowExport(false)} />}
+      {savingTemplate && (
+        <Suspense fallback={null}>
+          <SaveTemplateSheet onClose={() => setSavingTemplate(false)} onSaved={() => setNotice("Saved to Templates.")} />
+        </Suspense>
+      )}
+      {showExport && (
+        <Suspense fallback={null}>
+          <ExportScreen onClose={() => setShowExport(false)} onFix={onFix} />
+        </Suspense>
+      )}
 
       <input
         ref={fileRef}

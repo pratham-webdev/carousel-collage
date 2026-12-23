@@ -1,0 +1,111 @@
+/**
+ * What you add to a template can be moved; its own pieces can't. And photos in
+ * shapes: a shape with a photo is a photo frame of the same outline, which
+ * remembers the shape's colour so that it can turn back.
+ */
+import { boxesOverlap, SLIDE_W } from "./geometry";
+import { newFit } from "./photoFit";
+import type { Element, PhotoFill, PhotoFrameElement, ProjectMode, ShapeElement, Template } from "./types";
+
+/** Whether an item can be moved, resized and deleted as a whole. */
+export const isFree = (el: Element, mode: ProjectMode) => mode === "freeform" || !!el.added;
+
+/** A flat foot and a round top, which flattens when the arch is wider than tall. */
+export function archPath(w: number, h: number): string {
+  const round = (v: number) => Math.round(v * 100) / 100;
+  const [r, top, right, foot] = [w / 2, Math.min(w / 2, h), w, h].map(round);
+  return `M0 ${foot}V${top}A${r} ${top} 0 0 1 ${right} ${top}V${foot}Z`;
+}
+
+/** A drawn outline doesn't stretch with its box: draw an arch again for the size it is now. */
+export function reshape<T extends Element>(el: T): T {
+  if ((el.kind !== "shape" && el.kind !== "photoFrame") || el.outline !== "arch") return el;
+  const svgPath = archPath(el.box.w, el.box.h);
+  return svgPath === el.svgPath ? el : { ...el, svgPath };
+}
+
+export const takesPhoto = (el: Element): el is ShapeElement =>
+  el.kind === "shape" && (el.shape === "rect" || el.shape === "ellipse" || el.outline === "arch");
+
+function frameFrom({ kind: _, shape, fill, stroke, ...rest }: ShapeElement): PhotoFrameElement {
+  return {
+    ...rest,
+    kind: "photoFrame",
+    shape: shape === "ellipse" ? "circle" : shape === "path" ? "path" : rest.cornerRadius ? "rounded" : "rect",
+    ...(stroke && { border: stroke }),
+    paint: fill ?? "transparent",
+  };
+}
+
+/** The shape a frame was, without what only a photo has. */
+function shapeFrom({ kind: _, shape, border, paint, look: _l, stamp: _s, leak: _k, ...rest }: PhotoFrameElement): ShapeElement {
+  return {
+    ...rest,
+    kind: "shape",
+    shape: shape === "circle" ? "ellipse" : shape === "path" ? "path" : "rect",
+    fill: paint,
+    ...(border && { stroke: border }),
+  };
+}
+
+type Placed = { doc: Template; fills: Record<string, PhotoFill> };
+
+const swapOut = (doc: Template, el: Element): Template => ({ ...doc, elements: doc.elements.map((e) => (e.id === el.id ? el : e)) });
+
+/**
+ * Put a photo in a frame or a shape, or give a photo you added another one.
+ * Null when it is gone or of a kind that can't hold one.
+ */
+export function putPhoto(doc: Template, fills: Record<string, PhotoFill>, id: string, photo: PhotoFill): Placed | null {
+  const el = doc.elements.find((e) => e.id === id);
+  // Deleted or undone while the picture was being read: the photo is dropped.
+  if (!el) return null;
+  if (el.kind === "photo") {
+    const { blobId, takenAt } = photo;
+    const { takenAt: _, ...rest } = el;
+    return { doc: swapOut(doc, { ...rest, blobId, fit: newFit(), ...(takenAt !== undefined && { takenAt }) }), fills };
+  }
+  if (el.kind === "photoFrame") return { doc, fills: { ...fills, [id]: photo } };
+  return takesPhoto(el) ? { doc: swapOut(doc, frameFrom(el)), fills: { ...fills, [id]: photo } } : null;
+}
+
+/** Take the photo out of a frame. One that you made from a shape turns back into it. */
+export function takePhoto(doc: Template, fills: Record<string, PhotoFill>, id: string, mode: ProjectMode): Placed | null {
+  const el = doc.elements.find((e) => e.id === id);
+  if (el?.kind !== "photoFrame") return null;
+  const { [id]: gone, ...rest } = fills;
+  const back = el.paint !== undefined && isFree(el, mode);
+  if (!gone && !back) return null;
+  return { doc: back ? swapOut(doc, shapeFrom(el)) : doc, fills: rest };
+}
+
+/** Slide by slide, then row by row, then left to right: the order photos fill frames in. */
+export function readingOrder<T extends Element>(elements: T[]): T[] {
+  const mid = (e: T) => e.box.y + e.box.h / 2;
+  const slide = (e: T) => Math.floor((e.box.x + e.box.w / 2) / SLIDE_W);
+  const sorted = [...elements].sort((a, b) => slide(a) - slide(b) || mid(a) - mid(b));
+  const rows: T[][] = [];
+  for (const el of sorted) {
+    const row = rows.at(-1);
+    // In the same row when its middle is within half a height of the row's first.
+    if (row && slide(row[0]) === slide(el) && mid(el) - mid(row[0]) < Math.min(row[0].box.h, el.box.h) / 2) row.push(el);
+    else rows.push([el]);
+  }
+  return rows.flatMap((row) => row.sort((a, b) => a.box.x - b.box.x));
+}
+
+/** The picture mark in an empty frame, as a part of its shorter side. */
+export const MARK = 0.18;
+
+/** Empty frames whose mark has a photo or a shape over it: peeping out from under one, it looks like a fault. */
+export function coveredMarks(elements: Element[]): Set<string> {
+  return new Set(
+    elements.flatMap((el, i) => {
+      if (el.kind !== "photoFrame") return [];
+      const { x, y, w, h } = el.box;
+      const side = Math.min(w, h) * MARK;
+      const mark = { x: x + (w - side) / 2, y: y + (h - side) / 2, w: side, h: side, rotation: 0 };
+      return elements.slice(i + 1).some((over) => over.kind !== "text" && boxesOverlap(mark, over.box)) ? [el.id] : [];
+    }),
+  );
+}

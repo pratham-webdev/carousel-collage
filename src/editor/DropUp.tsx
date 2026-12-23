@@ -8,13 +8,16 @@ import { endLiveEdit } from "./liveEdit";
  * close button: the button that opened it stays marked and names it. Tapping that
  * again closes it, and so do swiping the handle down, Back and Escape.
  */
-export function DropUp({ title, onClose, children, fixed = false }: {
+export function DropUp({ title, onClose, children, fixed = false, className, style }: {
   /** Accessible name; not shown. */
   title: string;
   onClose: () => void;
   children: React.ReactNode;
   /** The body doesn't scroll as a whole: a child list scrolls instead. */
   fixed?: boolean;
+  /** For a panel that isn't a child of the tray, and has to be placed above it. */
+  className?: string;
+  style?: React.CSSProperties;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -24,7 +27,7 @@ export function DropUp({ title, onClose, children, fixed = false }: {
   useLayoutEffect(() => () => endLiveEdit(), []);
 
   return (
-    <div className="dropup" role="dialog" aria-label={title} ref={panelRef}>
+    <div className={className ? `dropup ${className}` : "dropup"} style={style} role="dialog" aria-label={title} ref={panelRef}>
       <SwipeHandle panel={panelRef} onClose={onClose} />
       <div className={`dropup-body${fixed ? " dropup-fixed" : ""}`}>{children}</div>
     </div>

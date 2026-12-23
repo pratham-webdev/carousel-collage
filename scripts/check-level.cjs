@@ -91,7 +91,7 @@ async function template(b) {
   s = await t.state();
   ok(s.fills.photo.rotation === 0 && g?.text === 'Level' && s.buzzes === s0.buzzes + 1, 'turning back catches at exactly level, with one buzz', [s.fills.photo, g, s.buzzes - s0.buzzes]);
 
-  await p.getByRole('button', { name: 'Adjust' }).tap();
+  await p.getByRole('button', { name: 'Crop photo' }).tap();
   await p.waitForTimeout(400);
   const box = await p.getByLabel('Straighten', { exact: true }).boundingBox();
   const y = box.y + box.height / 2, mid = box.x + box.width / 2;

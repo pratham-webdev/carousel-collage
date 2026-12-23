@@ -3,6 +3,7 @@
  * one slide is always 1080 rpx wide, and x and y use the same unit.
  * See PLAN.md §4.
  */
+import type { PhotoLook } from "../photos/looks";
 
 export type Aspect = "4:5" | "3:4" | "1:1" | "9:16";
 
@@ -26,7 +27,21 @@ export type FontRef = { family: string; weight: number; style: "normal" | "itali
 export type Border = { width: number; color: string };
 export type Shadow = { blur: number; offsetY: number; color: string };
 /** A look applied when a photo is drawn. The stored photo never changes. */
-export type PhotoLook = "film";
+export type { PhotoLook };
+
+type Added = {
+  /** Put into a template by you, so it can be moved there. A template's own pieces don't have it. */
+  added?: boolean;
+};
+
+/** What a photo in a frame or a freeform photo can have drawn on it. */
+type Looked = {
+  look?: PhotoLook;
+  /** The date the photo was taken, stamped in the corner. */
+  stamp?: boolean;
+  /** Which light leak Sunburn shows: the first when left out. */
+  leak?: number;
+};
 
 export type PhotoFrameElement = {
   kind: "photoFrame";
@@ -35,10 +50,14 @@ export type PhotoFrameElement = {
   shape: "rect" | "rounded" | "circle" | "path";
   cornerRadius?: number;
   svgPath?: string;
+  /** A named outline, whose svgPath is drawn again when the size changes. */
+  outline?: "arch";
   border?: Border;
   shadow?: Shadow;
-  look?: PhotoLook;
-};
+  /** The colour of the shape this frame was made from. Taking the photo out brings it back. */
+  paint?: string;
+} & Looked &
+  Added;
 
 /**
  * A freeform photo (make-your-own mode). It works like a rectangular frame
@@ -54,8 +73,10 @@ export type PhotoElement = {
   cornerRadius?: number;
   border?: Border;
   shadow?: Shadow;
-  look?: PhotoLook;
-};
+  /** When the photo was taken, ms. */
+  takenAt?: number;
+} & Looked &
+  Added;
 
 export type TextElement = {
   kind: "text";
@@ -68,7 +89,7 @@ export type TextElement = {
   align: "left" | "center" | "right";
   letterSpacing?: number;
   lineHeight?: number;
-};
+} & Added;
 
 export type StickerElement = {
   kind: "sticker";
@@ -76,7 +97,7 @@ export type StickerElement = {
   box: Box;
   asset: AssetRef;
   opacity?: number;
-};
+} & Added;
 
 export type ShapeElement = {
   kind: "shape";
@@ -87,7 +108,11 @@ export type ShapeElement = {
   svgPath?: string;
   fill?: string;
   stroke?: Border;
-};
+  /** Corner radius of a "rect". */
+  cornerRadius?: number;
+  outline?: "arch";
+  shadow?: Shadow;
+} & Added;
 
 export type Element =
   | PhotoFrameElement
@@ -109,6 +134,8 @@ export type Template = {
   background: Background;
   /** Drawn in array order (z-index). */
   elements: Element[];
+  /** Saved templates only: the photos kept in them, by frame id. A new project starts with them. */
+  kept?: Record<string, PhotoFill>;
 };
 
 /** How a photo sits inside a frame or photo box. Resolution-independent. */
@@ -123,7 +150,11 @@ export type PhotoFit = {
 };
 
 /** A photo placed in a template's photo frame. */
-export type PhotoFill = PhotoFit & { blobId: string };
+export type PhotoFill = PhotoFit & {
+  blobId: string;
+  /** When the photo was taken, ms. */
+  takenAt?: number;
+};
 
 export type ProjectMode = "template" | "freeform";
 
@@ -137,6 +168,10 @@ export type Project = {
   doc: Template;
   /** Photos placed in photo frames, keyed by frame id. */
   fills: Record<string, PhotoFill>;
+  /** Edge warnings answered "Keep it" (export/edgeCheck.ts). */
+  okEdges?: string[];
+  /** The template this was last saved as, which saving again can replace. */
+  savedTemplateId?: string;
   createdAt: number;
   updatedAt: number;
 };

@@ -155,7 +155,7 @@ export default function HomePage() {
             <input ref={restoreRef} type="file" accept=".zip,application/zip" hidden onChange={onRestore} />
           </li>
           <li><Link to="/how-it-works"><Workflow size={20} aria-hidden />How it works</Link></li>
-          <li><Link to="/docs/story"><ScrollText size={20} aria-hidden />How it was built</Link></li>
+          <li><Link to="/docs/story"><ScrollText size={20} aria-hidden />Development diary</Link></li>
         </ul>
       )}
       {menuFor && !menuFor.rename && (

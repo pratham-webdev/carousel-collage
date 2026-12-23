@@ -1,3 +1,4 @@
+import { migrateTemplate } from "../model/migrate";
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadBundledTemplate } from "../templates";
@@ -136,6 +137,32 @@ describe("backup", () => {
 });
 
 describe("user templates", () => {
+  it("keeps the date stamp and leak, but not the photo's date", () => {
+    const doc = migrateTemplate({
+      schemaVersion: 1, id: "x", name: "x", slideCount: 1, aspect: "4:5", background: { type: "solid", color: "#000" },
+      elements: [{ kind: "photo", id: "p", blobId: "b", takenAt: 5, look: "sunburn", stamp: true, leak: 2, box: { x: 0, y: 0, w: 1, h: 1, rotation: 0 }, fit: { zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 } }],
+    });
+    const [frame] = templateFromDoc(doc, "mine").elements;
+    expect(frame).toMatchObject({ look: "sunburn", stamp: true, leak: 2 });
+    expect(frame).not.toHaveProperty("takenAt");
+  });
+
+  it("saves what you added as part of the template, as it looks", () => {
+    const project = projectFromTemplate(template(), 100);
+    const box = { x: 0, y: 0, w: 300, h: 400, rotation: 0 };
+    const fit = { zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
+    project.doc.elements.push(
+      { kind: "photo", id: "mine-photo", box, blobId: "blob-1", fit, added: true },
+      { kind: "shape", id: "mine-shape", shape: "path", outline: "arch", svgPath: "M0 0Z", fill: "#e0457b", box, added: true },
+      // One that holds a photo is a frame by now, and remembers its colour.
+      { kind: "photoFrame", id: "mine-filled", shape: "circle", paint: "#000000", box, added: true },
+    );
+    const saved = templateFromDoc(project.doc, "Mine").elements.slice(-3);
+    expect(saved[0]).toMatchObject({ kind: "photoFrame" });
+    expect(saved[1]).toEqual({ kind: "shape", id: "mine-shape", shape: "path", outline: "arch", svgPath: "M0 0Z", fill: "#e0457b", box });
+    expect(saved[2]).toEqual({ kind: "photoFrame", id: "mine-filled", shape: "circle", box });
+  });
+
   it("turns freeform photos into empty frames with the same look", () => {
     const p = blankProject({ slideCount: 2, aspect: "1:1", background: { type: "solid", color: "#000000" } });
     p.doc.elements.push({

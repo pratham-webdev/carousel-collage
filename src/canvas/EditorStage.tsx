@@ -2,8 +2,8 @@ import "./konvaSetup";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Group, Layer, Stage, Transformer } from "react-konva";
 import Konva from "konva";
-import { SLIDE_W, boxBounds, canvasSize, clamp, normalizeAngle } from "../model/geometry";
-import type { Element, PhotoFill, PhotoFit } from "../model/types";
+import { SLIDE_W, boxBounds, canvasSize, clamp, inBox, keepOnCanvas, normalizeAngle } from "../model/geometry";
+import type { Box, Element, PhotoFill, PhotoFit } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
 import { EditorHandlersProvider, type EditorHandlers } from "./editorContext";
 import { SceneBackground, SceneElements } from "./SceneContent";
@@ -13,7 +13,9 @@ import { showTurn, startTurn } from "./turning";
 import { SwapBadges } from "./SwapBadges";
 import { SlideGuides } from "./SlideGuides";
 import { snapBox } from "./snapping";
+import { isFree } from "../model/shapes";
 import { withMeasuredHeight } from "./textLayout";
+import { cornerHandles } from "./textHandles";
 import { tick } from "../ui/haptics";
 import { SELECT } from "./colors";
 import {
@@ -28,6 +30,8 @@ export type StageApi = {
   reveal: (id: string) => void;
   /** Bring a slide to the middle of the screen, at the zoom you have. */
   showSlide: (slide: number) => void;
+  /** Move the canvas just enough to bring an element out from under the Layers panel, which covers `cover` px at the bottom. */
+  showAbove: (id: string, cover: number) => void;
   /** While typing: move the canvas just enough to show this part of the screen (stage px), such as the caret. */
   follow: (r: { left: number; right: number; top: number; bottom: number }) => void;
 };
@@ -54,6 +58,11 @@ const PANEL_PX = 300;
 const ZOOM_SNAP = 1.05;
 /** A second finger this soon after the first means a pinch, even if the first already moved something. */
 const PINCH_GRACE_MS = 300;
+/** How close to your item a finger counts as on it: at least this far out, and a tiny item counts as this big. Screen px. */
+const PINCH_MARGIN_PX = 16;
+const PINCH_MIN_PX = 72;
+/** How far a finger goes before it drags rather than taps. */
+const DRAG_SLOP_PX = 6;
 
 /** A phone's text field is in use, so a shorter screen means its keyboard is open. */
 const usesKeyboard = () =>
@@ -87,7 +96,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   const transformerRef = useRef<Konva.Transformer>(null);
   const guidesRef = useRef<Konva.Group>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const freeform = mode === "freeform";
+  const selected = selectedId ? doc.elements.find((el) => el.id === selectedId) : undefined;
+  /** What is selected can be moved: anything of your own carousel, and what you added to a template. */
+  const free = !!selected && isFree(selected, mode);
 
   const { width: canvasW, height: canvasH } = canvasSize(doc);
   // The canvas fits in the band between the floating toolbar and dock.
@@ -106,7 +117,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   // While cropping, zoom to the photo in the space above the crop panel. While typing, or with
   // a style panel open, your view stays as it is: it moves only if the element would be covered.
   const panelFocusId = useEditorStore((s) => s.panelFocusId);
-  const cropBox = freeform && cropId && !editingTextId ? doc.elements.find((e) => e.id === cropId)?.box : undefined;
+  const cropBox = cropId && !editingTextId ? doc.elements.find((e) => e.id === cropId)?.box : undefined;
   const focus = useMemo(() => {
     if (!cropBox) return null;
     const b = boxBounds(cropBox);
@@ -170,6 +181,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   }, [cull]);
 
   useEffect(() => () => cancelAnimationFrame(cullFrame.current), []);
+  /** For the effect that places the view: `cull` changes with every selection and edit, which must not move it. */
+  const cullRef = useRef(cull);
+  cullRef.current = cull;
 
   // ----- the view: where the canvas sits and how far it is zoomed -----
   const viewNow = useCallback((): View | null => {
@@ -225,18 +239,54 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     };
     glideFrame.current = requestAnimationFrame(step);
   };
+  /** The canvas making room for the Layers panel. */
+  const shift = useRef<Konva.Tween | null>(null);
+  const stopShift = useCallback(() => {
+    shift.current?.destroy();
+    shift.current = null;
+  }, []);
+  useEffect(() => stopShift, [stopShift]);
   const endGlide = useCallback(() => {
+    stopShift();
     cancelAnimationFrame(glideFrame.current);
     if (!moving.current) return;
     moving.current = false;
     settleView();
-  }, [settleView]);
+  }, [settleView, stopShift]);
   useEffect(() => () => cancelAnimationFrame(glideFrame.current), []);
+
+  // The Layers list shows one slide. Only moving the canvas yourself changes which.
+  const layersOpen = useEditorStore((s) => s.layersSlide !== null);
+  /** Where the fitted canvas was before it made room for the Layers panel. */
+  const beforeLayers = useRef<number | null>(null);
+  /** You moved or zoomed the canvas yourself: that is the place to keep. */
+  const takeOver = useCallback(() => {
+    stopShift();
+    beforeLayers.current = null;
+  }, [stopShift]);
+  const repin = useCallback(() => {
+    takeOver();
+    cull();
+    const st = useEditorStore.getState();
+    if (st.layersSlide !== null) st.setLayersSlide(st.viewSlide);
+  }, [cull, takeOver]);
+  useEffect(() => {
+    const stage = stageRef.current;
+    const x = beforeLayers.current;
+    beforeLayers.current = null;
+    if (!layersOpen) stopShift();
+    if (layersOpen || x === null || !stage || zoom > 1) return;
+    applyView({ x, y: stage.y(), scale: stage.scaleX() });
+    transformerRef.current?.forceUpdate();
+    // Only when the panel closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layersOpen]);
 
   useImperativeHandle(apiRef, () => ({
     toggleZoom: () => {
       const v = viewNow();
       if (!v || moving.current) return;
+      takeOver();
       const b = selectedId ? doc.elements.find((e) => e.id === selectedId)?.box : undefined;
       const mid = b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : viewCentre(v, frame);
       const next = zoom > 1 ? 1 : b ? zoomForBox(b.w, b.h, fit, frame) : 2;
@@ -245,6 +295,39 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
         centre.current = mid;
         setViewZoom(next);
       } else glideTo(clampView(viewAt(zoom > 1 ? viewCentre(v, frame) : mid, fit * next, frame), frame, canvas));
+    },
+    showAbove: (id, cover) => {
+      const stage = stageRef.current;
+      const pinned = useEditorStore.getState().layersSlide;
+      const box = doc.elements.find((e) => e.id === id)?.box;
+      if (!stage || !box || pinned === null || focus || held || moving.current) return;
+      const b = boxBounds(box);
+      // Only the part on the listed slide, so something that runs across them all can't pan you away.
+      const minX = Math.max(b.minX, pinned * SLIDE_W);
+      const maxX = Math.min(b.maxX, (pinned + 1) * SLIDE_W);
+      const { x, y } = stage.position();
+      const k = stage.scaleX();
+      const dx = nudge(x + minX * k, x + maxX * k, VIEW_MARGIN.side, width - VIEW_MARGIN.side);
+      const dy = nudge(y + b.minY * k, y + b.maxY * k, insetTop + 12, Math.max(insetTop + 60, height - cover - 12));
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+      if (zoom <= 1) beforeLayers.current ??= x;
+      centre.current = viewCentre({ x: x + dx, y: y + dy, scale: k }, frame);
+      // Past where a swipe stops, if need be: the next swipe settles it again.
+      stopShift();
+      shift.current = new Konva.Tween({
+        node: stage,
+        x: x + dx,
+        y: y + dy,
+        duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 0.2,
+        easing: Konva.Easings.EaseOut,
+        onUpdate: scheduleCull,
+        onFinish() {
+          scheduleCull();
+          transformerRef.current?.forceUpdate();
+          stopShift();
+        },
+      });
+      shift.current.play();
     },
     follow: (r) => {
       const stage = stageRef.current;
@@ -280,6 +363,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
+    const cull = cullRef.current;
     if (moving.current) {
       // React may just have put its own, older scale back.
       cull();
@@ -327,7 +411,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     cull();
     transformerRef.current?.forceUpdate();
     stage.batchDraw();
-  }, [frame, canvas, scale, zoom, doc.id, cull, stageRef, focus, held]);
+  }, [frame, canvas, scale, zoom, doc.id, stageRef, focus, held]);
 
   // Re-cull after every document change (elements moved, slides added).
   useEffect(() => {
@@ -349,6 +433,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     if (!v) return;
     e.evt.preventDefault();
     if (focus || held || moving.current) return;
+    takeOver();
     const { deltaX, deltaY } = e.evt;
     if (e.evt.ctrlKey || e.evt.metaKey) {
       const at = stageRef.current?.getPointerPosition() ?? frameCentre(frame);
@@ -361,6 +446,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     }
     if (zoom > 1) applyView({ ...v, x: v.x - deltaX, y: v.y - deltaY });
     else applyView({ ...v, x: v.x - (Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY) });
+    repin();
   };
   useEffect(() => () => window.clearTimeout(wheelEnd.current), []);
 
@@ -385,7 +471,6 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   const snapKey = useRef("|");
   const onDragSnap = useCallback(
     (node: Konva.Node, el: Element) => {
-      if (!freeform) return;
       const box = { ...el.box, x: node.x() - el.box.w / 2, y: node.y() - el.box.h / 2 };
       const r = snapBox(box, doc, el.id, SNAP_PX / scale);
       if (r.dx || r.dy) node.position({ x: node.x() + r.dx, y: node.y() + r.dy });
@@ -395,7 +480,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       snapKey.current = key;
       showGuides(r.guidesX, r.guidesY);
     },
-    [freeform, doc, scale, showGuides],
+    [doc, scale, showGuides],
   );
 
   /** Set while a drag that turned out to be a pinch is taken back. */
@@ -408,22 +493,30 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     },
     [select],
   );
+  /** A box let go off the canvas is brought back, even to where it was: then React leaves the node where it is. */
+  const showKept = useCallback((id: string) => {
+    const box = useEditorStore.getState().doc.elements.find((e) => e.id === id)?.box;
+    if (box) contentRef.current?.findOne(`#${id}`)?.position({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
+    transformerRef.current?.forceUpdate();
+  }, []);
   const onCommitMove = useCallback(
     (id: string, x: number, y: number) => {
       setDraggingId(null);
       showGuides([], []);
-      if (!undoDrag.current) commitBox(id, { x, y });
+      if (undoDrag.current) return;
+      commitBox(id, { x, y });
+      showKept(id);
     },
-    [commitBox, showGuides],
+    [commitBox, showGuides, showKept],
   );
   const onCommitFill = useCallback((id: string, fill: PhotoFill) => commitFill(id, fill), [commitFill]);
   const onCommitFit = useCallback((id: string, fit: PhotoFit) => commitFit(id, fit), [commitFit]);
   const onEnterCrop = useCallback((id: string) => setCropId(id), [setCropId]);
   const onEditText = useCallback((id: string) => setEditingText(id), [setEditingText]);
 
-  // Template mode: a selected photo frame is adjusted directly. Freeform: only in crop mode.
+  // A template's own photo is adjusted while selected. One you can move, only in crop mode.
   const swapId = useEditorStore((s) => s.swapId);
-  const adjustId = freeform ? cropId : swapId ? null : selectedId;
+  const adjustId = cropId ?? (free || swapId ? null : selectedId);
 
   const handlers = useMemo<EditorHandlers>(
     () => ({
@@ -439,15 +532,14 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       onDragSnap,
       onEditText,
       editingTextId,
-      movable: freeform,
+      mode,
     }),
-    [selectedId, adjustId, onSelect, onDragBegin, onCommitMove, onFrameTap, onCommitFill, onCommitFit, onEnterCrop, onDragSnap, onEditText, editingTextId, freeform],
+    [selectedId, adjustId, onSelect, onDragBegin, onCommitMove, onFrameTap, onCommitFill, onCommitFit, onEnterCrop, onDragSnap, onEditText, editingTextId, mode],
   );
 
-  const selected = selectedId ? doc.elements.find((el) => el.id === selectedId) : undefined;
-  const transformable = freeform && !!selected && cropId !== selected.id && editingTextId !== selected.id;
+  const transformable = free && !swapId && cropId !== selectedId && editingTextId !== selectedId;
 
-  // Attach the transformer to the selected node (freeform only).
+  // Attach the transformer to the selected node, if that can be moved.
   useEffect(() => {
     const tr = transformerRef.current;
     const layer = contentRef.current;
@@ -494,8 +586,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       const cy = node.y() + Math.cos(rad) * dh;
       updateElement(selected.id, {
         size: sized.size,
-        box: { x: round(cx - w / 2), y: round(cy - sized.box.h / 2), w, h: sized.box.h, rotation },
+        box: keepOnCanvas({ x: round(cx - w / 2), y: round(cy - sized.box.h / 2), w, h: sized.box.h, rotation }, doc),
       });
+      showKept(selected.id);
       return;
     }
     const w = Math.max(10, selected.box.w * node.scaleX());
@@ -509,10 +602,17 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       h: round(h),
       rotation: round(normalizeAngle(node.rotation())),
     });
+    showKept(selected.id);
   };
 
   const isLine = selected?.kind === "shape" && selected.shape === "line";
   const isText = selected?.kind === "text";
+
+  // A short text box drops the corner handles that would crowd its letters.
+  const textCorners =
+    selected?.kind === "text" && transformable
+      ? cornerHandles(selected.box.h, scale)
+      : [];
 
   // ----- two fingers: resize and rotate what is selected, or zoom and move the canvas -----
   // What is selected decides, wherever the fingers are, so small things stay easy to pinch.
@@ -523,7 +623,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     element?: { node: Konva.Node; dist: number; scale: number; turn: ReturnType<typeof startTurn> };
     canvas?: { dist: number; mid: { x: number; y: number }; view: View };
     /** What was selected, and whether the canvas could be pinched, when the first finger landed. */
-    first: { at: number; selectedId: string | null; canZoom: boolean };
+    first: { at: number; selectedId: string | null; canZoom: boolean; added?: Box; onAdded?: boolean };
   }>({ pointers: new Map(), first: { at: 0, selectedId: null, canZoom: false } });
   const transformEndRef = useRef<() => void>(() => {});
   const isLineRef = useRef(false);
@@ -531,10 +631,12 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   /** The canvas swipes, except while the view is held on one element. */
   const pannable = !focus && !held;
   // A selected photo in a template takes the pinch itself (PhotoFrameNode).
-  const pinchesItself = !!selectedId && (freeform || (!swapId && !!fills[selectedId]));
+  const pinchesItself = !!selectedId && (free || (!swapId && !!fills[selectedId]));
+  /** The selected item you added to a template: only fingers on it move or resize it. */
+  const added = mode === "template" && transformable && selected ? selected : undefined;
   /** What the gesture listeners below need from the latest render. */
-  const now = useRef({ pannable, canZoom: false, fit, applyView, settleView, endGlide, select, doc });
-  now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc };
+  const now = useRef({ pannable, canZoom: false, fit, applyView, settleView, endGlide, select, doc, repin, added });
+  now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc, repin, added };
   /** The fingers of a canvas pinch are still down, or just lifted: ignore the taps they cause. */
   const ignoreTaps = useRef(false);
 
@@ -576,12 +678,49 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       undoDrag.current = false;
       if (useEditorStore.getState().selectedId !== p.first.selectedId) now.current.select(p.first.selectedId);
     };
+    const canvasPoint = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      return { x: (e.clientX - r.left - stage.x()) / stage.scaleX(), y: (e.clientY - r.top - stage.y()) / stage.scaleY() };
+    };
+    // A drag from inside the selected addition moves it even when a piece of the
+    // template is in front, which would otherwise scroll the canvas.
+    let behind: { id: string; pointer: number; x: number; y: number } | undefined;
+    const letGo = () => {
+      if (!behind) return;
+      behind = undefined;
+      stage.draggable(now.current.pannable);
+    };
+    const armBehind = (e: PointerEvent) => {
+      const { added } = now.current;
+      if (!added || e.button !== 0 || !inBox(added.box, canvasPoint(e))) return;
+      const node = contentRef.current?.findOne(`#${added.id}`);
+      const r = el.getBoundingClientRect();
+      const hit = stage.getIntersection({ x: e.clientX - r.left, y: e.clientY - r.top });
+      // On the item itself, or on a handle, Konva does it.
+      if (!node || hit?.findAncestors("Transformer").length || (hit && (node as Konva.Group).isAncestorOf(hit))) return;
+      behind = { id: added.id, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+      stage.draggable(false); // before Konva sees this finger
+    };
+    const moveBehind = (e: PointerEvent) => {
+      if (behind?.pointer !== e.pointerId || Math.hypot(e.clientX - behind.x, e.clientY - behind.y) < DRAG_SLOP_PX) return;
+      contentRef.current?.findOne(`#${behind.id}`)?.startDrag();
+      behind = undefined;
+    };
     const onDown = (e: PointerEvent) => {
       now.current.endGlide();
+      letGo(); // a second finger is a pinch
+      if (p.pointers.size === 0 || e.pointerType !== "touch") armBehind(e);
       if (e.pointerType !== "touch") return;
       if (p.pointers.size === 0) {
         wake();
-        p.first = { at: e.timeStamp, selectedId: useEditorStore.getState().selectedId, canZoom: now.current.canZoom };
+        p.first = { at: e.timeStamp, selectedId: useEditorStore.getState().selectedId, canZoom: now.current.canZoom, added: now.current.added?.box };
+      }
+      const { added } = p.first;
+      if (added) {
+        // With a margin that keeps a tiny item as easy to hit as a button.
+        const k = stage.scaleX();
+        const margin = (size: number) => Math.max(PINCH_MARGIN_PX, PINCH_MIN_PX / 2 - (size * k) / 2) / k;
+        p.first.onAdded ||= inBox(added, canvasPoint(e), margin(added.w), margin(added.h));
       }
       p.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (p.pointers.size !== 2) return;
@@ -589,10 +728,11 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       const g = geometry();
       const early = e.timeStamp - p.first.at < PINCH_GRACE_MS;
       const movingItem = !!contentRef.current?.getChildren((n) => n.isDragging()).length;
-      const canvasPinch = p.first.canZoom && (early || !movingItem);
+      const away = !!added && !p.first.onAdded;
+      const canvasPinch = (p.first.canZoom || (away && now.current.pannable)) && (early || !movingItem);
       const n = early && p.first.selectedId ? contentRef.current?.findOne(`#${p.first.selectedId}`) : node();
       // Nothing to pinch, or a template photo, which handles its own.
-      if (!canvasPinch && (!n || !node())) return;
+      if (!canvasPinch && (away || !n || !node())) return;
       if (canvasPinch || early) takeBackDrag();
       else n?.stopDrag();
       stage.stopDrag();
@@ -608,6 +748,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       }
     };
     const onMove = (e: PointerEvent) => {
+      moveBehind(e);
       if (!p.pointers.has(e.pointerId)) return;
       p.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (!p.ids?.includes(e.pointerId) || (!p.canvas && !p.element)) return;
@@ -631,6 +772,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       n.getLayer()?.batchDraw();
     };
     const onUp = (e: PointerEvent) => {
+      if (behind?.pointer === e.pointerId) letGo();
       if (!p.pointers.delete(e.pointerId)) return;
       if (p.ids?.includes(e.pointerId)) {
         p.ids = undefined;
@@ -638,6 +780,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
           p.canvas = undefined;
           moving.current = false;
           now.current.settleView();
+          now.current.repin();
         } else if (p.element) {
           p.element = undefined;
           showTurn(null);
@@ -680,6 +823,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
         if (v) centre.current = viewCentre(v, frame);
         scheduleCull();
       }}
+      onDragEnd={(e) => {
+        if (e.target === e.target.getStage()) repin();
+      }}
       onWheel={handleWheel}
       onPointerClick={(e) => {
         if (e.target === e.target.getStage() && !ignoreTaps.current) select(null);
@@ -701,7 +847,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
             isLine
               ? ["middle-left", "middle-right"]
               : isText
-              ? ["top-left", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-right"]
+              ? [...textCorners, "middle-left", "middle-right"]
               : aspectLocked
               ? ["top-left", "top-right", "bottom-left", "bottom-right"]
               : ["top-left", "top-center", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-center", "bottom-right"]

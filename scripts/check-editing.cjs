@@ -48,9 +48,9 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     ok(at > 0 && Math.floor((el.box.x + el.box.w / 2) / 1080) === at && s.sel === el.id, `a photo goes to the slide on screen (${at + 1}), selected`, [at, el.box, s.sel]);
     await p.waitForTimeout(400); await shot(p, 'added');
     // Last change saved without waiting
-    await p.getByRole('button', { name: 'Film' , exact: true }).tap(); await p.waitForTimeout(120);
+    await p.getByRole('button', { name: 'Film' , exact: true }).tap(); await p.getByRole('radio', { name: 'Reel' }).tap(); await p.waitForTimeout(120);
     await p.reload(); await p.waitForSelector('canvas'); await p.waitForTimeout(300);
-    ok((await state(p)).doc.elements.at(-1).look === 'film', 'a change made just before a reload is kept');
+    ok((await state(p)).doc.elements.at(-1).look === 'reel', 'a change made just before a reload is kept');
     // Escape / Back closes one thing at a time
     const id = el.id;
     await p.evaluate((i) => window.__collage.store.getState().select(i), id); await p.waitForTimeout(100);
@@ -93,9 +93,9 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     ok(/1 photo couldn't be read/.test(await p.locator('.toast').innerText()), 'and is reported');
     ok(s.sel === null, 'nothing is selected after filling several frames', s.sel);
     await shot(p, 'filled');
-    const hint = await p.locator('.ab-hint-only').boundingBox(); const w = p.viewportSize().width;
-    ok(Math.abs(hint.x + hint.width / 2 - w / 2) < 2, 'the hint is centred once every frame is full');
-    // Swap, then Film off for all
+    const tools = await p.locator('.dock .tool span').allInnerTexts();
+    ok(tools.join() === 'Photos,Text,Shape,Background', 'once every frame is full the tools are still there, with no count', tools);
+    // Swap, then a look on every photo and off again
     const ids = s.doc.elements.filter((e) => e.kind === 'photoFrame').map((e) => e.id);
     const tapFrame = async (id) => { const c = await p.evaluate((i) => { const st = Konva.stages.at(-1), b = window.__collage.store.getState().doc.elements.find((e) => e.id === i).box, r = st.container().getBoundingClientRect(); return [r.x + st.x() + (b.x + b.w / 2) * st.scaleX(), r.y + st.y() + (b.y + b.h / 5) * st.scaleY()]; }, id); await p.touchscreen.tap(...c); await p.waitForTimeout(250); };
     await tapFrame(ids[0]);
@@ -107,11 +107,13 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     ok(t.fills[ids[0]].blobId === s.fills[ids[1]].blobId && t.fills[ids[1]].blobId === s.fills[ids[0]].blobId && t.steps === s.steps + 1, 'two taps swap the photos, one undo step', t.fills);
     ok(t.sel === ids[1], 'the photo stays selected where it went', t.sel);
     const film = p.getByRole('button', { name: 'Film', exact: true });
-    await film.tap(); await p.getByText(/^Film on all/).tap(); await film.tap(); await p.waitForTimeout(300); await shot(p, 'film-off');
-    await p.getByText(`Film off all ${frames}`).tap();
-    ok((await state(p)).doc.elements.every((e) => e.look !== 'film'), 'film comes off every photo');
-    await p.getByRole('button', { name: 'Adjust photo' }).tap(); await p.waitForTimeout(400); await shot(p, 'adjust');
-    ok((await p.getByRole('button', { name: 'Reset crop' }).count()) === 1, 'Reset is in Adjust');
+    const look = (name) => p.getByRole('radio', { name, exact: true }), all = p.locator('.look-all');
+    await film.tap(); await look('Reel').tap(); await all.tap();
+    ok((await state(p)).doc.elements.filter((e) => e.look === 'reel').length === frames, 'a look goes on every photo');
+    await look('Off').tap(); await p.waitForTimeout(300); await shot(p, 'film-off'); await all.tap();
+    ok((await state(p)).doc.elements.every((e) => !e.look), 'and comes off every photo');
+    await p.getByRole('button', { name: 'Crop photo' }).tap(); await p.waitForTimeout(400); await shot(p, 'crop');
+    ok((await p.getByRole('button', { name: 'Reset crop' }).count()) === 1, 'Reset is in Crop');
     await p.keyboard.press('Escape');
     // Rename in the editor, then from the project list
     const name = p.locator('#project-name');
@@ -136,8 +138,9 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     const p = await open('/make');
     // A long carousel of your own, saved as a template
     await p.evaluate(() => { const s = window.__collage.store.getState(); for (let i = 0; i < 6; i++) s.addSlide(); });
-    p.once('dialog', (d) => d.accept('Nine wide'));
-    await p.getByRole('button', { name: 'Settings' }).tap(); await p.getByRole('button', { name: 'Save as template' }).tap(); await p.waitForSelector('.toast');
+    await p.getByRole('button', { name: 'Add shape' }).tap(); await p.getByRole('button', { name: 'Rounded' }).tap();
+    await p.getByRole('button', { name: 'Settings' }).tap(); await p.getByRole('button', { name: 'Save as template' }).tap();
+    await p.getByLabel('Template name').fill('Nine wide'); await p.getByRole('button', { name: 'Save template' }).tap(); await p.waitForSelector('.toast');
     await p.goto(new URL('?debug#/templates', BASE).href); await p.waitForSelector('.template-card img');
     const names = () => p.locator('.template-card strong').allInnerTexts();
     ok((await names())[0] === 'Nine wide', 'your own templates come first', await names());
@@ -150,9 +153,10 @@ const bad = { name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not 
     await p.getByRole('radio', { name: 'All' }).tap();
     await p.getByRole('button', { name: 'Search' }).tap(); await p.keyboard.type('9:16');
     ok((await names()).join() === 'Film frame,Photo booth', 'search finds shapes, and the field has the focus', await names());
-    await p.getByRole('button', { name: 'Close search' }).tap(); ok((await names()).length === 13, 'closing search clears it');
+    await p.getByRole('button', { name: 'Close search' }).tap(); ok((await names()).length === 17, 'closing search clears it');
+    await p.getByRole('button', { name: 'Rename, send or delete Nine wide' }).tap();
     p.once('dialog', (d) => d.accept());
-    await p.getByRole('button', { name: 'Delete template Nine wide' }).tap(); await p.waitForTimeout(300); ok((await names()).length === 12, 'delete your own template');
+    await p.getByRole('button', { name: 'Delete', exact: true }).tap(); await p.waitForTimeout(300); ok((await names()).length === 16, 'delete your own template');
     await p.goto(new URL('?debug#/', BASE).href); await p.locator('.home-strip a').first().tap(); await p.waitForURL(/#\/p\//); await p.waitForSelector('canvas');
     ok((await p.locator('.tb-name').innerText()) === 'That was 2026', 'a template on the home page opens');
     await p.context().close();

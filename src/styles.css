@@ -251,17 +251,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .tray-done { position: relative; min-height: 34px; margin-left: auto; padding: 0 13px 0 10px; background: var(--accent-soft); color: var(--accent); }
 .tray-done::after { content: ""; position: absolute; inset: -10px 0 0; }
 .tray-zoom:active, .tray-done:active { background: var(--fill-2); }
-/* "Film on all" needs the room: Fit keeps only its icon. */
-.tray-row:has(.tray-film) .tray-zoom:not(.tray-film) { flex: none; justify-content: center; width: 44px; padding: 0; margin-left: 0; }
-.tray-row:has(.tray-film) .tray-zoom:not(.tray-film) span { display: none; }
-/* An icon stands in for the word "Film" where the word doesn't fit. */
-.tray-film { gap: 0.25em; }
-.tray-film svg { display: none; }
-@media (max-width: 400px) {
-  .tray-film span { display: none; }
-  .tray-film svg { display: block; }
-  .tray-row .tray-film { padding: 0 10px; }
-}
 .dock, .project-bar { position: relative; display: flex; align-items: stretch; }
 .dock::before, .project-bar::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: var(--line); }
 .dock { gap: 2px; min-height: 58px; padding: 4px max(6px, env(safe-area-inset-right)) 3px max(6px, env(safe-area-inset-left)); }
@@ -287,7 +276,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 
 .ab-hint { flex: 1; min-width: 0; align-self: center; padding: 0 8px; font-size: 0.8125rem; color: var(--muted); text-wrap: balance; }
 
-.ab-hint-only { display: grid; place-items: center; min-height: 50px; text-align: center; }
 
 .ab-ask { font-size: 0.9375rem; font-weight: 500; color: var(--ink); padding-left: 12px; }
 .ab-cancel { align-self: center; min-height: 44px; margin: 3px 6px; background: var(--fill-2); }
@@ -400,7 +388,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .hue::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 1px 4px rgba(0, 0, 0, 0.35); }
 .picker-row { display: flex; align-items: center; gap: 8px; }
 .picker-row .btn { min-height: 44px; }
-.picker-row .btn-primary { margin-left: auto; }
 .hex {
   width: 7rem; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-control);
   background: var(--well); color: var(--ink); font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums;
@@ -451,16 +438,6 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .rename .btn { min-height: 52px; margin-top: 6px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head h2 { margin: 0; font-weight: 700; letter-spacing: -0.02em; font-size: 1.75rem; }
-.font-list { overflow-y: auto; min-height: 120px; flex: 1; display: flex; flex-direction: column; }
-.font-group { font-size: 0.8125rem; color: var(--muted); padding: 8px 12px 2px; }
-.font-row {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 10px;
-  border: 0; border-radius: var(--r-control); background: transparent; text-align: left; cursor: pointer;
-  content-visibility: auto; contain-intrinsic-size: auto 50px;
-}
-.font-row span { font-size: 1.5rem; line-height: 1.2; }
-.font-row small { color: var(--muted); font-size: 0.75rem; }
-.font-row.on { background: var(--accent-soft); color: var(--accent); }
 .font-style .chips { flex: 1; min-width: 0; }
 
 /* Export: tick the slides to render */
@@ -493,41 +470,61 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .slides-add { display: grid; place-items: center; color: var(--ink); }
 .slides-remove { margin-inline: -8px; }
 
-/* Export: the slides fan out once, the way they will swipe on Instagram */
-.export-strip { display: flex; gap: 3px; overflow-x: auto; padding: 6px 2px 10px; scrollbar-width: none; }
-.export-strip img {
-  height: 132px; flex: none; border-radius: 4px; box-shadow: 0 6px 18px var(--shadow-c);
-  animation: fan 0.6s var(--ease-spring) both; animation-delay: calc(var(--i, 0) * 55ms);
-  transform-origin: bottom left;
-}
-
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
 @keyframes drop { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes fan {
-  from { opacity: 0; transform: translateX(calc(var(--i, 0) * -100% - var(--i, 0) * 3px)) rotate(calc(var(--i, 0) * -4deg)); }
-  to { opacity: 1; transform: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
 }
 
-/* Menus whose own list scrolls (fonts) */
+/* ----- Film looks: a row of live thumbnails, then the date stamp and "all" ----- */
+.look-row { position: relative; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 4px 16px 0; overscroll-behavior-x: contain; }
+.look { flex: none; display: grid; justify-items: center; gap: 4px; min-width: 66px; min-height: 0; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
+.look canvas { border-radius: 8px; background: var(--well); object-fit: cover; }
+.look.on { color: var(--ink); font-weight: 600; }
+.look.on canvas { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.look-hint { margin: -4px 0; text-align: center; }
+.look-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; border-top: 1px solid var(--line); padding-top: 4px; }
+.look-acts button { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 6px; border: 0; border-radius: var(--r-control); background: none; font-size: 0.875rem; font-weight: 500; cursor: pointer; }
+.look-acts button:not(:disabled):active { background: var(--fill-2); }
+.look-acts button:disabled { cursor: default; }
+.look-acts button.on { color: var(--accent); font-weight: 600; }
+.look-acts .look-all { margin-left: auto; }
+/* The date stamp and "all" are never scrolled off: the thumbnails get smaller instead. */
+.dropup:has(.look-row) { max-height: min(36dvh, 262px); }
+.dropup-body:has(.look-row) { overflow: hidden; min-height: 0; }
+.dropup-body > .look-row { flex: 0 1 auto; min-height: 56px; }
+.look { grid-template-rows: minmax(0, 1fr) auto; }
+.look canvas { height: 100%; width: auto; max-height: 80px; min-height: 30px; aspect-ratio: 4 / 5; }
+@media (forced-colors: active) {
+  .look.on canvas { outline: 2px solid Highlight; outline-offset: 2px; }
+}
+
+/* Film looks: a small waiting ring over a thumbnail while its look is being made. */
+.look canvas, .look.busy::after { grid-area: 1 / 1; }
+.look span { grid-area: 2 / 1; }
+.look.busy::after {
+  content: ""; align-self: center; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; pointer-events: none;
+  border: 2px solid rgb(255 255 255 / 0.45); border-top-color: #fff; box-shadow: 0 0 0 3px rgb(0 0 0 / 0.45); background: rgb(0 0 0 / 0.45);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .look.busy::after { animation: look-wait 0.9s linear infinite; }
+}
+@keyframes look-wait { to { rotate: 1turn; } }
+@media (forced-colors: active) {
+  .look.busy::after { border-color: GrayText; border-top-color: CanvasText; }
+}
+
+/* Menus whose own list scrolls (Layers) */
 .dropup-fixed { overflow: hidden; min-height: 0; flex: 1; }
-.dropup-fixed .font-list { min-height: 0; }
 .seg-inline { display: inline-flex; align-items: center; gap: 6px; }
 .dropup:has(.dropup-fixed) { max-height: min(28dvh, 238px); }
 /* Rows in a scrolling menu keep their height; the menu scrolls instead. */
 .dropup-body > * { flex-shrink: 0; }
-.dropup-fixed > .font-list { flex: 1 1 auto; flex-shrink: 1; }
 
-/* Font menu: as sketched. Rows with a check on the chosen one; weights as a segmented control. */
+/* Font menu: weights as a segmented control. */
 .dropup .chips .chip { border: 0; background: var(--well); min-height: 34px; font-size: 0.8125rem; font-weight: 500; }
 .dropup .chips .chip.on { background: var(--ink); color: var(--surface); }
-.dropup .font-row { align-items: center; min-height: 48px; padding: 0 12px; border-radius: 10px; }
-.dropup .font-row span { font-size: 1.25rem; }
-.dropup .font-row svg { color: var(--accent); flex: none; }
 .font-style { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; flex: none; }
 .seg-scroll { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .seg-scroll::-webkit-scrollbar { display: none; }
@@ -538,7 +535,8 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .italic-toggle.on { background: var(--ink); color: var(--surface); }
 .swatch-custom { display: grid; place-items: center; color: #fff; }
 /* A row that scrolls sideways fades at its edges, so it's clear there's more. */
-.seg-scroll { mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.seg-scroll { position: relative; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+.seg-scroll[data-end] { mask-image: none; }
 
 .home h1, .home h2, .sheet h2 { text-wrap: balance; }
 .home p, .sheet p { text-wrap: pretty; }
@@ -550,3 +548,179 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
   .pick:has(:checked) .pick-slide { outline: 2px solid Highlight; outline-offset: 2px; }
   .swatch.on, .bg-chip.on, .chip.on, .seg button.on, .font-row.on, .italic-toggle.on { outline: 2px solid Highlight; outline-offset: 2px; }
 }
+
+/* ===== Menus: more room, and the font tiles (editor/ActionBar.tsx, FontPicker.tsx) ===== */
+/* A tool's menu takes the bottom bar's room. The bars above slide down into it. */
+.tool-menu .project-bar { display: none; }
+.tool-menu .dock { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+/* Two rows of font names that swipe as one, each tile as wide as its name. */
+.dropup:has(.font-rows) { max-height: min(55dvh, 22rem); }
+.font-rows {
+  position: relative; display: flex; flex-direction: column; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain;
+  margin-inline: -16px; padding: 2px 16px; scrollbar-width: none;
+}
+.font-rows > div { display: flex; gap: 6px; width: max-content; padding-right: 16px; }
+.font-row {
+  flex: none; box-sizing: content-box; width: var(--name); min-width: 1.5em; min-height: 3.25rem; padding: 0 14px; overflow: hidden;
+  border: 0; border-radius: 12px; background: var(--fill); font-size: 1.125rem; white-space: nowrap; cursor: pointer;
+}
+.font-row.on { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+/* A mouse has no swipe. */
+@media (hover: hover) and (pointer: fine) { .font-rows { scrollbar-width: thin; } }
+.xp-note .link-btn { min-width: 44px; }
+/* A warning said again is long: let it use the width, not half of it. */
+.toast { width: max-content; }
+
+/* ===== Layers: the list of what is on the slide (editor/LayersPanel.tsx) ===== */
+/* Beside the tray, not inside it, so it is told how far up to sit. */
+.dropup.ly-panel { z-index: 7; }
+.editor:has(> .ly-panel) .actionbar { border-radius: 0; box-shadow: none; }
+.ly-panel .dropup-body { padding: 0; gap: 0; }
+/* The list alone scrolls. It is the rows' offset parent, for finding where a drag is. */
+.dropup-fixed > .ly { position: relative; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0; padding: 0 8px; list-style: none; }
+.ly li { display: flex; align-items: center; min-height: 48px; position: relative; border-radius: var(--r-control); background: var(--surface); }
+.ly li + li::before { content: ""; position: absolute; top: 0; left: 60px; right: 8px; height: 1px; background: var(--line); }
+.ly li[aria-current] { background: var(--fill-2); }
+.ly li[aria-current]::before, .ly li[aria-current] + li::before { display: none; }
+.ly-row { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: var(--r-control); background: none; text-align: left; font-weight: 500; cursor: pointer; }
+.ly li[aria-current] .ly-row { font-weight: 600; }
+.ly-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ly-pic { flex: none; position: relative; width: 40px; height: 40px; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: var(--well); color: var(--muted); }
+.ly-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--swatch-edge); }
+.ly-pic canvas { width: 100%; height: 100%; }
+/* The row's own letters, whatever the reader's text size: the tile doesn't grow. */
+.ly-aa { font-size: 22px; line-height: 1; }
+.ly-btn { flex: none; width: 44px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-control); background: none; cursor: pointer; }
+.ly-btn[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+/* Only the grip keeps the finger to itself: anywhere else, a swipe scrolls the list. */
+.ly-grip { color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
+.ly :focus-visible { outline-offset: -2px; }
+.ly li[data-lift] { z-index: 1; scale: 1.02; box-shadow: 0 8px 22px var(--shadow-c), 0 0 0 1px var(--line); }
+.ly li[data-lift]::before, .ly li[data-lift] + li::before { display: none; }
+.ly li[data-lift] .ly-grip { cursor: grabbing; }
+/* Where the lifted row will land. The others stay put until it is let go. */
+/* Over the lifted row too, which is often right where the line goes. Inside the row, so the list's edge doesn't cut it off. */
+.ly li[data-drop]::after { content: ""; position: absolute; z-index: 2; left: 8px; right: 8px; height: 3px; border-radius: 2px; background: var(--accent); }
+.ly li[data-drop="above"]::after { top: 0; }
+.ly li[data-drop="below"]::after { bottom: 0; }
+.ly-empty { margin: 0; padding: 6px 16px 14px; text-align: center; font-size: 0.8125rem; color: var(--muted); }
+@media (forced-colors: active) {
+  .ly li[aria-current], .ly li[data-lift] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .ly li[data-drop]::after { background: Highlight; }
+}
+
+/* ===== Export: the post preview over its bar (export/ExportScreen.tsx) ===== */
+.xp {
+  position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0;
+  padding: env(safe-area-inset-top) 0 0; background: var(--table); color: var(--ink); overflow: clip;
+}
+.xp[open] { display: flex; flex-direction: column; animation: fade 0.18s ease-out; }
+.xp-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 8px 0; }
+.xp-post {
+  width: min(100%, 600px); max-height: 100%; min-height: 0; display: flex; flex-direction: column;
+  background: var(--surface); border-block: 1px solid var(--line);
+}
+.xp-post-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 10px 14px; }
+.xp-post-head i { width: 30px; height: 30px; border-radius: 50%; background: var(--fill-2); }
+.xp-post-head b { width: 104px; height: 9px; border-radius: 5px; background: var(--fill-2); }
+/* Full width when there is height for it; otherwise the whole slide, smaller. */
+.xp-view { position: relative; flex: 0 1 calc(min(100vw, 600px) / var(--ratio)); min-height: 0; container-type: size; }
+.xp-track {
+  position: absolute; inset: 0; list-style: none; margin: 0; padding: 0; display: flex;
+  overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.xp-track::-webkit-scrollbar { display: none; }
+.xp-track:focus-visible { outline-offset: -2px; }
+.xp-track li { flex: 0 0 100%; display: grid; place-items: center; scroll-snap-align: center; scroll-snap-stop: always; }
+.xp-slide { width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); background: var(--well); }
+.xp-slide img { display: block; width: 100%; height: 100%; }
+.xp-count, .xp-arrow { position: absolute; background: rgba(12, 14, 18, 0.62); color: #fff; }
+.xp-count {
+  top: calc((100cqh - min(100cqh, 100cqw / var(--ratio))) / 2 + 10px); right: calc((100cqw - min(100cqw, 100cqh * var(--ratio))) / 2 + 10px);
+  padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; pointer-events: none;
+}
+/* A mouse has no swipe. */
+.xp-arrow { display: none; top: calc(50% - 22px); width: 44px; height: 44px; place-items: center; border: 0; border-radius: 50%; cursor: pointer; }
+.xp-arrow:disabled { opacity: 0; cursor: default; }
+.xp-prev { left: 8px; }
+.xp-next { right: 8px; }
+@media (hover: hover) and (pointer: fine) { .xp-arrow { display: grid; } }
+.xp-dots { flex: none; display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 28px; }
+.xp-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--handle); }
+.xp-dots i.more { width: 4px; height: 4px; }
+.xp-dots i.on { background: var(--ink); }
+.xp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.xp-bar {
+  flex: none; background: var(--surface); border-radius: var(--r-tray) var(--r-tray) 0 0; box-shadow: var(--shadow-float);
+  padding: 0 max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.xp-row { position: relative; display: flex; align-items: center; gap: 8px; width: min(100%, 576px); margin-inline: auto; padding-top: 10px; }
+.xp-row + .xp-row { margin-top: 10px; }
+.xp-row + .xp-row::before { content: ""; position: absolute; top: 0; left: 4px; right: 4px; height: 1px; background: var(--line); }
+.xp-row > .seg { flex: 1; }
+.xp-panel { display: block; }
+.xp-panel .seg small { display: block; }
+.xp-panel .picks { margin: 0 -12px; padding: 6px 16px 4px; }
+.xp-panel .xp-plain { margin-top: 8px; }
+.xp .btn { min-height: 52px; }
+.xp-sq { flex: none; width: 52px; padding: 0; display: inline-grid; place-items: center; }
+.xp-sq:not(.tb-on), .xp-plain { background: transparent; }
+.xp-main { position: relative; flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; white-space: nowrap; }
+/* Waiting for the slides: a line along the bottom fills. */
+.xp-busy, .xp-busy:disabled { opacity: 1; overflow: hidden; background: var(--accent-soft); color: var(--accent); }
+.xp-busy::after { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--p, 0) * 100%); background: var(--accent); transition: width 0.2s; }
+
+.xp-note { min-height: 56px; gap: 10px; padding-inline: 4px; }
+.xp-note p { flex: 1; min-width: 0; margin: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+.xp-note small { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--muted); font-size: 0.75rem; }
+.xp-note .link-btn { flex: none; margin: 0; padding: 0 8px; }
+.xp-note .xp-quiet { color: var(--muted); }
+.xp-warn-icon, .xp-done-icon { flex: none; display: grid; color: var(--warn); }
+.xp-done-icon { color: var(--accent); }
+.xp-crops { justify-content: center; }
+.xp-crops div { position: relative; flex: none; overflow: hidden; border-radius: 8px; background: var(--well); }
+.xp-crops img { position: absolute; display: block; max-width: none; height: auto; }
+.xp-crops + .xp-note { margin-top: 0; }
+
+/* Your own touches: a long More menu goes on two rows. */
+.menu-tools:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Five shapes, each as wide as its name needs. */
+.shape-picks .tool { flex: 1 0 auto; }
+
+/* ----- Saving and sending templates ----- */
+.tpl-sheet { display: flex; flex-direction: column; gap: 12px; }
+.tpl-sheet > * { margin: 0; flex: none; }
+.tpl-sheet p { margin: 0; }
+.tpl-sheet h2 { padding: 2px 4px 0; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; outline: 0; }
+.tpl-sheet .btn { min-height: 52px; height: auto; padding-block: 8px; overflow-wrap: anywhere; }
+.tpl-hint { padding-inline: 4px; font-size: 0.875rem; }
+.tpl-name { display: block; padding-inline: 4px; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.tpl-replace { background: var(--fill-2); }
+.tpl-goes { list-style: none; padding: 0 4px; display: grid; gap: 10px; }
+.tpl-goes li { display: flex; align-items: center; gap: 12px; }
+.tpl-goes svg { flex: none; color: var(--muted); }
+/* The picture: all the slides, scrolling sideways when they are too many to fit. */
+.tpl-scroll { overflow-x: auto; scrollbar-width: none; border-radius: 10px; }
+.tpl-scroll::-webkit-scrollbar { display: none; }
+.tpl-pic { position: relative; margin-inline: auto; overflow: clip; border-radius: 10px; background: var(--fill-2); }
+.tpl-pic img { display: block; width: 100%; height: 100%; }
+.tpl-line { position: absolute; top: 0; bottom: 0; border-left: 1px dashed rgba(61, 90, 254, 0.6); pointer-events: none; }
+/* Over a photo in the picture. Kept ones are ringed and ticked. */
+.tpl-keep { position: absolute; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 2px; background: transparent; }
+button.tpl-keep { cursor: pointer; }
+.tpl-keep.on { outline: 3px solid var(--accent); outline-offset: -1px; }
+span.tpl-keep { min-width: 0; min-height: 0; pointer-events: none; }
+.tpl-keep svg {
+  position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; padding: 4px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent);
+}
+/* The Templates page: yours, a file to open, then the built-in ones. */
+.template-group { margin: 0 0 12px; font-size: 0.875rem; font-weight: 500; color: var(--muted); }
+.templates section { margin-bottom: 28px; }
+.template-open { min-height: 52px; margin-top: 24px; }
+.template-pic { position: relative; }
+/* The words stay clear of the card's menu button. */
+.template-words { display: block; overflow-wrap: anywhere; }
+.template-card:has(> .tb-btn) .template-words { padding-right: 40px; }
+.toast-page { position: fixed; z-index: 9; top: auto; bottom: max(20px, env(safe-area-inset-bottom)); }

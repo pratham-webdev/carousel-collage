@@ -1,10 +1,12 @@
 import { transfer } from "comlink";
 import { canvasSize, slideHeight } from "../model/geometry";
 import type { Template } from "../model/types";
-import { isFilmId, photoIdOf } from "../photos/film";
+import { lookOfId, photoIdOf } from "../photos/looks";
 import { imageWorker } from "../photos/imageWorker";
 import { canvasToBlob, imageIdOf, releaseCanvas, renderRegion, type SlideImages } from "./renderSlide";
 import { loadSample, sampleFills } from "./samplePhotos";
+import { USER_TEMPLATE_PREFIX } from "../storage/templates";
+import { closeImages, pictureImages, storedPhoto } from "./templatePicture";
 
 /**
  * Whole-carousel previews for the template picker (PLAN.md §7.2). Rendered one
@@ -22,8 +24,8 @@ function idle(): Promise<void> {
 }
 
 function cacheKey(t: Template) {
-  // Saved user templates never change in place, but keep the key honest anyway.
-  return `${t.id}:${JSON.stringify(t).length}`;
+  // The whole of it: a saved template can be replaced by one just as long.
+  return `${t.id}:${JSON.stringify(t)}`;
 }
 
 /** Sample photos for a preview. One that can't be loaded (offline) is left out: its frame is drawn empty. */
@@ -33,7 +35,8 @@ async function sampleImages(ids: Set<string>): Promise<SlideImages> {
     [...ids].map(async (id) => {
       try {
         const photo = await loadSample(photoIdOf(id));
-        images.set(id, isFilmId(id) ? await imageWorker().film(transfer(photo, [photo])) : photo);
+        const look = lookOfId(id);
+        images.set(id, look ? await imageWorker().look(transfer(photo, [photo]), look) : photo);
       } catch (err) {
         console.warn(`No sample photo ${id}`, err);
       }
@@ -51,8 +54,12 @@ export function templateThumbnail(t: Template, heightPx = 200): Promise<string> 
       await idle();
       const ratio = Math.min(2, window.devicePixelRatio || 1);
       const { width } = canvasSize(t);
-      const fills = sampleFills(t);
-      const images = await sampleImages(new Set(t.elements.flatMap((el) => imageIdOf(el, fills) ?? [])));
+      // Yours show the photos you kept, and grey frames where one goes.
+      const yours = t.id.startsWith(USER_TEMPLATE_PREFIX);
+      const fills = yours ? (t.kept ?? {}) : sampleFills(t);
+      const images = yours
+        ? await pictureImages(t, fills, storedPhoto)
+        : await sampleImages(new Set(t.elements.flatMap((el) => imageIdOf(el, fills) ?? [])));
       const canvas = await renderRegion({
         doc: t,
         fills,
@@ -60,12 +67,13 @@ export function templateThumbnail(t: Template, heightPx = 200): Promise<string> 
         x0: 0,
         widthRpx: width,
         pxPerRpx: (heightPx * ratio) / slideHeight(t.aspect),
+        grey: yours,
       });
       try {
         return URL.createObjectURL(await canvasToBlob(canvas, "image/webp", 0.85));
       } finally {
         releaseCanvas(canvas);
-        for (const image of images.values()) (image as ImageBitmap).close();
+        closeImages(images);
       }
     });
     queue = run.catch(() => {});

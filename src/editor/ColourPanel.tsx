@@ -26,24 +26,25 @@ function usePhotoColours() {
 }
 
 /** The Colour menu: the standard colours, then colours from your photos. + swaps them for a picker with every colour. */
-export function ColourPanel({ title = "Colour", current = "#000000", onPick, onClose }: {
+export function ColourPanel({ title = "Colour", current = "#000000", onPick, onClose, picker, showPicker, toSwatches }: {
   title?: string; current?: string; onPick: (color: string) => void; onClose: () => void;
+  /** The picker with every colour is showing; the tray keeps track, as its tool steps back from it. */
+  picker: boolean; showPicker: () => void; toSwatches: () => void;
 }) {
-  const [custom, setCustom] = useState(false);
   const fromPhotos = usePhotoColours();
   const now = current.toLowerCase();
   const listed = PALETTE.some(([c]) => c === now) || fromPhotos.includes(now);
   return (
     <DropUp title={title} onClose={onClose}>
-      {custom ? (
-        <ColourPicker value={HEX.test(current) ? current : "#000000"} onPick={onPick} onDone={() => setCustom(false)} />
+      {picker ? (
+        <ColourPicker value={HEX.test(current) ? current : "#000000"} onPick={onPick} onCancel={toSwatches} />
       ) : (
         <>
           <div className="swatch-grid" role="radiogroup" aria-label="Standard colours">
             {PALETTE.map(([c, name]) => (
               <Swatch key={c} color={c} name={name} on={c === now} onPick={onPick} />
             ))}
-            <button className={`swatch swatch-custom${listed ? "" : " on"}`} aria-label="Pick any colour" title="Pick any colour" onClick={() => setCustom(true)}>
+            <button className={`swatch swatch-custom${listed ? "" : " on"}`} aria-label="Pick any colour" title="Pick any colour" onClick={showPicker}>
               <Plus size={18} strokeWidth={2.6} aria-hidden />
             </button>
           </div>

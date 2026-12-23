@@ -36,19 +36,47 @@ In your own layout:
 - **Ratio** keeps the proportions. Tap it to switch to **Free** and stretch the sides.
 - **Crop** lets you move and zoom the photo inside its box.
 
-In a template, tap a photo, then **Adjust** to move, zoom and straighten it inside its frame. **Replace** picks a new photo for the frame. **Swap** trades places with another photo: tap **Swap**, then the other one.
+In a template, tap a photo, then **Crop** to move, zoom and straighten it inside its frame. **Replace** picks a new photo for the frame. **Swap** trades places with another photo: tap **Swap**, then the other one.
 
-**Film**, in the same row, gives a photo teal shadows, warm highlights, grain and a little dust. Tap it again for the original. If you have more photos, **Film on all** does the rest in one go, and **Film off all** appears when you take it off one. Your photo itself is never changed.
+![Cropping a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
 
-![Adjusting a photo, with sliders for zoom and straighten](docs/crop-*.webp "560x1141")
+**Film**, in the same row, shows this photo in each look. Tap one and the canvas changes; **Off** brings back the original.
+
+- **Reel:** quiet film colour, with grain and a little dust.
+- **Flash:** film colour, with the surroundings falling into the dark.
+- **Sunburn:** a little warm, with light leaking in. Tap **Sunburn** again for a different leak.
+- **Home movie:** slide film colour, coarse grain, scratches and rounded black corners.
+
+The colour in each comes from a model of real film, so it is gentle. A photo given Reel before this keeps it just as it was until you tap **Reel**, which the menu marks: that moves it to the new one, and Undo brings it back.
+
+**Date stamp** adds the day the photo was taken, in orange, with any look or none. If the photo doesn't say, it uses the file's date. In a frame too small to read it in, the Film menu says so, and the date shows once the frame is bigger. If a look can't be made, the photo stays plain: tap the look to try again. **Use on all** shows when your other photos differ, and gives them the same look and stamp; each keeps its own date and leak. Your photo itself is never changed, and nothing else in its details, such as where it was taken, is read.
+
+![The Film menu, with the photo in each look](docs/film-*.webp "560x1141")
 
 Drag an empty part of the canvas to move along the slides.
+
+## Add your own touches
+
+In any template you can add your own things on top. With nothing selected:
+
+- **Photos** fills the empty frames, in reading order; the number says how many are left. Any extra photos go on top of the slide you are looking at, a little apart, ready to move.
+- **Text** and **Shape** add words and shapes. **Background** changes the colour behind.
+
+What the template came with stays where it is. What you added can be moved, resized, turned, copied and deleted. Tap it first, then drag: a swipe over anything you haven't selected still moves along the slides. Once it is selected you can drag it even where a part of the template covers it.
+
+**Shapes hold photos**, in templates and in your own layouts. Add a rectangle, rounded corners, an oval or an arch, then tap **Photo**. **Crop**, **Film** and **Border** follow the outline. Under **More**, **Take out** removes the photo and gives you the shape back. A line stays a line.
+
+## See and reorder the layers
+
+**Layers**, beside the magnifying glass, lists what is on the slide you are looking at, with the front item at the top. Tap a row to select it, even one that is completely hidden behind something else. Swipe the canvas and the list follows to that slide.
+
+In your own layout you can also change the order: drag the dots on the right of a row, or tap the arrows on the selected row. An item that crosses onto another slide has one place in the order, so it moves there too. In a template, **Layers** appears once you have added something. It lists your additions and the frames; only your additions can be moved, and they can go behind the template's own pieces.
 
 ## Zoom in for detail
 
 - Tap the magnifying glass at the bottom to go in on whatever is selected. It turns into **Fit**, which brings the whole slide back.
 - With nothing selected, **pinch** the canvas to zoom, up to 300%, and drag to look around.
-- With something selected, a pinch resizes that instead, or zooms the photo in a template. Tap **Done** to let go of it first.
+- With something selected, a pinch resizes that instead, or zooms the photo in a template's own frame. Tap **Done** to let go of it first. In a template, something you added is resized only if a finger starts on it; a pinch elsewhere still zooms.
 
 On a computer, hold Ctrl and scroll. Photos can look a little soft up close. Your exports still use the originals.
 
@@ -57,13 +85,13 @@ On a computer, hold Ctrl and scroll. Photos can look a little soft up close. You
 Tap some text to select it, then use the tools at the bottom:
 
 - **Edit** opens the keyboard. A double tap on the text does the same.
-- **Font** has 26 Google Fonts, their weights and italics.
+- **Font** has 26 Google Fonts, their weights and italics. Swipe the two rows of names; the ones you used lately come first.
 - **Style** has size, line height, spacing and alignment. Drag a slider, or tap the number and type one.
-- **Colour** has greys from black to white, six solid colours, and colours taken from your own photos. Tap **+** for any other colour, and watch the text change as you drag.
+- **Colour** has greys from black to white, six solid colours, and colours taken from your own photos. Tap **+** for any other colour, and watch the text change as you drag. **Done** keeps it and **Cancel** puts the old colour back. Tap the tool again to get the swatches back.
 
 ![The colour menu, with the standard colours and colours from the photos](docs/colour-*.webp "560x1141")
 
-Changes show on the canvas as you make them. Tap the tool again, swipe the menu down or go back to close it.
+Changes show on the canvas as you make them. Tap the tool again, swipe the menu down or go back to close it. While a tool's menu is open, Slides, Settings and Export step aside to give it room.
 
 ## Undo and saving
 
@@ -77,16 +105,29 @@ Tap the title at the top to rename a project. On the home screen, the **⋯** un
 
 **Slides**, at the bottom left, shows every slide. Tap one to go to it, **Add** a new one at the end, or remove the last.
 
-**Settings**, next to it, has light or dark mode and **Save as template**, which keeps your layout and leaves out the photos.
+**Settings**, next to it, has light or dark mode and **Save as template**.
+
+## Save and send your templates
+
+**Save as template** shows your carousel with the photos faint. They are left out; tap one to keep it in the template. Then **Save template**. If you started from one of your own templates, you can also **Replace** it.
+
+![The Save as template sheet, with the photos faint](docs/save-*.webp "560x1141")
+
+A saved template works like the others: its pieces stay where you put them, and empty frames fill on a tap. A shape you added and never put a photo in is saved as the coloured shape it is.
+
+You find it under **Yours** on the Templates page. **⋯** renames it, deletes it or sends it as a file. The file holds the layout, your words and the photos you kept, without when or where they were taken. To use one you were sent, tap **Open a template file**, look at it, then **Add to Templates**.
 
 ## Export and post
 
-1. Tap **Export** at the bottom right. Every slide is ticked, so untick any you don't want, or tap **Clear all** and pick just one.
-2. Choose a width. 2160 px is the sharper one.
-3. Tap **Render**, then **Share** to send the slides straight to Instagram, or download them.
-4. In Instagram, pick the slides in order. Each file has its slide's number.
+1. Tap **Export** at the bottom right. You see the post as it will look: swipe through the slides.
+2. Tap **Share** to send the slides straight to Instagram, or **Save** to keep them in Downloads. That is all of them; choose **Slide 2** (the one you're looking at) or **Choose…** for fewer.
+3. In Instagram, pick the slides in order. Each file has its slide's number.
 
-![The export sheet, with two of the three slides ticked](docs/export-*.webp "560x1141")
+The sliders button has the width (2160 px is the sharper one) and **Save as one .zip**. If you tap before the slides are ready, it happens when they are; Share may ask for one more tap. With more than 10 slides they are shared 10 at a time, so for one post, use Save.
+
+If a word is cut in half between slides, text or a photo sits awkwardly at an edge, or a sliver shows on the next slide, the preview says so. **Fix** takes you to it and shows the warning again there; **Keep it** leaves it as it is.
+
+![The export preview, with two of the three slides chosen](docs/export-*.webp "560x1141")
 
 ## Keep a backup
 
@@ -96,7 +137,11 @@ Your projects live only in this browser, on this device. Uninstalling the app or
 
 ## Look under the hood
 
-[See how the app works](#/how-it-works), drawn as a carousel, or read [how it was built](#/docs/story).
+[See how the app works](#/how-it-works), drawn as a carousel, or read the [development diary](#/docs/story).
+
+## Film colour credit
+
+The colour tables of the film looks are derived from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The tables are changed from the source: one level stretch each, a curve that suits a phone photo, fewer points, and for Sunburn a warm tint. [Where they came from and every change](https://github.com/pratham-webdev/carousel-collage/blob/main/src/photos/tables/NOTICE.md). The pictures you make are yours; they need no credit.
 
 ## Photo credits
 

@@ -12,7 +12,7 @@ type Manifest = {
   projects: StoredProject[];
   /** Added in version 1 backups made after M6; absent in older ones. */
   templates?: StoredTemplate[];
-  photos: { id: string; width: number; height: number; createdAt: number; originalType: string }[];
+  photos: { id: string; width: number; height: number; createdAt: number; takenAt?: number; originalType: string }[];
 };
 
 /**
@@ -33,7 +33,7 @@ export async function createBackup(): Promise<Blob> {
     projects,
     templates,
     photos: photos.map((p) => ({
-      id: p.id, width: p.width, height: p.height, createdAt: p.createdAt, originalType: p.original.type,
+      id: p.id, width: p.width, height: p.height, createdAt: p.createdAt, takenAt: p.takenAt, originalType: p.original.type,
     })),
   };
   files["manifest.json"] = [new TextEncoder().encode(JSON.stringify(manifest)), { level: 6 }];
@@ -80,6 +80,7 @@ export async function restoreBackup(file: Blob): Promise<RestoreResult> {
       width: p.width,
       height: p.height,
       createdAt: p.createdAt,
+      ...(typeof p.takenAt === "number" && { takenAt: p.takenAt }),
       original: new Blob([get("original") as BlobPart], { type: p.originalType }),
       preview: new Blob([get("preview") as BlobPart], { type: "image/webp" }),
       thumb: new Blob([get("thumb") as BlobPart], { type: "image/webp" }),
