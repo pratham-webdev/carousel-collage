@@ -49,6 +49,8 @@ function fromPixels(data: Uint8ClampedArray<ArrayBuffer>, width: number, height:
 
 export const REEL_VIGNETTE = [0, "rgba(0,0,0,0)", 0.5, "rgba(0,0,0,0.02)", 1, "rgba(0,0,0,0.16)"] as const;
 export const REEL_DUST = "rgba(255,248,236,0.5)";
+/** The new Reel's grain: rpx a speck, and how strongly it shows. The old Reel keeps its own tile. */
+const REEL_GRAIN = { size: 0.9, strength: 0.3 };
 
 const GRAIN_SIZE = 256;
 let reelGrain: HTMLCanvasElement | null = null;
@@ -400,7 +402,7 @@ export function drawLook(g: Ctx, { look, id, photo, leak, shape, w, h, stamp }: 
     g.fillRect(0, 0, w, h);
     if (look === "reel") {
       stamp?.();
-      drawGrain(g, w, h, 1.2, 0.4);
+      drawGrain(g, w, h, REEL_GRAIN.size, REEL_GRAIN.strength);
     } else {
       const pattern = g.createPattern(reelGrainTile(), "repeat");
       if (pattern) {
