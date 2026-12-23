@@ -1,14 +1,15 @@
 import { SLIDE_W, boxBounds } from "../model/geometry";
+import { isFree } from "../model/shapes";
 import type { Element, PhotoFill, ProjectMode, Template } from "../model/types";
 
 /** Whether this item can change its place in the order. Everything about that is decided here. */
-export function canReorder(_el: Element, mode: ProjectMode): boolean {
-  return mode === "freeform";
+export function canReorder(el: Element, mode: ProjectMode): boolean {
+  return isFree(el, mode);
 }
 
-/** Whether the list shows it: what you can move, and a template's frames and words. */
+/** Whether the list shows it: what you can move, and a template's frames. */
 export function isListed(el: Element, mode: ProjectMode): boolean {
-  return canReorder(el, mode) || (el.kind !== "shape" && el.kind !== "sticker");
+  return canReorder(el, mode) || el.kind === "photoFrame";
 }
 
 /** What is on one slide, front first. An item over a cut is on both. */
@@ -31,7 +32,9 @@ export function itemName(el: Element, fills: Record<string, PhotoFill>): string 
     case "photoFrame":
       return fills[el.id] ? "Photo" : "Empty frame";
     case "shape":
-      return { rect: "Rectangle", ellipse: "Ellipse", line: "Line", path: "Shape" }[el.shape];
+      if (el.outline === "arch") return "Arch";
+      if (el.shape === "rect" && el.cornerRadius) return "Rounded";
+      return { rect: "Rectangle", ellipse: "Oval", line: "Line", path: "Shape" }[el.shape];
     case "sticker":
       return "Sticker";
   }
@@ -44,8 +47,10 @@ export type Side = "front" | "behind";
  * first: just in front of the row that will be below it, or, going back, just
  * behind the row that will be above it. Null when it stays where it is.
  */
-export function anchorFor(rows: Element[], from: number, to: number): { anchorId: string; side: Side } | null {
+export function anchorFor(rows: Element[], from: number, to: number, top?: string): { anchorId: string; side: Side } | null {
   if (from === to || !rows[from] || !rows[to]) return null;
+  // A template's list leaves out its lettering: to the front means over that too.
+  if (to === 0 && top && top !== rows[from].id) return { anchorId: top, side: "front" };
   return { anchorId: rows[to].id, side: to < from ? "front" : "behind" };
 }
 

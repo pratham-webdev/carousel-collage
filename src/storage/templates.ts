@@ -29,6 +29,7 @@ export function templateFromDoc(doc: Template, name: string, id = USER_TEMPLATE_
       ...(el.look ? { look: el.look } : {}),
       ...(el.stamp ? { stamp: true } : {}),
       ...(el.leak ? { leak: el.leak } : {}),
+      ...(el.added ? { added: true } : {}),
     };
     return frame;
   });

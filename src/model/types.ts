@@ -29,6 +29,11 @@ export type Shadow = { blur: number; offsetY: number; color: string };
 /** A look applied when a photo is drawn. The stored photo never changes. */
 export type { PhotoLook };
 
+type Added = {
+  /** Put into a template by you, so it can be moved there. A template's own pieces don't have it. */
+  added?: boolean;
+};
+
 /** What a photo in a frame or a freeform photo can have drawn on it. */
 type Looked = {
   look?: PhotoLook;
@@ -45,9 +50,14 @@ export type PhotoFrameElement = {
   shape: "rect" | "rounded" | "circle" | "path";
   cornerRadius?: number;
   svgPath?: string;
+  /** A named outline, whose svgPath is drawn again when the size changes. */
+  outline?: "arch";
   border?: Border;
   shadow?: Shadow;
-} & Looked;
+  /** The colour of the shape this frame was made from. Taking the photo out brings it back. */
+  paint?: string;
+} & Looked &
+  Added;
 
 /**
  * A freeform photo (make-your-own mode). It works like a rectangular frame
@@ -65,7 +75,8 @@ export type PhotoElement = {
   shadow?: Shadow;
   /** When the photo was taken, ms. */
   takenAt?: number;
-} & Looked;
+} & Looked &
+  Added;
 
 export type TextElement = {
   kind: "text";
@@ -78,7 +89,7 @@ export type TextElement = {
   align: "left" | "center" | "right";
   letterSpacing?: number;
   lineHeight?: number;
-};
+} & Added;
 
 export type StickerElement = {
   kind: "sticker";
@@ -86,7 +97,7 @@ export type StickerElement = {
   box: Box;
   asset: AssetRef;
   opacity?: number;
-};
+} & Added;
 
 export type ShapeElement = {
   kind: "shape";
@@ -97,7 +108,11 @@ export type ShapeElement = {
   svgPath?: string;
   fill?: string;
   stroke?: Border;
-};
+  /** Corner radius of a "rect". */
+  cornerRadius?: number;
+  outline?: "arch";
+  shadow?: Shadow;
+} & Added;
 
 export type Element =
   | PhotoFrameElement
