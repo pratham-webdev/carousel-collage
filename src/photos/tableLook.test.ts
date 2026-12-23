@@ -45,3 +45,22 @@ describe("colour tables", () => {
     }
   });
 });
+
+describe("clear parts of a picture", () => {
+  // Wide enough for the colour fringe to reach a few pixels over.
+  const w = 2000;
+  const from = 100;
+  const to = 1900;
+  /** A flat colour with nothing at all either side, as a PNG cut-out reads. */
+  const cutOut = Uint8ClampedArray.from({ length: w * 4 }, (_, i) => {
+    const x = i >> 2;
+    return x >= from && x < to ? [200, 180, 160, 255][i % 4] : 0;
+  });
+
+  it.each(LOOKS)("%s draws no coloured line along the edge", (look) => {
+    const out = tablePixels(cutOut, cutOut, w, 1, look, table(FILES[look]));
+    const at = (x: number) => [...out.slice(x * 4, x * 4 + 4)];
+    for (const x of [from, from + 1, to - 2, to - 1]) expect(at(x)).toEqual(at(w / 2));
+    expect([at(from - 1)[3], at(to)[3]]).toEqual([0, 0]);
+  });
+});

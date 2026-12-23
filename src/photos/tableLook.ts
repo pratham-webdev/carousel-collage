@@ -61,8 +61,12 @@ export function tablePixels(
     const rowR = redY[y] * w;
     const rowB = blueY[y] * w;
     for (let x = 0; x < w; x++, p++, i += 4) {
-      const iR = (rowR + redX[x]) * 4;
-      const iB = (rowB + blueX[x]) * 4 + 2;
+      let iR = (rowR + redX[x]) * 4;
+      let iB = (rowB + blueX[x]) * 4 + 2;
+      // Never borrow from somewhere clearer: nothing there reads as black, a coloured line along a cut-out.
+      const alpha = src[i + 3];
+      if (src[iR + 3] < alpha) iR = i;
+      if (src[iB + 1] < alpha) iB = i + 2;
       let r: number = src[iR];
       let g: number = src[i + 1];
       let b: number = src[iB];
@@ -105,7 +109,7 @@ export function tablePixels(
       // Red and blue share one sum, 16 bits each; green has its own.
       const rb = (Math.imul(c0 & 0xff00ff, w0) + Math.imul(c1 & 0xff00ff, w1) + Math.imul(c2 & 0xff00ff, w2) + Math.imul(c3 & 0xff00ff, lo) + 0x800080) | 0;
       const gg = Math.imul(c0 & 0xff00, w0) + Math.imul(c1 & 0xff00, w1) + Math.imul(c2 & 0xff00, w2) + Math.imul(c3 & 0xff00, lo) + 0x8000;
-      out32[p] = ((rb >>> 8) & 0xff00ff) | ((gg >>> 8) & 0xff00) | (src[i + 3] << 24);
+      out32[p] = ((rb >>> 8) & 0xff00ff) | ((gg >>> 8) & 0xff00) | (alpha << 24);
     }
   }
   return out;
