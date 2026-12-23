@@ -147,7 +147,7 @@ describe("user templates", () => {
     expect(frame).not.toHaveProperty("takenAt");
   });
 
-  it("keeps what you added as yours, photos and shapes alike", async () => {
+  it("saves what you added as part of the template, photos and shapes alike", async () => {
     const project = projectFromTemplate(template(), 100);
     const box = { x: 0, y: 0, w: 300, h: 400, rotation: 0 };
     const fit = { zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 };
@@ -156,9 +156,9 @@ describe("user templates", () => {
       { kind: "shape", id: "mine-shape", shape: "path", outline: "arch", svgPath: "M0 0Z", fill: "#e0457b", box, added: true },
     );
     const saved = templateFromDoc(project.doc, "Mine").elements.slice(-2);
-    expect(saved[0]).toMatchObject({ kind: "photoFrame", added: true });
-    expect(saved[1]).toMatchObject({ kind: "shape", outline: "arch", added: true });
-    expect(projectFromTemplate({ ...template(), elements: saved }).doc.elements.map((e) => e.added)).toEqual([true, true]);
+    expect(saved[0]).toMatchObject({ kind: "photoFrame" });
+    expect(saved[1]).toMatchObject({ kind: "shape", outline: "arch" });
+    expect(saved.some((e) => "added" in e)).toBe(false);
   });
 
   it("turns freeform photos into empty frames with the same look", () => {

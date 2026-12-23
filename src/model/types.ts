@@ -134,6 +134,8 @@ export type Template = {
   background: Background;
   /** Drawn in array order (z-index). */
   elements: Element[];
+  /** Saved templates only: the photos kept in them, by frame id. A new project starts with them. */
+  kept?: Record<string, PhotoFill>;
 };
 
 /** How a photo sits inside a frame or photo box. Resolution-independent. */
@@ -168,6 +170,8 @@ export type Project = {
   fills: Record<string, PhotoFill>;
   /** Edge warnings answered "Keep it" (export/edgeCheck.ts). */
   okEdges?: string[];
+  /** The template this was last saved as, which saving again can replace. */
+  savedTemplateId?: string;
   createdAt: number;
   updatedAt: number;
 };

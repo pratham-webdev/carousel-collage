@@ -1,0 +1,173 @@
+/**
+ * Photos a saved template keeps: they must outlive the carousel they came from,
+ * go when the template goes, and be in every backup.
+ */
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { migrateTemplate } from "../model/migrate";
+import type { Template } from "../model/types";
+import { loadBundledTemplate } from "../templates";
+import { createBackup, restoreBackup } from "./backup";
+import { db, type StoredPhoto } from "./db";
+import { startDraft, forgetDraft } from "./drafts";
+import { cleanUpPhotos } from "./photoLock";
+import { blankProject, collectUnusedPhotos, createProject, deleteProject, projectFromTemplate } from "./projects";
+import {
+  deleteUserTemplate, findTemplate, listUserTemplates, renameUserTemplate, saveUserTemplate, templateFromDoc,
+} from "./templates";
+
+const photo = (id: string): StoredPhoto => ({
+  id, original: new Blob([id]), preview: new Blob([id]), thumb: new Blob([id]), width: 40, height: 30, createdAt: 1,
+});
+const fill = (blobId: string) => ({ blobId, zoom: 2, offsetX: 0.1, offsetY: 0, rotation: 3, takenAt: 9 });
+const box = { x: 0, y: 0, w: 300, h: 400, rotation: 0 };
+const fit = { zoom: 1.5, offsetX: 0, offsetY: 0.2, rotation: 0 };
+const ids = async () => (await db.photos.toCollection().primaryKeys()).sort();
+
+/** A carousel with two filled frames, an added photo and an added arch holding one. */
+function carousel() {
+  const project = projectFromTemplate(loadBundledTemplate("good-things-3")!, 100);
+  const [a, b] = project.doc.elements.filter((e) => e.kind === "photoFrame");
+  project.fills = { [a.id]: fill("in-a"), [b.id]: fill("in-b"), arch: fill("in-arch") };
+  project.doc.elements.push(
+    { kind: "photo", id: "loose", box, blobId: "in-loose", fit, cornerRadius: 30, takenAt: 7, added: true },
+    { kind: "photoFrame", id: "arch", box, shape: "path", outline: "arch", svgPath: "M0 0Z", paint: "#e0457b", added: true },
+  );
+  return { project, a: a.id, b: b.id };
+}
+
+beforeEach(async () => {
+  await Promise.all([db.projects, db.photos, db.thumbs, db.templates].map((t) => t.clear()));
+  await db.photos.bulkPut(["in-a", "in-b", "in-arch", "in-loose"].map(photo));
+});
+
+describe("saving a template", () => {
+  it("keeps only the photos chosen, and nothing moves in what is made from it", () => {
+    const { project, a, b } = carousel();
+    const t = templateFromDoc(project.doc, "Mine", "u-1", { fills: project.fills, keep: new Set([a, "loose"]) });
+    expect(Object.keys(t.kept!).sort()).toEqual([a, "loose"].sort());
+    expect(t.kept![a]).toEqual(fill("in-a"));
+    expect(t.kept!.loose).toEqual({ blobId: "in-loose", ...fit, takenAt: 7 });
+    expect(JSON.stringify(t)).not.toContain("in-b");
+    expect(JSON.stringify(t)).not.toContain("in-arch");
+    expect(t.elements.some((e) => "added" in e || "paint" in e)).toBe(false);
+    expect(t.elements.find((e) => e.id === "loose")).toMatchObject({ kind: "photoFrame", shape: "rounded", cornerRadius: 30 });
+    expect(t.elements.find((e) => e.id === "arch")).toMatchObject({ kind: "photoFrame", outline: "arch" });
+
+    const made = projectFromTemplate(t);
+    expect(made.doc).not.toHaveProperty("kept");
+    expect(made.mode).toBe("template");
+    expect(made.fills).toEqual(t.kept);
+    expect(made.fills).not.toBe(t.kept);
+    expect(made.doc.elements.find((e) => e.id === b)).toBeDefined();
+  });
+
+  it("opens one saved before the update the same, with its additions now staying put", () => {
+    const old = templateFromDoc(loadBundledTemplate("good-things-3")!, "Old", "u-old");
+    old.elements.push({ kind: "shape", id: "s", box, shape: "rect", fill: "#000000", added: true });
+    const made = projectFromTemplate(migrateTemplate(old));
+    expect(made.fills).toEqual({});
+    expect(made.doc.elements.map((e) => e.box)).toEqual(old.elements.map((e) => e.box));
+    expect(made.doc.elements.some((e) => e.added)).toBe(false);
+  });
+
+  it("drops kept entries that make no sense, and keeps the template", () => {
+    const { project, a } = carousel();
+    const t = templateFromDoc(project.doc, "Mine", "u-1", { fills: project.fills, keep: new Set([a]) });
+    const read = (kept: unknown) => migrateTemplate({ ...t, kept }).kept;
+    expect(read({ [a]: fill("p"), nobody: fill("p"), loose: { blobId: 4 } })).toEqual({ [a]: fill("p") });
+    for (const bad of [null, 5, "x", [], { [a]: { ...fill("p"), zoom: null } }]) expect(read(bad)).toBeUndefined();
+  });
+
+  it("gives a second template of a name its own, and keeps the place of a replaced one", async () => {
+    const base = templateFromDoc(loadBundledTemplate("good-things-3")!, "Market", "u-1");
+    await saveUserTemplate(base);
+    await saveUserTemplate({ ...base, id: "u-2" });
+    await saveUserTemplate({ ...base, id: "u-3" });
+    expect((await listUserTemplates()).map((t) => t.name).sort()).toEqual(["Market", "Market 2", "Market 3"]);
+    const { createdAt } = (await db.templates.get("u-1"))!;
+    await saveUserTemplate({ ...base, slideCount: 2 });
+    expect(await db.templates.get("u-1")).toMatchObject({ name: "Market", slideCount: 2, createdAt });
+    expect(await db.templates.count()).toBe(3);
+  });
+
+  it("renames, without clashing, and not one that is gone", async () => {
+    const base = templateFromDoc(loadBundledTemplate("good-things-3")!, "Market", "u-1");
+    await saveUserTemplate(base);
+    await saveUserTemplate({ ...base, id: "u-2", name: "Lunch" });
+    await renameUserTemplate("u-2", " Market ");
+    expect((await findTemplate("u-2"))?.name).toBe("Market 2");
+    await renameUserTemplate("u-9", "Ghost");
+    expect(await db.templates.count()).toBe(2);
+  });
+});
+
+describe("kept photos and clean-up", () => {
+  async function saved() {
+    const { project, a } = carousel();
+    await createProject(project);
+    await saveUserTemplate(templateFromDoc(project.doc, "Mine", "u-1", { fills: project.fills, keep: new Set([a, "loose"]) }));
+    return { project, a };
+  }
+
+  it("keeps them when the carousel they came from is deleted", async () => {
+    const { project } = await saved();
+    await deleteProject(project.id);
+    expect(await cleanUpPhotos()).toBe(2);
+    expect(await ids()).toEqual(["in-a", "in-loose"]);
+  });
+
+  it("lets them go with the template, once nothing else uses them", async () => {
+    const { project, a } = await saved();
+    await deleteProject(project.id);
+    const made = projectFromTemplate((await findTemplate("u-1"))!);
+    await createProject({ ...made, fills: { [a]: made.fills[a] } });
+    await deleteUserTemplate("u-1");
+    await collectUnusedPhotos();
+    expect(await ids()).toEqual(["in-a"]);
+  });
+
+  it("keeps them even for a template too damaged to list", async () => {
+    await db.templates.put({ id: "u-bad", createdAt: 1, elements: 3, kept: { x: fill("in-b"), y: null } } as never);
+    await collectUnusedPhotos();
+    expect(await ids()).toEqual(["in-b"]);
+  });
+
+  it("keeps those of a new carousel not saved yet", async () => {
+    const made = projectFromTemplate(loadBundledTemplate("good-things-3")!);
+    made.fills = { x: fill("in-a") };
+    startDraft(made);
+    await collectUnusedPhotos();
+    expect(await ids()).toEqual(["in-a"]);
+    forgetDraft(made.id);
+    await collectUnusedPhotos();
+    expect(await ids()).toEqual([]);
+  });
+
+  it("backs them up and brings them back", async () => {
+    const { project } = await saved();
+    const before = (await findTemplate("u-1")) as Template;
+    await deleteProject(project.id);
+    await cleanUpPhotos();
+    const backup = await createBackup();
+    await Promise.all([db.photos, db.templates].map((t) => t.clear()));
+    expect(await restoreBackup(backup)).toMatchObject({ templates: 1, photos: 2, damaged: 0 });
+    expect(await findTemplate("u-1")).toEqual(before);
+    await collectUnusedPhotos();
+    expect(await ids()).toEqual(["in-a", "in-loose"]);
+  });
+
+  it("saves nothing twice when saved twice, and nothing at all when the save fails", async () => {
+    const t = templateFromDoc(blankProject({ slideCount: 1, aspect: "1:1", background: { type: "solid", color: "#000000" } }).doc, "Twice", "u-t");
+    await Promise.all([saveUserTemplate(t), saveUserTemplate(t)]);
+    expect(await db.templates.count()).toBe(1);
+    expect((await findTemplate("u-t"))?.name).toBe("Twice");
+    const full = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    db.templates.hook("creating", full);
+    await expect(saveUserTemplate({ ...t, id: "u-u" })).rejects.toThrow();
+    db.templates.hook("creating").unsubscribe(full);
+    expect(await db.templates.count()).toBe(1);
+  });
+});

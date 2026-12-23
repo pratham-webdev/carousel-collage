@@ -1,20 +1,23 @@
 import { SCHEMA_VERSION, type Project, type Template } from "../model/types";
 import { db, type StoredProject } from "./db";
-import { forgetDraft } from "./drafts";
+import { currentDraft, forgetDraft } from "./drafts";
 
 export function newId(): string {
   return crypto.randomUUID();
 }
 
 export function projectFromTemplate(template: Template, now = Date.now()): Project {
+  const { kept, ...doc } = structuredClone(template);
+  // All of a template is its own and stays put, also one saved when additions stayed marked.
+  for (const el of doc.elements) delete el.added;
   return {
     schemaVersion: SCHEMA_VERSION,
     id: newId(),
     name: template.name,
     mode: "template",
     templateId: template.id,
-    doc: structuredClone(template),
-    fills: {},
+    doc,
+    fills: kept ?? {},
     createdAt: now,
     updatedAt: now,
   };
@@ -100,15 +103,21 @@ export function photoIdsIn(project: Project): Set<string> {
 }
 
 /**
- * Delete photos no project refers to (PLAN.md §6.8). An open
+ * Delete photos no project or saved template refers to (PLAN.md §6.8). An open
  * editor's undo history may still need them, so the app goes through
  * `cleanUpPhotos` (photoLock.ts). Pass `keep` to protect extra ids.
  */
 export async function collectUnusedPhotos(keep: Iterable<string> = []): Promise<number> {
-  return db.transaction("rw", db.projects, db.photos, async () => {
+  return db.transaction("rw", db.projects, db.photos, db.templates, async () => {
     const used = new Set(keep);
+    const draft = currentDraft();
+    if (draft) for (const id of photoIdsIn(draft)) used.add(id);
     await db.projects.each((p) => {
       for (const id of photoIdsIn(p)) used.add(id);
+    });
+    // Read with care: a damaged template can't be listed, but its photos stay until it is deleted.
+    await db.templates.each((t) => {
+      for (const fill of Object.values(t.kept ?? {})) if (fill?.blobId) used.add(fill.blobId);
     });
     const unused = (await db.photos.toCollection().primaryKeys()).filter((id) => !used.has(id));
     await db.photos.bulkDelete(unused);
