@@ -38,6 +38,16 @@ function tool(el, icon, label, name = label) {
   return el;
 }
 
+/** Scroll `box`, and nothing around it, so that `item` shows with some of its neighbours. @param {HTMLElement} box @param {HTMLElement} [item] */
+function keepInView(box, item) {
+  if (!item) return;
+  const outer = box.getBoundingClientRect();
+  const inner = item.getBoundingClientRect();
+  const space = Math.min(60, outer.height / 4);
+  if (inner.top < outer.top + space) box.scrollTop += inner.top - outer.top - space;
+  else if (inner.bottom > outer.bottom - space) box.scrollTop += inner.bottom - outer.bottom + space;
+}
+
 /** @type {typeof import("./reader.js").createReader} */
 export function createReader(root, options) {
   const { docs, links = [], home, onNavigate, pageTitle } = options;
@@ -171,6 +181,8 @@ export function createReader(root, options) {
       for (const buttons of lists) {
         buttons.forEach((b, i) => (i === active ? b.setAttribute("aria-current", "location") : b.removeAttribute("aria-current")));
       }
+      // Above the first section, the outline goes back to its start.
+      keepInView(side, lists[0][Math.max(active, 0)]);
     });
   };
 
