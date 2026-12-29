@@ -69,6 +69,8 @@
 .doc-tool span { max-width: 100%; font-size: 0.75rem; font-weight: 500; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-tool[aria-current], .doc-tool[aria-expanded="true"] { color: var(--doc-accent); }
 .doc-tool[aria-expanded="true"] { background: var(--doc-surface); }
+/* Inside the edge, as the dock cuts off what is outside it. */
+.doc-tool:focus-visible { outline-offset: -2px; }
 .doc-tool:disabled { opacity: 0.35; cursor: default; }
 .doc-menu {
   position: absolute; left: 0; right: 0; bottom: 100%; max-height: min(44dvh, 380px); overflow-y: auto; overscroll-behavior: contain;
@@ -93,6 +95,9 @@
 .doc li { margin-bottom: 8px; }
 .doc li > :is(ul, ol) { margin-top: 8px; }
 .doc li::marker { color: var(--doc-muted); }
+/* A checklist: the box takes the place of the bullet. A space follows it, hence 3px. */
+.doc ul > li:has(> input[type="checkbox"]:first-child, > p:first-child > input[type="checkbox"]:first-child) { list-style: none; }
+.doc ul > li > :is(input, p:first-child > input)[type="checkbox"]:first-child { width: 14px; height: 14px; margin: 0 3px 0 -22px; vertical-align: -0.1em; }
 .doc hr { border: 0; border-top: 1px solid var(--doc-line); margin: 32px 0; }
 .doc blockquote { margin: 28px 0 8px; padding-left: 14px; border-left: 3px solid var(--doc-accent); font-size: 1.1em; font-weight: 600; line-height: 1.4; }
 .doc blockquote p { margin: 0; }
