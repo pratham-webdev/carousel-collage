@@ -12,6 +12,7 @@ import type { Background, Border, Element, PhotoElement, PhotoFrameElement, Shap
 import { emptyFrameIds, nextLayer, uid, useEditorStore } from "../store/editorStore";
 import { ColourPanel } from "./ColourPanel";
 import { ColourPicker } from "./ColourPicker";
+import { ColourRow, useYourColours } from "./YourColours";
 import { CropPanel } from "./CropPanel";
 import { DropUp } from "./DropUp";
 import { FontPicker } from "./FontPicker";
@@ -623,6 +624,9 @@ function BackgroundMenu({ onDone, picker, showPicker, toSwatches }: {
   const bg = useEditorStore((s) => s.doc.background);
   const setBackground = useEditorStore((s) => s.setBackground);
   const current = BACKGROUNDS.find((b) => cssBackground(b.bg) === cssBackground(bg));
+  const yours = useYourColours(BACKGROUNDS.map((b) => cssBackground(b.bg)));
+  const own = bg.type === "solid" ? bg.color.toLowerCase() : undefined;
+  const custom = !current && !yours.some((c) => c === own);
   if (picker) {
     return (
       <DropUp title="Background colour" onClose={onDone}>
@@ -652,10 +656,17 @@ function BackgroundMenu({ onDone, picker, showPicker, toSwatches }: {
             <span>{b.label}</span>
           </button>
         ))}
-        <button className={`bg-chip bg-custom${current ? "" : " on"}`} role="radio" aria-checked={!current} onClick={showPicker}>
+        <button className={`bg-chip bg-custom${custom ? " on" : ""}`} role="radio" aria-checked={custom} onClick={showPicker}>
           <span>Custom</span>
         </button>
       </div>
+      <ColourRow
+        label="Your colours" name="Your colours" colours={yours} current={own}
+        onPick={(color) => {
+          setBackground({ type: "solid", color });
+          onDone();
+        }}
+      />
     </DropUp>
   );
 }

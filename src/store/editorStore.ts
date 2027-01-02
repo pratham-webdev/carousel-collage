@@ -20,6 +20,8 @@ type Meta = {
   createdAt: number;
   /** Edge warnings answered "Keep it". Saved with the project, not part of undo. */
   okEdges?: string[];
+  /** Colours picked with + here, newest first. Saved with the project, not part of undo. */
+  colours?: string[];
   /** The template this was last saved as. */
   savedTemplateId?: string;
 };
@@ -41,6 +43,8 @@ export type EditorState = {
   setSavedTemplate: (id: string) => void;
   /** Don't warn about this again, until the item moves. */
   acceptEdge: (key: string) => void;
+  /** Keep a colour with the project. Not while a live edit is open, which would lose its undo step. */
+  addColour: (color: string) => void;
   /**
    * Commit a box change. Gestures update Konva nodes directly while in progress
    * and call this once at the end, so each gesture is exactly one undo step.
@@ -107,6 +111,9 @@ export type EditorState = {
   removeLastSlide: (force?: boolean) => RemoveSlideResult;
 };
 
+/** How many of its own colours a project keeps. */
+const MAX_COLOURS = 12;
+
 const ASPECT_KEY = "aspect-locked";
 
 function readAspectLocked(): boolean {
@@ -156,7 +163,7 @@ export const useEditorStore = create<EditorState>()(
 
       loadProject: (p) => {
         set({
-          meta: { id: p.id, name: p.name, mode: p.mode, templateId: p.templateId, createdAt: p.createdAt, okEdges: p.okEdges, savedTemplateId: p.savedTemplateId },
+          meta: { id: p.id, name: p.name, mode: p.mode, templateId: p.templateId, createdAt: p.createdAt, okEdges: p.okEdges, colours: p.colours, savedTemplateId: p.savedTemplateId },
           doc: p.doc,
           fills: p.fills,
           selectedId: null,
@@ -181,6 +188,13 @@ export const useEditorStore = create<EditorState>()(
       setSavedTemplate: (id) => set((s) => ({ meta: { ...s.meta, savedTemplateId: id } })),
 
       acceptEdge: (key) => set((s) => ({ meta: { ...s.meta, okEdges: [...(s.meta.okEdges ?? []), key] } })),
+
+      addColour: (color) => {
+        const c = color.toLowerCase();
+        const { meta } = get();
+        if (meta.colours?.[0] === c) return;
+        set({ meta: { ...meta, colours: [c, ...(meta.colours ?? []).filter((x) => x !== c)].slice(0, MAX_COLOURS) } });
+      },
 
       commitBox: (id, patch) => {
         const { doc, meta } = get();

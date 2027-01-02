@@ -399,6 +399,8 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
   background: var(--well); color: var(--ink); font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums;
 }
 .dropup:has(.shade) { max-height: min(42dvh, 310px); }
+/* Two rows of colours under the standard ones, without scrolling. */
+.dropup:has(.swatch-grid) { max-height: min(36dvh, 300px); }
 
 /* Sliders: thin track filled with the accent, white thumb ringed in it */
 .slider { display: grid; grid-template-columns: 96px 1fr 64px; align-items: center; gap: 12px; min-height: 44px; }

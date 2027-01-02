@@ -6,6 +6,7 @@ import { useEditorStore } from "../store/editorStore";
 import { ColourPicker } from "./ColourPicker";
 import { DropUp } from "./DropUp";
 import { Swatch } from "./Swatch";
+import { ColourRow, useYourColours } from "./YourColours";
 
 /** The same in every project: seven true greys, then six solid colours with the picker after them. */
 const PALETTE: [color: string, name: string][] = [
@@ -13,6 +14,8 @@ const PALETTE: [color: string, name: string][] = [
   ["#cccccc", "Light grey"], ["#eeeeee", "Pale grey"], ["#ffffff", "White"],
   ["#e5342b", "Red"], ["#ff8a1f", "Orange"], ["#ffd21f", "Yellow"], ["#1f9d55", "Green"], ["#2563eb", "Blue"], ["#8b3fd9", "Purple"],
 ];
+
+const PALETTE_HEX = PALETTE.map(([c]) => c);
 
 /** Colours taken from the photos in this project, for text and shapes that match them. */
 function usePhotoColours() {
@@ -25,15 +28,16 @@ function usePhotoColours() {
   return useState(() => photoColours(ids))[0];
 }
 
-/** The Colour menu: the standard colours, then colours from your photos. + swaps them for a picker with every colour. */
+/** The Colour menu: the standard colours, then your own, then colours from your photos. + swaps them for a picker with every colour. */
 export function ColourPanel({ title = "Colour", current = "#000000", onPick, onClose, picker, showPicker, toSwatches }: {
   title?: string; current?: string; onPick: (color: string) => void; onClose: () => void;
   /** The picker with every colour is showing; the tray keeps track, as its tool steps back from it. */
   picker: boolean; showPicker: () => void; toSwatches: () => void;
 }) {
-  const fromPhotos = usePhotoColours();
+  const yours = useYourColours(PALETTE_HEX);
+  const fromPhotos = usePhotoColours().filter((c) => !yours.includes(c));
   const now = current.toLowerCase();
-  const listed = PALETTE.some(([c]) => c === now) || fromPhotos.includes(now);
+  const listed = PALETTE.some(([c]) => c === now) || yours.includes(now) || fromPhotos.includes(now);
   return (
     <DropUp title={title} onClose={onClose}>
       {picker ? (
@@ -48,16 +52,8 @@ export function ColourPanel({ title = "Colour", current = "#000000", onPick, onC
               <Plus size={18} strokeWidth={2.6} aria-hidden />
             </button>
           </div>
-          {fromPhotos.length > 0 && (
-            <>
-              <div className="dropup-label">From your photos</div>
-              <div className="swatch-row" role="radiogroup" aria-label="Colours from your photos">
-                {fromPhotos.map((c) => (
-                  <Swatch key={c} color={c} on={c === now} onPick={onPick} />
-                ))}
-              </div>
-            </>
-          )}
+          <ColourRow label="Your colours" name="Your colours" colours={yours} current={now} onPick={onPick} />
+          <ColourRow label="From your photos" name="Colours from your photos" colours={fromPhotos} current={now} onPick={onPick} />
         </>
       )}
     </DropUp>

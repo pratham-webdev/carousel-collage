@@ -245,6 +245,14 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     ok(await page.locator('.dropup [aria-label="Back to swatches"]').count() === 0, 'picker: only the code and Cancel');
     await page.getByRole('button', { name: 'Text colour' }).click();
     ok(await page.locator('.swatch-grid').count() === 1 && await colour() === '#123456', 'picker: its tool again goes back to the swatches and keeps the colour');
+    // The colour is now the project's own, in every colour menu
+    const yours = () => page.getByRole('radiogroup', { name: 'Your colours' }).getByRole('radio').evaluateAll(els => els.map(e => e.getAttribute('aria-label') + (e.getAttribute('aria-checked') === 'true' ? '*' : '')).join());
+    ok(await yours() === '#123456*', `a picked colour is listed under Your colours (${await yours()})`);
+    const menuFits = () => page.locator('.dropup').evaluate(p => { const b = p.querySelector('.dropup-body'); return { inside: b.scrollHeight <= b.clientHeight + 1, top: Math.min(...[...p.querySelectorAll('button')].map(e => e.getBoundingClientRect().top)) / innerHeight }; });
+    await page.waitForTimeout(350);
+    const room = await menuFits();
+    ok(room.inside && room.top > 0.55, `with both rows it fits without scrolling, in reach (${JSON.stringify(room)})`);
+    await shot(page, `t-${scheme}-yours`);
     await page.getByRole('button', { name: 'Pick any colour' }).click();
     await page.getByLabel('Colour code').fill('#654321');
     await page.getByRole('button', { name: 'Cancel' }).click();
@@ -253,6 +261,16 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     await page.getByLabel('Colour code').fill('#abcdef');
     await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(500);
     ok(await colour() === '#abcdef' && await page.locator('.dropup').count() === 0, 'picker: Done keeps the colour');
+    await openPicker();
+    await page.getByLabel('Colour code').fill('#aa0011'); await page.keyboard.press('Tab');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByRole('button', { name: 'Text colour' }).click();
+    ok(await yours() === '#abcdef*,#123456', `newest first, without the cancelled and the undone one (${await yours()})`);
+    await page.getByRole('radio', { name: '#123456' }).click();
+    ok(await colour() === '#123456', 'one of them is a tap away');
+    await page.getByRole('radio', { name: '#abcdef' }).click();
+    await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(500);
     await page.getByRole('button', { name: 'Background' }).click(); await page.getByRole('radio', { name: 'Custom' }).click();
     await page.getByRole('button', { name: 'Background' }).click();
     ok(await page.locator('.bg-row').count() === 1, 'background picker: its tool again goes back to the choices');
@@ -260,6 +278,11 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     await page.getByLabel('Colour code').fill('#336699');
     await page.getByRole('button', { name: 'Done' }).click(); await page.waitForTimeout(500);
     ok((await S()).doc.background.color === '#336699' && await page.locator('.dropup').count() === 0 && await page.getByRole('button', { name: 'Done' }).count() === 0, 'background picker: Done keeps the colour and closes');
+    await page.getByRole('button', { name: 'Background' }).click(); await page.waitForTimeout(350);
+    ok(await yours() === '#336699*,#abcdef,#123456' && await page.getByRole('radio', { name: 'Custom' }).getAttribute('aria-checked') === 'false', `the background menu lists them too (${await yours()})`);
+    await shot(page, `t-${scheme}-yours-background`);
+    await page.getByRole('radio', { name: '#123456' }).click(); await page.waitForTimeout(350);
+    ok((await S()).doc.background.color === '#123456' && await page.locator('.dropup').count() === 0, 'and a tap sets the background and closes');
     // A menu goes with the selection: selecting again doesn't bring it back
     const pickText = async (id) => { await page.evaluate(id => window.__collage.store.getState().select(id), id); await page.waitForTimeout(450); };
     await pickText(textNow); await page.getByRole('button', { name: /^Font:/ }).click(); await page.waitForTimeout(450);

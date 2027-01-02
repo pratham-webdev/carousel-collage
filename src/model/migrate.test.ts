@@ -52,6 +52,16 @@ describe("bundled templates", () => {
   });
 });
 
+describe("a project's own colours", () => {
+  it("are kept, and what isn't a colour is dropped", () => {
+    const doc = { schemaVersion: 1, id: "d", name: "d", slideCount: 1, aspect: "4:5", background: { type: "solid", color: "#fff" }, elements: [] };
+    const project = { schemaVersion: 1, id: "p", mode: "freeform", fills: {}, doc };
+    expect(migrateProject({ ...project, colours: ["#b3475d", "red", 4] }).colours).toEqual(["#b3475d"]);
+    expect("colours" in migrateProject({ ...project, colours: "#b3475d" })).toBe(false);
+    expect("colours" in migrateProject(project)).toBe(false);
+  });
+});
+
 describe("answered edge warnings", () => {
   const project = { schemaVersion: 1, id: "p", mode: "freeform", fills: {}, doc: { schemaVersion: 1, id: "d", name: "d", slideCount: 1, aspect: "4:5", background: { type: "solid", color: "#fff" }, elements: [] } };
   it("are kept, and a damaged list is dropped without losing the project", () => {

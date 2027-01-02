@@ -3,6 +3,7 @@ import { hexToHsv, hsvToHex, parseHex, type Hsv } from "../lib/colour";
 import { beginLiveEdit, cancelLiveEdit, endLiveEdit } from "./liveEdit";
 import { readRecent, rememberColour } from "./recentColours";
 import { Swatch } from "./Swatch";
+import { useEditorStore } from "../store/editorStore";
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
@@ -31,10 +32,19 @@ export function ColourPicker({ value, onPick, onCancel }: {
   const own = hsvToHex(hsv);
   const shown = own === value.toLowerCase() ? hsv : hexToHsv(value);
 
+  /** The colour as it is now, for when the picker closes. */
+  const last = useRef(value);
+  useLayoutEffect(() => {
+    last.current = value;
+  }, [value]);
+
   useLayoutEffect(
     () => () => {
       endLiveEdit(session);
-      if (picked.current) rememberColour(picked.current);
+      if (!picked.current) return;
+      rememberColour(picked.current);
+      // Once the edit is closed, as this changes the project too. Not one that was undone.
+      if (last.current.toLowerCase() === picked.current) useEditorStore.getState().addColour(picked.current);
     },
     [session],
   );
