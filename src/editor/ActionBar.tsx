@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { useStore } from "zustand";
 import {
   AlignStartHorizontal, ArrowRightLeft, BringToFront, CaseSensitive, Check, Copy, Crop, Ellipsis, Film, GalleryHorizontal, ImageMinus, ImagePlus,
-  Layers, ListChecks, Lock, LockOpen, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Settings, Shapes, Share, Square,
+  Layers, ListChecks, Lock, LockOpen, PaintBucket, Palette, PenLine, Proportions, Redo2, Replace, RotateCcw, Scaling, SendToBack, Settings, Shapes, Share, Square,
   Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
 import { PICKED } from "../canvas/EditorStage";
@@ -459,7 +459,7 @@ function RatioLock() {
   const setLocked = useEditorStore((s) => s.setAspectLocked);
   return (
     <Tool
-      icon={locked ? Lock : LockOpen}
+      icon={locked ? Proportions : Scaling}
       label={locked ? "Ratio" : "Free"}
       on={!locked}
       onClick={() => setLocked(!locked)}
