@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, GripVertical } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, GripVertical, Lock } from "lucide-react";
 import { clamp } from "../model/geometry";
+import type { Element } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
 import { tick } from "../ui/haptics";
 import { DropUp } from "./DropUp";
@@ -11,6 +12,8 @@ import { anchorFor, canReorder, itemName, itemsOnSlide } from "./layers";
 const EDGE_PX = 48;
 /** The list starts to scroll only once the finger has moved this far. */
 const SLOP_PX = 6;
+/** How long a finger rests on a row before it selects several, ms. */
+const HOLD_MS = 400;
 /** Fastest scroll while dragging, px a second. */
 const SPEED = 500;
 
@@ -28,7 +31,8 @@ type Drag = {
 };
 
 /**
- * The Layers drop-up: what is on the slide, front first. Tap a row to select it;
+ * The Layers drop-up: what is on the slide, front first. Tap a row to select it,
+ * or hold it to select several, which puts ticks on the rows;
  * drag its grip, or use the arrows, to change the order. The list shows the slide
  * it was opened on until you swipe the canvas.
  */
@@ -44,6 +48,11 @@ export function LayersPanel({ focusOnOpen, onShow }: {
   const pinned = useEditorStore((s) => s.layersSlide) ?? 0;
   const setLayersSlide = useEditorStore((s) => s.setLayersSlide);
   const select = useEditorStore((s) => s.select);
+  const picked = useEditorStore((s) => s.picked);
+  const pick = useEditorStore((s) => s.pick);
+  const togglePick = useEditorStore((s) => s.togglePick);
+  const setLocked = useEditorStore((s) => s.setLocked);
+  const picking = picked.length > 0;
   const moveElement = useEditorStore((s) => s.moveElement);
   const slide = Math.min(pinned, doc.slideCount - 1);
   // The listed slide was removed: keep the last one, for the canvas too.
@@ -204,6 +213,66 @@ export function LayersPanel({ focusOnOpen, onShow }: {
     if (drag.current?.pointer === e.pointerId) drop(keep);
   };
 
+  // ----- selecting several -----
+  /** The row being held, and whether the hold has just done its work: then the click that follows is not a tap. */
+  const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const dropHold = () => {
+    window.clearTimeout(hold.current?.timer);
+    hold.current = null;
+  };
+  useEffect(() => dropHold, []);
+  const startHold = (e: React.PointerEvent, el: Element) => {
+    held.current = false;
+    dropHold();
+    if (picking || el.locked || e.button !== 0) return;
+    const base = selectedId && selectedId !== el.id && !doc.elements.some((x) => x.id === selectedId && x.locked) ? [selectedId] : [];
+    hold.current = {
+      x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(() => {
+        hold.current = null;
+        held.current = true;
+        tick();
+        pick([...base, el.id]);
+      }, HOLD_MS),
+    };
+  };
+  const moveHold = (e: React.PointerEvent) => {
+    const h = hold.current;
+    if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > SLOP_PX) dropHold();
+  };
+  /** A finger sliding down the ticks gives every row it crosses what the first one got. */
+  const run = useRef<{ pointer: number; on: boolean; base: string[]; from: number } | null>(null);
+  const startRun = (e: React.PointerEvent, i: number) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    run.current = { pointer: e.pointerId, on: !picked.includes(rows[i].id), base: picked, from: i };
+  };
+  const moveRun = (e: React.PointerEvent) => {
+    const r = run.current;
+    const items = [...(list.current?.children ?? [])] as HTMLElement[];
+    if (!r || r.pointer !== e.pointerId || !items.length) return;
+    const past = items.findIndex((li) => e.clientY < li.getBoundingClientRect().bottom);
+    const at = past < 0 ? items.length - 1 : past;
+    if (at === r.from && !held.current) return; // still a tap
+    held.current = true;
+    const ids = rows.slice(Math.min(at, r.from), Math.max(at, r.from) + 1).filter((el) => !el.locked).map((el) => el.id);
+    const next = r.on ? [...new Set([...r.base, ...ids])] : r.base.filter((id) => !ids.includes(id));
+    // One always stays: without any, the ticks would go from under the finger.
+    if (next.length && next.join() !== picked.join()) pick(next);
+  };
+  const endRun = () => {
+    run.current = null;
+    forget();
+  };
+  /** The click comes right after the finger lifts, if it comes at all: a later one is a new tap. */
+  const forget = () => window.setTimeout(() => (held.current = false), 50);
+  /** A click, unless it only ends a hold or a slide. */
+  const tap = (then: () => void) => {
+    if (!held.current) then();
+    held.current = false;
+  };
+
   const close = () => {
     const inside = !!document.activeElement?.closest(".ly-panel");
     setLayersSlide(null);
@@ -219,18 +288,47 @@ export function LayersPanel({ focusOnOpen, onShow }: {
           {rows.map((el, i) => {
             const name = itemName(el, fills);
             const place = `${name}, ${i + 1} of ${rows.length}`;
+            const ticked = picked.includes(el.id);
             const chosen = el.id === selectedId;
-            const movable = canReorder(el, mode);
+            const movable = !picking && canReorder(el, mode);
             return (
               <li key={el.id} data-id={el.id} aria-current={chosen || undefined}>
+                {picking && !el.locked && (
+                  <button
+                    className="ly-tick"
+                    role="checkbox"
+                    aria-checked={ticked}
+                    aria-label={`Select ${place}`}
+                    onPointerDown={(e) => startRun(e, i)}
+                    onPointerMove={moveRun}
+                    onPointerUp={endRun}
+                    onPointerCancel={endRun}
+                    onClick={() => tap(() => togglePick(el.id))}
+                  >
+                    <span><Check size={14} strokeWidth={3.5} aria-hidden /></span>
+                  </button>
+                )}
+                {picking && el.locked && <span className="ly-tick" />}
                 <button
                   className="ly-row"
-                  aria-label={place}
-                  aria-pressed={chosen}
-                  onClick={() => {
+                  aria-label={el.locked ? `${place}, locked` : place}
+                  aria-pressed={picking ? ticked : chosen}
+                  aria-disabled={(picking && el.locked) || undefined}
+                  onPointerDown={(e) => startHold(e, el)}
+                  onPointerMove={moveHold}
+                  onPointerUp={() => { dropHold(); forget(); }}
+                  onPointerCancel={() => { dropHold(); forget(); }}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onClick={(e) => tap(() => {
+                    if (picking || e.shiftKey) {
+                      if (el.locked) return;
+                      if (picking) togglePick(el.id);
+                      else pick([...(selectedId ? [selectedId] : []), el.id]);
+                      return;
+                    }
                     select(el.id);
                     show(el.id);
-                  }}
+                  })}
                 >
                   <LayerPic el={el} fill={fills[el.id]} background={doc.background} slide={slide} />
                   <span className="ly-name" dir="auto">{name}</span>
@@ -244,6 +342,11 @@ export function LayersPanel({ focusOnOpen, onShow }: {
                       <ChevronDown size={20} aria-hidden />
                     </button>
                   </>
+                )}
+                {el.locked && (
+                  <button className="ly-btn ly-lock" aria-label={`Unlock ${place}`} title="Unlock" onClick={() => setLocked([el.id], false)}>
+                    <Lock size={19} aria-hidden />
+                  </button>
                 )}
                 {movable && (
                   <button

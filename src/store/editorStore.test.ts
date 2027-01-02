@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useEditorStore } from "./editorStore";
-import type { Project, Template } from "../model/types";
+import type { Element, Project, Template } from "../model/types";
 import { emptyFrameIds, photoElements } from "./editorStore";
 import { archPath } from "../model/shapes";
 
@@ -410,5 +410,69 @@ describe("a template's own words", () => {
     load("freeform");
     store().commitBox("w", { x: 300 });
     expect(own("w")).toBeUndefined();
+  });
+});
+
+describe("several items at once", () => {
+  const box = (x: number) => ({ x, y: 0, w: 100, h: 100, rotation: 0 });
+  const shape = (id: string, x: number, more = {}) => ({ kind: "shape", id, box: box(x), shape: "rect", fill: "#000000", ...more }) as unknown as Element;
+  const words = { kind: "text", id: "words", box: box(500), text: "Hi", font: { family: "Inter", weight: 700, style: "normal" }, size: 40, color: "#000000", align: "left" } as unknown as Element;
+  const st = () => useEditorStore.getState();
+  const past = () => useEditorStore.temporal.getState().pastStates.length;
+  const ids = () => st().doc.elements.map((e) => e.id);
+  const open = (mode: "freeform" | "template", elements: Element[]) =>
+    st().loadProject({ ...st().toProject(), id: "several", mode, fills: {}, doc: { ...st().doc, slideCount: 3, aspect: "4:5", elements } });
+
+  it("are picked instead of one being selected, never both", () => {
+    open("freeform", [shape("a", 0), shape("b", 200)]);
+    st().select("a");
+    st().pick(["a", "b"]);
+    expect([st().selectedId, st().picked]).toEqual([null, ["a", "b"]]);
+    st().togglePick("a");
+    st().togglePick("b");
+    expect(st().picked).toEqual([]);
+    st().pick(["a", "b"]);
+    st().select("b");
+    expect([st().selectedId, st().picked]).toEqual(["b", []]);
+  });
+
+  it("move, are copied and are deleted in one step each", () => {
+    open("freeform", [shape("a", 0), shape("b", 200), shape("c", 400)]);
+    st().commitBoxes(new Map([["a", box(10)], ["b", box(210)]]));
+    expect(past()).toBe(1);
+    st().commitBoxes(new Map([["a", box(10)]]));
+    expect(past()).toBe(1); // nothing moved
+    st().duplicateElements(["b", "a"]);
+    expect(past()).toBe(2);
+    expect(st().doc.elements.slice(3).map((e) => e.box.x)).toEqual([50, 250]); // in drawing order
+    expect(st().picked).toEqual(ids().slice(3));
+    st().removeElements(st().picked);
+    expect([past(), ids(), st().picked]).toEqual([3, ["a", "b", "c"], []]);
+  });
+
+  it("leave a template's own pieces in place, and make its words yours once moved", () => {
+    open("template", [shape("own", 0), words, shape("mine", 700, { added: true })]);
+    st().removeElements(["words"]); // not moved yet, so still the template's
+    expect([past(), ids().includes("words")]).toEqual([0, true]);
+    st().commitBoxes(new Map([["words", box(600)], ["mine", box(800)]]));
+    expect(past()).toBe(1);
+    expect(st().doc.elements[1]).toMatchObject({ added: true, box: { x: 600 } });
+    st().removeElements(["own", "mine"]);
+    expect(ids()).toEqual(["own", "words"]);
+    const n = ids().length;
+    st().duplicateElements(["own"]);
+    expect(ids()).toHaveLength(n);
+  });
+
+  it("can be locked: nothing moves, copies or deletes them until they are unlocked", () => {
+    open("freeform", [shape("a", 0), shape("b", 200)]);
+    st().pick(["a"]);
+    st().setLocked(["a"], true);
+    expect([st().picked, past(), st().doc.elements[0].locked]).toEqual([[], 1, true]);
+    st().removeElements(["a"]);
+    st().duplicateElements(["a"]);
+    expect(ids()).toEqual(["a", "b"]);
+    st().setLocked(["a"], false);
+    expect("locked" in st().doc.elements[0]).toBe(false);
   });
 });

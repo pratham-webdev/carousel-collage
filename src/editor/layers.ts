@@ -1,5 +1,5 @@
 import { SLIDE_W, boxBounds } from "../model/geometry";
-import { isFree } from "../model/shapes";
+import { isFree, isYours } from "../model/shapes";
 import type { Element, PhotoFill, ProjectMode, Template } from "../model/types";
 
 /** Whether this item can change its place in the order. Everything about that is decided here. */
@@ -9,7 +9,7 @@ export function canReorder(el: Element, mode: ProjectMode): boolean {
 
 /** Whether the list shows it: what you can move, and a template's frames. */
 export function isListed(el: Element, mode: ProjectMode): boolean {
-  return canReorder(el, mode) || el.kind === "photoFrame";
+  return isYours(el, mode) || el.kind === "photoFrame";
 }
 
 /** What is on one slide, front first. An item over a cut is on both. */

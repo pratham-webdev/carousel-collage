@@ -600,6 +600,12 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .ly-aa { font-size: 22px; line-height: 1; }
 .ly-btn { flex: none; width: 44px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-control); background: none; cursor: pointer; }
 .ly-btn[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+.ly-lock { color: var(--accent); }
+/* Ticks, while selecting several: a finger can slide down them, so they don't scroll the list. */
+.ly-tick { flex: none; align-self: stretch; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: transparent; cursor: pointer; touch-action: none; }
+.ly-tick span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--handle); }
+.ly-tick[aria-checked="true"] { color: var(--surface); }
+.ly-tick[aria-checked="true"] span { border-color: var(--accent); background: var(--accent); }
 /* Only the grip keeps the finger to itself: anywhere else, a swipe scrolls the list. */
 .ly-grip { color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
 .ly :focus-visible { outline-offset: -2px; }
@@ -692,7 +698,19 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .xp-crops + .xp-note { margin-top: 0; }
 
 /* Your own touches: a long More menu goes on two rows. */
-.menu-tools:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.menu-tools:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr)); }
+.menu-tools:has(> :nth-child(11)) { grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); }
+/* Lining up, and the gap between items */
+.dropup:has(.align-tools) { max-height: min(36dvh, 300px); }
+.menu-tools.align-tools { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-inline: -8px; }
+.seg button:disabled { opacity: 0.4; cursor: default; }
+.align-space { display: flex; align-items: center; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.align-space .tool { flex: 1; min-height: 56px; }
+.align-space .dropup-label { margin-left: 8px; }
+.align-step { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--well); color: var(--ink); cursor: pointer; }
+.align-step:active { background: var(--fill-2); }
+.align-space output { min-width: 2.75rem; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tray-count { padding-left: 8px; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
 /* Five shapes, each as wide as its name needs. */
 .shape-picks .tool { flex: 1 0 auto; }
 

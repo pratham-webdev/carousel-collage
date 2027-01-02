@@ -8,6 +8,8 @@ import type { Element, PhotoFill, PhotoFit, ProjectMode } from "../model/types";
  */
 export type EditorHandlers = {
   selectedId: string | null;
+  /** The items picked while selecting several. */
+  picked: string[];
   onSelect: (id: string) => void;
   onDragBegin: (id: string) => void;
   onCommitMove: (id: string, x: number, y: number) => void;

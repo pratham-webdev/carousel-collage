@@ -102,7 +102,8 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
         await page.getByRole('button', { name: 'Duplicate' }).click();
         ok((await S()).doc.elements.length === n0 + 1, 'more: Duplicate works and closes the menu');
         ok(await page.locator('.dropup').count() === 0, 'more: closed after Duplicate');
-        // Undo from the tray
+        // Undo from the tray. It can slide in where Duplicate was, and there a second tap at once is ignored.
+        await page.waitForTimeout(450);
         await page.locator('.tray [aria-label="Undo"]').click();
         ok((await S()).doc.elements.length === n0, 'tray undo removes the duplicate');
         continue;
