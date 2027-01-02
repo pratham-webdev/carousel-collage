@@ -34,6 +34,10 @@ type Added = {
   added?: boolean;
   /** Stays as it is and lets taps through, until it is unlocked in Layers. */
   locked?: boolean;
+  /** The group it is in (model/groups.ts). */
+  group?: string;
+  /** How much of it shows, 0 to 1; all of it when left out. */
+  opacity?: number;
 };
 
 /** What a photo in a frame or a freeform photo can have drawn on it. */
@@ -100,7 +104,6 @@ export type StickerElement = {
   id: string;
   box: Box;
   asset: AssetRef;
-  opacity?: number;
 } & Added;
 
 export type ShapeElement = {

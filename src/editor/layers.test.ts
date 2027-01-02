@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Element, Project, Template } from "../model/types";
 import { useEditorStore } from "../store/editorStore";
-import { anchorFor, canReorder, isListed, itemName, itemsOnSlide, reorder } from "./layers";
+import { canReorder, isListed, itemName, itemsOnSlide, landsIn, moveRow, rowsOf, rowsWhile } from "./layers";
 
 const item = (id: string, x: number, w = 100, rotation = 0): Element => ({ kind: "shape", id, shape: "rect", box: { x, y: 0, w, h: 100, rotation } });
 /** Slide 1 has a, Q, R, U (front first: U, R, Q, a); slide 2 has P, Q, T. */
@@ -12,11 +12,11 @@ const doc = (els = elements()): Template => ({
 });
 const ids = (els: Element[]) => els.map((e) => e.id);
 const slide = (els: Element[], i: number) => ids(itemsOnSlide(doc(els), i, "freeform"));
-/** Drag the row for `id` to place `to` in the list of slide `s`. */
-const drag = (els: Element[], s: number, id: string, to: number) => {
-  const rows = itemsOnSlide(doc(els), s, "freeform");
-  const target = anchorFor(rows, rows.findIndex((e) => e.id === id), to);
-  return target ? reorder(els, id, target.anchorId, target.side) : els;
+/** Drag the row for `id` to place `to` in the list of slide `s`, with its groups open. */
+const drag = (els: Element[], s: number, id: string, to: number, mode: "freeform" | "template" = "freeform", top?: string) => {
+  const all = rowsOf(itemsOnSlide(doc(els), s, mode), () => true);
+  const rows = rowsWhile(all, all.find((r) => r.id === id)!);
+  return moveRow(els, rows, rows.findIndex((r) => r.id === id), to, top);
 };
 
 describe("the list of a slide", () => {
@@ -81,9 +81,6 @@ describe("reordering", () => {
   it("changes nothing when dropped where it was", () => {
     const els = elements();
     expect(drag(els, 0, "R", 1)).toBe(els);
-    expect(reorder(els, "gone", "R", "front")).toBe(els);
-    expect(reorder(els, "R", "gone", "front")).toBe(els);
-    expect(reorder(els, "R", "Q", "front")).toBe(els);
   });
 
   it("moves an item over a cut once for both slides", () => {
@@ -102,10 +99,10 @@ describe("in the store", () => {
   beforeEach(() => store().loadProject(project()));
 
   it("records one undo step for one move, and none for no move", () => {
-    store().moveElement("Q", "U", "front");
+    store().setElements(drag(store().doc.elements, 0, "Q", 0));
     expect(ids(store().doc.elements)).toEqual(["a", "P", "R", "T", "U", "Q"]);
     expect(history().pastStates).toHaveLength(1);
-    store().moveElement("Q", "U", "front");
+    store().setElements(drag(store().doc.elements, 0, "Q", 0));
     expect(history().pastStates).toHaveLength(1);
     history().undo();
     expect(ids(store().doc.elements)).toEqual(ids(elements()));
@@ -127,12 +124,50 @@ describe("an addition in a template", () => {
   const mine: Element = { ...item("mine", 0), added: true };
 
   it("can go under the template's own lettering, and back over all of it", () => {
-    const rows = itemsOnSlide(doc([frame, lettering, mine]), 0, "template");
-    const down = anchorFor(rows, 0, 1)!;
-    const under = reorder([frame, lettering, mine], "mine", down.anchorId, down.side);
+    const under = drag([frame, lettering, mine], 0, "mine", 1, "template");
     expect(ids(under)).toEqual(["mine", "f", "lettering"]);
-    const listed = itemsOnSlide(doc(under), 0, "template");
-    const up = anchorFor(listed, 1, 0, under.at(-1)!.id)!;
-    expect(ids(reorder(under, "mine", up.anchorId, up.side))).toEqual(["f", "lettering", "mine"]);
+    expect(ids(drag(under, 0, "mine", 0, "template", "lettering"))).toEqual(["f", "lettering", "mine"]);
+  });
+});
+
+describe("groups in the list", () => {
+  const of = (group: string, el: Element): Element => ({ ...el, group });
+  /** Front first: top, [c, b, a], under. */
+  const els = () => [item("under", 0), of("g", item("a", 10)), of("g", item("b", 20)), of("g", item("c", 30)), item("top", 40)];
+  const groups = (list: Element[]) => list.map((e) => (e.group ? `${e.id}:${e.group}` : e.id));
+
+  it("has one row for a group, and its items after it while it is open", () => {
+    const items = itemsOnSlide(doc(els()), 0, "freeform");
+    expect(rowsOf(items, () => false).map((r) => r.id)).toEqual(["top", "group-g", "under"]);
+    expect(rowsOf(items, () => true).map((r) => r.id)).toEqual(["top", "group-g", "c", "b", "a", "under"]);
+  });
+
+  it("moves a group whole, past another group too", () => {
+    expect(groups(drag(els(), 0, "group-g", 0))).toEqual(["under", "top", "a:g", "b:g", "c:g"]);
+    expect(groups(drag(els(), 0, "group-g", 2))).toEqual(["a:g", "b:g", "c:g", "under", "top"]);
+    const two = [of("h", item("x", 0)), of("h", item("y", 0)), ...els().slice(1, 4)];
+    expect(groups(drag(two, 0, "group-h", 0))).toEqual(["a:g", "b:g", "c:g", "x:h", "y:h"]);
+    // Between another group's items there is no place for it.
+    expect(groups(drag(two, 0, "group-h", 2))).toEqual(["a:g", "b:g", "c:g", "x:h", "y:h"]);
+  });
+
+  it("lets a row join between a group's items, and leave past its ends", () => {
+    expect(groups(drag(els(), 0, "top", 2))).toEqual(["under", "a:g", "b:g", "top:g", "c:g"]);
+    expect(groups(drag(els(), 0, "top", 1))).toEqual(["under", "a:g", "b:g", "c:g", "top:g"]);
+    expect(groups(drag(els(), 0, "b", 1))).toEqual(["under", "a:g", "c:g", "b", "top"]);
+    expect(groups(drag(els(), 0, "b", 5))).toEqual(["b", "under", "a:g", "c:g", "top"]);
+    expect(groups(drag(els(), 0, "c", 4))).toEqual(["under", "c:g", "a:g", "b:g", "top"]);
+  });
+
+  it("dissolves a group of one, and locks what joins a locked one", () => {
+    const pair = [of("g", item("a", 0)), of("g", item("b", 0)), item("top", 0)];
+    expect(groups(drag(pair, 0, "b", 0))).toEqual(["a", "top", "b"]);
+    const locked = pair.map((e) => (e.group ? { ...e, locked: true } : e));
+    expect(drag(locked, 0, "top", 2).find((e) => e.id === "top")).toMatchObject({ group: "g", locked: true });
+  });
+
+  it("knows where a row would land", () => {
+    const rows = rowsOf(itemsOnSlide(doc(els()), 0, "freeform"), () => true);
+    expect([0, 1, 2, 3, 4, 5].map((to) => landsIn(rows, 0, to))).toEqual([undefined, "g", "g", "g", undefined, undefined]);
   });
 });

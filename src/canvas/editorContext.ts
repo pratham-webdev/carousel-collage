@@ -10,6 +10,10 @@ export type EditorHandlers = {
   selectedId: string | null;
   /** The items picked while selecting several. */
   picked: string[];
+  /** What is picked is a group, which is one item to you: the others can be moved instead. */
+  grouped: boolean;
+  /** Taps only copy a style: nothing moves. */
+  still: boolean;
   onSelect: (id: string) => void;
   onDragBegin: (id: string) => void;
   onCommitMove: (id: string, x: number, y: number) => void;
@@ -21,6 +25,8 @@ export type EditorHandlers = {
   onCommitFit: (id: string, fit: PhotoFit) => void;
   /** Double-tap on a photo you can move: start adjusting its crop. */
   onEnterCrop: (id: string) => void;
+  /** Double-tap on anything else: select it by itself, if its group is selected. */
+  onEnter: (id: string) => void;
   /** Double-tap on text: type into it. */
   onEditText: (id: string) => void;
   /** The text element hidden under the HTML editor overlay. */

@@ -12,8 +12,9 @@ Make one wide picture, split it into slides, and post it as a seamless Instagram
 - **Make your own:** 1 to 20 blank slides for photos, text and shapes, with snapping to edges and centres.
 - **Your own touches:** add text, shapes and photos to any template; rectangles, rounded corners, ovals, arches and the letters of a text hold photos.
 - **Film looks:** Reel, Bold, Deep, Faded, Flash, Sunburn and Home movie, in film colour with grain, leaks and a date stamp, chosen for each photo.
-- **Arrange:** hold and draw a box to select several items, then move, resize, line up or space them together. Lock what should stay put.
-- **Layers:** everything on a slide in one list, to pick what is hidden and, in your own layouts, to change the order.
+- **Arrange:** hold and draw a box to select several items, then move, resize, line up or space them together. Group what belongs together, and lock what should stay put. While you drag, lines show when things line up and when the gaps between them are equal.
+- **Same look:** copy the style of one item to others with a tap each, and make anything see-through.
+- **Layers:** everything on a slide in one list, to pick what is hidden and, in your own layouts, to change the order. A group opens to show its items.
 - **Text:** 26 fonts that work offline, and colours picked from your photos or kept from your own picks in that carousel.
 - **Export:** all the slides or just some, as JPEGs 2160 or 1080 px wide: separate files, a .zip, or straight to the share sheet.
 - **On your device:** projects save by themselves and work without a connection. Back up everything as one .zip.
@@ -48,6 +49,7 @@ These need the preview server running and Playwright with Chromium:
 | `node scripts/check-editing.cjs` | Checks saving, undo, swapping, projects and the picker |
 | `node scripts/check-layers.cjs` | Checks the Layers list: selecting, reordering and scrolling by touch |
 | `node scripts/check-arrange.cjs` | Checks selecting several items, Align and Lock by touch and mouse |
+| `node scripts/check-groups.cjs` | Checks groups, equal gaps, copying a style and opacity by touch |
 | `node scripts/check-film.cjs` | Checks the film looks, on screen and in exports (add `1/3`, `2/3` or `3/3` to split it) |
 | `node scripts/check-export.cjs` | Checks the export preview, sharing, saving and the edge warnings |
 | `node scripts/check-zoom.cjs` | Checks zooming the canvas |

@@ -1,9 +1,9 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
-import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside, keepOnCanvas } from "../model/geometry";
+import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, elementsOutside, keepOnCanvas } from "../model/geometry";
 import { resetFill } from "../model/photoFit";
-import { isFree, isYours, putPhoto, showsPhoto, reshape, takePhoto } from "../model/shapes";
-import { reorder, type Side } from "../editor/layers";
+import { groupItems, membersOf, moveBlock, nextPast, tidyGroups, togglePicked, ungrouped, wholeGroup, withGroups } from "../model/groups";
+import { isFree, isMovable, isYours, putPhoto, showsPhoto, reshape, takePhoto } from "../model/shapes";
 import { menuLook } from "../photos/looks";
 import type { Background, Box, Element, PhotoFrameElement, PhotoFill, PhotoFit, PhotoHolder, PhotoLook, Project, ProjectMode, Template } from "../model/types";
 
@@ -43,6 +43,23 @@ export type EditorState = {
   pick: (ids: string[]) => void;
   /** Add an item to the picked ones, or take it out. */
   togglePick: (id: string) => void;
+  /** Set when what is picked is one group, selected as if it were one item. */
+  groupId: string | null;
+  selectGroup: (group: string) => void;
+  /** A tap on an item: picks it while selecting several, else selects it, or the group it is in unless that is already entered. */
+  tapItem: (id: string) => void;
+  /** Go from the selected group to one of its items. False when no group is selected. */
+  enterGroup: (id: string) => boolean;
+  /** Select what was selected before. */
+  reselect: (was: Pick<EditorState, "selectedId" | "picked" | "groupId">) => void;
+  /** Make what is picked one group, where its front item is. One undo step. */
+  groupPicked: () => void;
+  /** Break up the selected group. Its items stay picked. One undo step. */
+  ungroup: () => void;
+
+  /** Copy style: the item to look like, and those that do by now. UI state. */
+  copying: { from: string; done: string[] } | null;
+  setCopying: (copying: { from: string; done: string[] } | null) => void;
 
   /** Open a project and clear undo history. */
   loadProject: (project: Project) => void;
@@ -120,10 +137,12 @@ export type EditorState = {
   commitFit: (id: string, fit: PhotoFit) => void;
   removeElement: (id: string) => void;
   duplicateElement: (id: string) => string | null;
-  /** Move an element in front of, or behind, the next one it overlaps. */
-  moveLayer: (id: string, dir: "up" | "down") => void;
-  /** Put an element just in front of, or behind, another, wherever that one is. One undo step. */
-  moveElement: (id: string, anchorId: string, side: Side) => void;
+  /** Move items in front of, or behind, the next one they overlap. */
+  moveLayer: (ids: string[], dir: "up" | "down") => void;
+  /** Put the elements in another order, or in other groups. One undo step. */
+  setElements: (elements: Element[]) => void;
+  /** How much of these shows, 0 to 1. */
+  setOpacity: (ids: string[], opacity: number) => void;
   setBackground: (bg: Background) => void;
   addSlide: () => boolean;
   /** Pass force=true to remove the last slide even if elements would be cut off. */
@@ -151,6 +170,8 @@ export const useEditorStore = create<EditorState>()(
       fills: {},
       selectedId: null,
       picked: [],
+      groupId: null,
+      copying: null,
       cropId: null,
       swapId: null,
       editingTextId: null,
@@ -188,6 +209,8 @@ export const useEditorStore = create<EditorState>()(
           fills: p.fills,
           selectedId: null,
           picked: [],
+          groupId: null,
+          copying: null,
           cropId: null,
           swapId: null,
           editingTextId: null,
@@ -292,17 +315,65 @@ export const useEditorStore = create<EditorState>()(
         set((s) => ({
           selectedId: id,
           picked: NONE,
+          groupId: null,
+          copying: null,
           cropId: id === s.cropId ? s.cropId : null,
           swapId: null,
           editingTextId: id === s.editingTextId ? s.editingTextId : null,
         })),
 
-      pick: (ids) => set({ picked: ids.length ? [...new Set(ids)] : NONE, selectedId: null, cropId: null, swapId: null, editingTextId: null }),
+      pick: (ids) =>
+        set((s) => ({ picked: ids.length ? withGroups(s.doc.elements, ids) : NONE, groupId: null, copying: null, selectedId: null, cropId: null, swapId: null, editingTextId: null })),
 
-      togglePick: (id) => {
-        const { picked, pick } = get();
-        pick(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
+      togglePick: (id) => get().pick(togglePicked(get().doc.elements, get().picked, id)),
+
+      selectGroup: (group) => {
+        const ids = membersOf(get().doc.elements, group);
+        get().pick(ids);
+        if (ids.length) set({ groupId: group });
       },
+
+      tapItem: (id) => {
+        const { doc, picked, groupId, selectedId, select, selectGroup, togglePick } = get();
+        const groupOf = (x: string | null) => doc.elements.find((el) => el.id === x)?.group;
+        const group = groupOf(id);
+        if (picked.length && !groupId) togglePick(id);
+        else if (!group || group === groupOf(selectedId)) select(id);
+        else if (group !== groupId) selectGroup(group);
+      },
+
+      enterGroup: (id) => {
+        if (!get().groupId) return false;
+        get().select(id);
+        return true;
+      },
+
+      reselect: ({ selectedId, picked, groupId }) => {
+        if (groupId) get().selectGroup(groupId);
+        else if (picked.length) get().pick(picked);
+        else get().select(selectedId);
+      },
+
+      groupPicked: () => {
+        const { doc, meta, picked } = get();
+        const ids = doc.elements.filter((el) => picked.includes(el.id) && isMovable(el, meta.mode)).map((el) => el.id);
+        if (ids.length < 2) return;
+        const group = uid();
+        // A template's own words become yours, as when they are moved.
+        const own = (el: Element): Element => (meta.mode === "template" && !el.added && el.group === group ? { ...el, added: true } : el);
+        set({ doc: { ...doc, elements: groupItems(doc.elements, ids, group).map(own) } });
+        get().selectGroup(group);
+      },
+
+      ungroup: () => {
+        const { doc, picked } = get();
+        const group = wholeGroup(doc.elements, picked);
+        if (!group) return;
+        set({ doc: { ...doc, elements: doc.elements.map((el) => (el.group === group ? ungrouped(el) : el)) } });
+        get().pick(picked);
+      },
+
+      setCopying: (copying) => set({ copying, ...(copying && { selectedId: null, picked: NONE, groupId: null, cropId: null }) }),
 
       setSwapId: (id) => set({ swapId: id }),
 
@@ -394,7 +465,7 @@ export const useEditorStore = create<EditorState>()(
         const { doc, fills, selectedId, cropId } = get();
         const { [id]: _gone, ...rest } = fills;
         set({
-          doc: { ...doc, elements: doc.elements.filter((el) => el.id !== id) },
+          doc: { ...doc, elements: tidyGroups(doc.elements.filter((el) => el.id !== id)) },
           fills: id in fills ? rest : fills,
           selectedId: selectedId === id ? null : selectedId,
           cropId: cropId === id ? null : cropId,
@@ -406,7 +477,7 @@ export const useEditorStore = create<EditorState>()(
         const { doc, fills } = get();
         const el = doc.elements.find((e) => e.id === id);
         if (!el) return null;
-        const copy = copyOf(el);
+        const copy = ungrouped(copyOf(el));
         const nextFills = fills[id] ? { ...fills, [copy.id]: { ...fills[id] } } : fills;
         set({ doc: { ...doc, elements: [...doc.elements, copy] }, fills: nextFills, selectedId: copy.id, picked: NONE });
         return copy.id;
@@ -418,28 +489,35 @@ export const useEditorStore = create<EditorState>()(
         if (gone.size === 0) return;
         const left = Object.entries(fills).filter(([id]) => !gone.has(id));
         set({
-          doc: { ...doc, elements: doc.elements.filter((el) => !gone.has(el.id)) },
+          doc: { ...doc, elements: tidyGroups(doc.elements.filter((el) => !gone.has(el.id))) },
           fills: left.length < Object.keys(fills).length ? Object.fromEntries(left) : fills,
         });
         get().select(null);
       },
 
       duplicateElements: (ids) => {
-        const { doc, fills, meta } = get();
+        const { doc, fills, meta, groupId } = get();
         const nextFills = { ...fills };
+        // The copies of a group are a group of their own.
+        const groups = new Map<string, string>();
         // In drawing order, so the copies overlap as the originals do.
         const copies = doc.elements.filter((el) => ids.includes(el.id) && isFree(el, meta.mode)).map((el) => {
           const copy = copyOf(el);
           if (fills[el.id]) nextFills[copy.id] = { ...fills[el.id] };
-          return copy;
+          if (!el.group) return copy;
+          if (!groups.has(el.group)) groups.set(el.group, uid());
+          return { ...copy, group: groups.get(el.group) };
         });
         if (copies.length === 0) return;
-        set({ doc: { ...doc, elements: [...doc.elements, ...copies] }, fills: nextFills });
-        get().pick(copies.map((c) => c.id));
+        set({ doc: { ...doc, elements: tidyGroups([...doc.elements, ...copies]) }, fills: nextFills });
+        const group = groupId && groups.get(groupId);
+        if (group) get().selectGroup(group);
+        else get().pick(copies.map((c) => c.id));
       },
 
-      setLocked: (ids, locked) => {
+      setLocked: (some, locked) => {
         const { doc, meta } = get();
+        const ids = withGroups(doc.elements, some);
         let changed = false;
         const elements = doc.elements.map((el) => {
           if (!ids.includes(el.id) || !isYours(el, meta.mode) || !!el.locked === locked) return el;
@@ -452,20 +530,25 @@ export const useEditorStore = create<EditorState>()(
         if (locked) get().select(null);
       },
 
-      moveLayer: (id, dir) => {
-        const { doc } = get();
-        const to = nextLayer(doc.elements, id, dir);
-        if (to < 0) return;
-        const els = [...doc.elements];
-        const [el] = els.splice(els.findIndex((e) => e.id === id), 1);
-        els.splice(to, 0, el);
-        set({ doc: { ...doc, elements: els } });
+      moveLayer: (ids, dir) => {
+        const { elements } = get().doc;
+        const past = nextPast(elements, ids, dir);
+        if (past) get().setElements(moveBlock(elements, ids, past, dir === "up" ? "front" : "behind"));
       },
 
-      moveElement: (id, anchorId, side) => {
+      setElements: (elements) => {
         const { doc } = get();
-        const elements = reorder(doc.elements, id, anchorId, side);
         if (elements !== doc.elements) set({ doc: { ...doc, elements } });
+      },
+
+      setOpacity: (ids, value) => {
+        const opacity = value >= 1 ? undefined : value;
+        const { doc } = get();
+        get().setElements(
+          doc.elements.some((el) => ids.includes(el.id) && el.opacity !== opacity)
+            ? doc.elements.map((el) => (ids.includes(el.id) ? { ...el, opacity } : el))
+            : doc.elements,
+        );
       },
 
       setBackground: (background) => {
@@ -516,17 +599,6 @@ function shallowEqual(a: object, b: object) {
 }
 
 const copyOf = (el: Element) => ({ ...structuredClone(el), id: uid(), box: { ...el.box, x: el.box.x + 40, y: el.box.y + 40 } }) as Element;
-
-/** Where an element goes to pass the next one it overlaps, or -1 when nothing is in the way. */
-export function nextLayer(elements: Element[], id: string, dir: "up" | "down"): number {
-  const i = elements.findIndex((e) => e.id === id);
-  if (i < 0) return -1;
-  const step = dir === "up" ? 1 : -1;
-  for (let j = i + step; j >= 0 && j < elements.length; j += step) {
-    if (boxesOverlap(elements[i].box, elements[j].box)) return j;
-  }
-  return -1;
-}
 
 export function uid(): string {
   return globalThis.crypto?.randomUUID?.().slice(0, 8) ?? Math.random().toString(36).slice(2, 10);

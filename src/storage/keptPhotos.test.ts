@@ -70,6 +70,13 @@ describe("saving a template", () => {
     expect(made.doc.elements.find((e) => e.id === b)).toBeDefined();
   });
 
+  it("keeps opacity, a photo's too, and drops groups", () => {
+    const { project } = carousel();
+    project.doc.elements = project.doc.elements.map((e) => ({ ...e, opacity: 0.5, group: "g" }));
+    const t = templateFromDoc(project.doc, "Mine", "u-1", { fills: project.fills, keep: new Set() });
+    expect(t.elements.every((e) => e.opacity === 0.5 && !("group" in e))).toBe(true);
+  });
+
   it("keeps a photo in a text, or leaves the plain text without its film", () => {
     const project = blankProject({ slideCount: 1, aspect: "1:1", background: { type: "solid", color: "#000000" } });
     const words: Element = { kind: "text", id: "w", box: { x: 0, y: 0, w: 400, h: 100, rotation: 0 }, text: "Jam", font: { family: "Inter", weight: 400, style: "normal" }, size: 80, color: "#ffffff", align: "left" };

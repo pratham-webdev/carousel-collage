@@ -12,7 +12,9 @@ import { TurnGrid } from "./TurnGrid";
 import { showTurn, startTurn } from "./turning";
 import { SwapBadges } from "./SwapBadges";
 import { SlideGuides } from "./SlideGuides";
-import { snapBox } from "./snapping";
+import { snapBox, snapTargets, type GapMark, type SnapTargets } from "./snapping";
+import { togglePicked } from "../model/groups";
+import { styleFor, wears } from "../model/copyStyle";
 import { isFree, isMovable } from "../model/shapes";
 import { boundsBox, takenBy, union } from "../model/arrange";
 import { PickedHandles, PickedMarks, keepTogether } from "./PickedItems";
@@ -51,6 +53,8 @@ type Props = {
   apiRef: React.RefObject<StageApi | null>;
   /** Tap on a photo frame (open the picker if it's empty). */
   onFrameTap: (frameId: string) => void;
+  /** Tap while copying a style: this item takes it. */
+  onTakeStyle: (id: string) => void;
 };
 
 const SNAP_PX = 8;
@@ -67,6 +71,8 @@ const PINCH_MIN_PX = 72;
 const DRAG_SLOP_PX = 6;
 /** How long a finger rests before it selects several, ms. */
 const HOLD_MS = 400;
+/** The colour of snap lines and gaps. */
+const GUIDE = "#e5342b";
 /** Stands for everything picked, as what an open menu is for. */
 export const PICKED = "picked";
 
@@ -83,7 +89,7 @@ const usesKeyboard = () =>
  *  - content: photos, text, shapes (culled to the visible range), plus the transformer
  *  - ui: slide guides, snap guides and selection, never exported
  */
-export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, projectBar = 0, stageRef, apiRef, onFrameTap }: Props) {
+export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, projectBar = 0, stageRef, apiRef, onFrameTap, onTakeStyle }: Props) {
   const doc = useEditorStore((s) => s.doc);
   const fills = useEditorStore((s) => s.fills);
   const mode = useEditorStore((s) => s.meta.mode);
@@ -107,7 +113,8 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   const free = !!selected && isFree(selected, mode);
   const picked = useEditorStore((s) => s.picked);
   const pick = useEditorStore((s) => s.pick);
-  const togglePick = useEditorStore((s) => s.togglePick);
+  const groupId = useEditorStore((s) => s.groupId);
+  const copying = useEditorStore((s) => s.copying);
   const commitBoxes = useEditorStore((s) => s.commitBoxes);
   const pickedEls = useMemo(() => doc.elements.filter((el) => picked.includes(el.id)), [doc.elements, picked]);
   /** Those that go along when you move or resize what is picked. */
@@ -115,8 +122,13 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   // Undo can take away what is picked, and locking lets go of it.
   useEffect(() => {
     const left = pickedEls.filter((el) => !el.locked);
-    if (left.length < picked.length) pick(left.map((el) => el.id));
-  }, [pickedEls, picked, pick]);
+    if (left.length < picked.length || (groupId && left.some((el) => el.group !== groupId))) pick(left.map((el) => el.id));
+  }, [pickedEls, picked, pick, groupId]);
+  /** What has taken the style being copied, and still has it. */
+  const alike = useMemo(() => {
+    const from = copying && doc.elements.find((el) => el.id === copying.from);
+    return from ? doc.elements.filter((el) => copying.done.includes(el.id) && wears(el, styleFor(from, el, fills, mode))) : [];
+  }, [copying, doc.elements, fills, mode]);
   const marksRef = useRef<Konva.Group>(null);
   const [resizing, setResizing] = useState(false);
   /** A box is being drawn around items. */
@@ -315,7 +327,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       const v = viewNow();
       if (!v || moving.current) return;
       takeOver();
-      const b = selectedId ? doc.elements.find((e) => e.id === selectedId)?.box : undefined;
+      const b = groupId && pickedEls.length ? boundsBox(union(pickedEls.map((e) => e.box))) : doc.elements.find((e) => e.id === selectedId)?.box;
       const mid = b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : viewCentre(v, frame);
       const next = zoom > 1 ? 1 : b ? zoomForBox(b.w, b.h, fit, frame) : 2;
       if (focus || held) {
@@ -480,23 +492,26 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
 
   // ----- snapping guides (drawn imperatively during a drag) -----
   const showGuides = useCallback(
-    (xs: number[], ys: number[]) => {
+    (xs: number[], ys: number[], gaps: GapMark[] = []) => {
       const g = guidesRef.current;
       if (!g) return;
       g.destroyChildren();
       const px = 1 / scale;
       for (const x of xs) {
-        g.add(new Konva.Line({ points: [x, -20 * px, x, canvasH + 20 * px], stroke: "#ff6b5e", strokeWidth: px, listening: false }));
+        g.add(new Konva.Line({ points: [x, -20 * px, x, canvasH + 20 * px], stroke: GUIDE, strokeWidth: px, listening: false }));
       }
       for (const yy of ys) {
-        g.add(new Konva.Line({ points: [-20 * px, yy, canvasW + 20 * px, yy], stroke: "#ff6b5e", strokeWidth: px, listening: false }));
+        g.add(new Konva.Line({ points: [-20 * px, yy, canvasW + 20 * px, yy], stroke: GUIDE, strokeWidth: px, listening: false }));
       }
+      for (const gap of gaps) g.add(gapMark(gap, px));
       g.getLayer()?.batchDraw();
     },
     [scale, canvasW, canvasH],
   );
 
-  const snapKey = useRef("|");
+  /** What to snap to stays as it is for a whole drag. */
+  const targets = useRef<{ doc: typeof doc; along: Element[]; to: SnapTargets } | null>(null);
+  const snapKey = useRef("");
   const onDragSnap = useCallback(
     (node: Konva.Node, el: Element) => {
       // What is picked with it snaps as one, and comes along.
@@ -504,7 +519,10 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       const from = { x: el.box.x + el.box.w / 2, y: el.box.y + el.box.h / 2 };
       const all = along.length > 1 ? boundsBox(union(along.map((m) => m.box))) : el.box;
       const box = { ...all, x: all.x + node.x() - from.x, y: all.y + node.y() - from.y };
-      const r = snapBox(box, doc, along.map((m) => m.id), SNAP_PX / scale);
+      if (targets.current?.doc !== doc || targets.current.along[0] !== along[0] || targets.current.along.length !== along.length) {
+        targets.current = { doc, along, to: snapTargets(doc, along.map((m) => m.id)) };
+      }
+      const r = snapBox(box, targets.current.to, SNAP_PX / scale);
       if (r.dx || r.dy) node.position({ x: node.x() + r.dx, y: node.y() + r.dy });
       const d = { x: node.x() - from.x, y: node.y() - from.y };
       for (const { id, box: b } of along) {
@@ -512,10 +530,11 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       }
       marksRef.current?.position(d);
       // A tick when a guide first appears, not on every move while snapped.
-      const key = `${r.guidesX.join()}|${r.guidesY.join()}`;
-      if (key !== "|" && key !== snapKey.current) tick(6);
+      const on = [...r.guidesX.map((v) => `x${v}`), ...r.guidesY.map((v) => `y${v}`), ...r.gaps.map((v) => `${v.axis}${Math.round(v.to - v.from)}`)];
+      const key = on.join();
+      if (key && key !== snapKey.current) tick(6);
       snapKey.current = key;
-      showGuides(r.guidesX, r.guidesY);
+      showGuides(r.guidesX, r.guidesY, r.gaps);
     },
     [doc, scale, showGuides, mates],
   );
@@ -523,13 +542,15 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   /** Set while a drag that turned out to be a pinch is taken back. */
   const undoDrag = useRef(false);
   const picking = picked.length > 0;
-  const onSelect = useCallback((id: string) => (picking ? togglePick(id) : select(id)), [picking, togglePick, select]);
+  const tapItem = useEditorStore((s) => s.tapItem);
+  const enterGroup = useEditorStore((s) => s.enterGroup);
+  const onSelect = useCallback((id: string) => (copying ? onTakeStyle(id) : tapItem(id)), [copying, onTakeStyle, tapItem]);
   const onDragBegin = useCallback(
     (id: string) => {
-      if (!useEditorStore.getState().picked.includes(id)) select(id);
+      if (!useEditorStore.getState().picked.includes(id)) tapItem(id);
       setDraggingId(id);
     },
-    [select],
+    [tapItem],
   );
   /** A box let go off the canvas is brought back, even to where it was: then React leaves the node where it is. */
   const showKept = useCallback((id: string) => {
@@ -557,8 +578,9 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   );
   const onCommitFill = useCallback((id: string, fill: PhotoFill) => commitFill(id, fill), [commitFill]);
   const onCommitFit = useCallback((id: string, fit: PhotoFit) => commitFit(id, fit), [commitFit]);
-  const onEnterCrop = useCallback((id: string) => !picking && setCropId(id), [picking, setCropId]);
-  const onEditText = useCallback((id: string) => !picking && setEditingText(id), [picking, setEditingText]);
+  const onEnterCrop = useCallback((id: string) => !copying && !enterGroup(id) && !picking && setCropId(id), [copying, enterGroup, picking, setCropId]);
+  const onEditText = useCallback((id: string) => !copying && !enterGroup(id) && !picking && setEditingText(id), [copying, enterGroup, picking, setEditingText]);
+  const onEnter = useCallback((id: string) => void enterGroup(id), [enterGroup]);
 
   // A template's own photo is adjusted while selected. What you can move, only in crop mode.
   const swapId = useEditorStore((s) => s.swapId);
@@ -568,8 +590,11 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     () => ({
       selectedId,
       picked,
+      grouped: !!groupId,
+      still: !!copying,
       adjustId,
       onSelect,
+      onEnter,
       onDragBegin,
       onCommitMove,
       onFrameTap,
@@ -581,7 +606,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       editingTextId,
       mode,
     }),
-    [selectedId, picked, adjustId, onSelect, onDragBegin, onCommitMove, onFrameTap, onCommitFill, onCommitFit, onEnterCrop, onDragSnap, onEditText, editingTextId, mode],
+    [selectedId, picked, groupId, copying, adjustId, onSelect, onEnter, onDragBegin, onCommitMove, onFrameTap, onCommitFill, onCommitFit, onEnterCrop, onDragSnap, onEditText, editingTextId, mode],
   );
 
   const transformable = free && !swapId && cropId !== selectedId && editingTextId !== selectedId;
@@ -670,8 +695,8 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     element?: { node: Konva.Node; dist: number; scale: number; turn: ReturnType<typeof startTurn> };
     canvas?: { dist: number; mid: { x: number; y: number }; view: View };
     /** What was selected, and whether the canvas could be pinched, when the first finger landed. */
-    first: { at: number; selectedId: string | null; picked: string[]; canZoom: boolean; added?: Box; onAdded?: boolean };
-  }>({ pointers: new Map(), first: { at: 0, selectedId: null, picked: [], canZoom: false } });
+    first: { at: number; selectedId: string | null; picked: string[]; groupId: string | null; canZoom: boolean; added?: Box; onAdded?: boolean };
+  }>({ pointers: new Map(), first: { at: 0, selectedId: null, picked: [], groupId: null, canZoom: false } });
   const transformEndRef = useRef<() => void>(() => {});
   const isLineRef = useRef(false);
   isLineRef.current = isLine;
@@ -685,7 +710,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
   /** The same, and the template's own words: a drag from inside its box moves it. */
   const grab = added ?? (mode === "template" && selected && isMovable(selected, mode) && !swapId && editingTextId !== selectedId ? selected : undefined);
   const now = useRef({ pannable, canZoom: false, fit, applyView, settleView, endGlide, select, doc, repin, added, grab, canPick: false, mode, pick });
-  now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc, repin, added, grab, canPick: pannable && !swapId, mode, pick };
+  now.current = { pannable, canZoom: pannable && !pinchesItself, fit, applyView, settleView, endGlide, select, doc, repin, added, grab, canPick: pannable && !swapId && !copying, mode, pick };
   /** The fingers of a canvas pinch are still down, or just lifted: ignore the taps they cause. */
   const ignoreTaps = useRef(false);
 
@@ -721,15 +746,13 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
         // Switching it off also drops a drag that is waiting for the finger to move.
         n.draggable(false);
         n.draggable(true);
-        // What is picked has moved along with it.
-        const box = (moved || p.first.picked.includes(n.id())) && now.current.doc.elements.find((e) => e.id === n.id())?.box;
+        // What is picked by now has moved along with it: dragging one of a group picks the group.
+        const box = (moved || useEditorStore.getState().picked.includes(n.id())) && now.current.doc.elements.find((e) => e.id === n.id())?.box;
         if (box) n.position({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
       }
       undoDrag.current = false;
-      const { selectedId, picked } = useEditorStore.getState();
-      if (p.first.picked.length) {
-        if (picked !== p.first.picked) now.current.pick(p.first.picked);
-      } else if (selectedId !== p.first.selectedId) now.current.select(p.first.selectedId);
+      const st = useEditorStore.getState();
+      if (st.picked !== p.first.picked || st.selectedId !== p.first.selectedId) st.reselect(p.first);
     };
     const canvasPoint = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
@@ -743,7 +766,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       y: number;
       from: { x: number; y: number };
       /** What was selected before, and what is under the finger. */
-      single: string | null;
+      was: { selectedId: string | null; picked: string[]; groupId: string | null };
       base: string[];
       hit?: string;
       held: boolean;
@@ -783,7 +806,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       ignoreTaps.current = true;
       window.clearTimeout(wakeTimer);
       const base = st.picked.length ? st.picked : st.selectedId ? [st.selectedId] : [];
-      area = { pointer: e.pointerId, x: e.clientX, y: e.clientY, from: canvasPoint(e), single: st.selectedId, base, hit, held };
+      area = { pointer: e.pointerId, x: e.clientX, y: e.clientY, from: canvasPoint(e), was: { selectedId: st.selectedId, picked: st.picked, groupId: st.groupId }, base, hit, held };
       setDrawing(true);
       if (!held) return;
       tick();
@@ -810,17 +833,18 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
     /** The finger is up. Or taken away: then everything is as it was. */
     const endArea = (keep: boolean) => {
       if (!area) return;
-      const { rect, hit, held, base, single } = area;
+      const { rect, hit, held, base, was } = area;
       area = undefined;
       setDrawing(false);
       rect?.destroy();
       guidesRef.current?.getLayer()?.batchDraw();
-      const before = () => (single ? now.current.select(single) : now.current.pick(base));
-      if (!keep) before();
+      const { elements } = now.current.doc;
+      if (!keep) useEditorStore.getState().reselect(was);
       else if (rect) {
-        // A box around nothing new: one item stays simply selected.
-        if (single && useEditorStore.getState().picked.length === 1) now.current.select(single);
-      } else if (!held && hit) now.current.pick(base.includes(hit) ? base.filter((b) => b !== hit) : [...base, hit]);
+        // A box around nothing new: one item, or a group, stays simply selected.
+        const { length } = useEditorStore.getState().picked;
+        if (was.groupId ? length === base.length : was.selectedId && length === 1) useEditorStore.getState().reselect(was);
+      } else if (!held && hit) now.current.pick(togglePicked(elements, base, hit));
     };
     const armHold = (e: PointerEvent) => {
       dropHold();
@@ -870,7 +894,8 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       if (e.pointerType !== "touch") return;
       if (p.pointers.size === 0) {
         wake();
-        p.first = { at: e.timeStamp, selectedId: useEditorStore.getState().selectedId, picked: useEditorStore.getState().picked, canZoom: now.current.canZoom, added: now.current.added?.box };
+        const { selectedId, picked, groupId } = useEditorStore.getState();
+        p.first = { at: e.timeStamp, selectedId, picked, groupId, canZoom: now.current.canZoom, added: now.current.added?.box };
       }
       const { added } = p.first;
       if (added) {
@@ -1001,7 +1026,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
       onWheel={handleWheel}
       onPointerClick={(e) => {
         // Konva reports a tap on a handle as one on nothing.
-        if (e.target === e.target.getStage() && !ignoreTaps.current && !Konva.isTransforming()) select(null);
+        if (e.target === e.target.getStage() && !ignoreTaps.current && !Konva.isTransforming() && !copying) select(null);
       }}
       style={{ touchAction: "none" }}
     >
@@ -1042,7 +1067,7 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
           onTransformEnd={onTransformEnd}
         />
         {mates.length > 1 && (
-          <PickedHandles els={mates} layerRef={contentRef} visible={!layersOpen && !draggingId && !drawing} anchorStyleFunc={touchAnchor} onResizing={setResizing} />
+          <PickedHandles els={mates} layerRef={contentRef} visible={(!layersOpen || !!groupId) && !draggingId && !drawing} anchorStyleFunc={touchAnchor} onResizing={setResizing} />
         )}
       </Layer>
       <Layer listening={false}>
@@ -1053,13 +1078,34 @@ export function EditorStage({ width, height, insetTop = 0, insetBottom = 0, proj
           <SelectionOutline box={selected.box} scale={scale} />
         )}
         <Group ref={marksRef}>
-          {!resizing && <PickedMarks boxes={pickedEls.map((e) => e.box)} scale={scale} ticks={layersOpen || drawing || mates.length < 2} />}
+          {/* A group has the box with the handles, which is away while it moves. */}
+          {groupId
+            ? draggingId && pickedEls.length > 0 && <SelectionOutline box={boundsBox(union(pickedEls.map((e) => e.box)))} scale={scale} />
+            : !resizing && <PickedMarks boxes={pickedEls.map((e) => e.box)} scale={scale} ticks={layersOpen || drawing || mates.length < 2} />}
+          <PickedMarks boxes={alike.map((e) => e.box)} scale={scale} ticks />
         </Group>
         {swapId && <SwapBadges boxes={doc.elements.filter((e) => e.kind === "photoFrame" && !e.locked && e.id !== swapId).map((e) => e.box)} scale={scale} />}
         <TurnGrid stageRef={stageRef} frame={frame} />
       </Layer>
     </Stage>
   );
+}
+
+/** A space that equals another: a line across it, with its width. */
+function gapMark({ axis, from, to, at }: GapMark, px: number) {
+  const g = new Konva.Group({ listening: false });
+  const across = axis === "x";
+  const line = (a: number, b: number, off: number, end: number) =>
+    g.add(new Konva.Line({ points: across ? [a, at + off, b, at + end] : [at + off, a, at + end, b], stroke: GUIDE, strokeWidth: 1.5 * px }));
+  line(from, to, 0, 0);
+  for (const side of [from, to]) line(side, side, -5 * px, 5 * px);
+  const text = new Konva.Text({ text: String(Math.round(to - from)), fontSize: 11, fontStyle: "600", fontFamily: "Hanken Grotesk, system-ui, sans-serif", fill: "#ffffff" });
+  const [w, h] = [Math.max(20, text.width() + 12), 18];
+  text.position({ x: (w - text.width()) / 2, y: (h - text.height()) / 2 + 0.5 });
+  const mid = (from + to) / 2;
+  const pill = new Konva.Group({ x: across ? mid : at, y: across ? at : mid, offsetX: w / 2, offsetY: h / 2, scaleX: px, scaleY: px });
+  pill.add(new Konva.Rect({ width: w, height: h, cornerRadius: h / 2, fill: GUIDE }), text);
+  return g.add(pill);
 }
 
 /** A whole item being turned: the grid stays straight and the item turns against it. */

@@ -125,7 +125,7 @@ function looks(e: Raw) {
 function element(v: unknown): Element {
   const e = obj(v);
   const id = str(e.id, 100);
-  const at = { id, box: box(e.box) };
+  const at = { id, box: box(e.box), ...may("opacity", e.opacity, (o) => num(o, 0, 1)) };
   switch (e.kind) {
     case "photoFrame": {
       const shape = oneOf(e.shape, ["rect", "rounded", "circle", "path"] as const);

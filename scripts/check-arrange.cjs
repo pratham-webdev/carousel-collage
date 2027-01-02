@@ -97,7 +97,7 @@ async function phone(browser, scheme) {
   ok(s.past === 0 && near(await stageX(page), x0), 'nothing moved, neither item nor canvas', [s.past, x0, await stageX(page)]);
   ok((await page.locator('.tray-count').innerText()) === '3 selected', 'the tray says how many');
   const t1 = await tools();
-  ok(t1.join().startsWith('Align,Lock,Duplicate,Delete'), 'the bar has what works for several', t1);
+  ok(t1.join().startsWith('Align,Group,Duplicate,Delete'), 'the bar has what works for several', t1);
   await shot(name('picked'));
 
   // Taps add and take out, two in quick succession too.
