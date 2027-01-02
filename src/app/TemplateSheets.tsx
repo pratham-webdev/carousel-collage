@@ -44,7 +44,7 @@ const TOO_MUCH: Record<TooMuch, string> = {
   outlines: "too many drawn shapes. Take some out",
   shadows: "too many shadows. Turn some off",
   area: "too many large items. Take some out or make them smaller",
-  looks: "too many kept photos with a film look. Keep fewer",
+  looks: "too many kept photos in text or with a film look. Keep fewer",
   all: "too much in it altogether. Take some out",
 };
 

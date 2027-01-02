@@ -125,10 +125,12 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     const pull = async (offset, path, ms) => {
       await page.getByRole('button', { name: 'Text style' }).click(); await page.waitForSelector('.dropup'); await page.waitForTimeout(450);
       const r = await page.locator('.dropup-grab').boundingBox(), x = r.x + r.width / 2, y = r.y + 10 + offset;
-      const send = (type, at) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x, y: y + at }] });
+      // The touches carry their own times: a busy computer would make a flick too slow to be one.
+      const from = Date.now() / 1000;
+      const send = (type, at, after = 0) => touch.send('Input.dispatchTouchEvent', { type, timestamp: from + after / 1000, touchPoints: at === undefined ? [] : [{ x, y: y + at }] });
       await send('touchStart', 0);
-      for (const to of path) { await page.waitForTimeout(ms / path.length); await send('touchMove', to); }
-      await send('touchEnd'); await page.waitForTimeout(300);
+      for (const [i, to] of path.entries()) { await page.waitForTimeout(ms / path.length); await send('touchMove', to, (ms * (i + 1)) / path.length); }
+      await send('touchEnd', undefined, ms + 5); await page.waitForTimeout(300);
       const open = await page.locator('.dropup').count() === 1;
       if (open) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
       return open;

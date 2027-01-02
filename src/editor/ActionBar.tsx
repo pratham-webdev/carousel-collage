@@ -1,16 +1,16 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import {
-  AlignStartHorizontal, ArrowRightLeft, BringToFront, CaseSensitive, Check, Copy, Crop, Ellipsis, Film, GalleryHorizontal, ImageMinus, ImagePlus,
+  AlignStartHorizontal, ArrowRightLeft, BringToFront, CaseSensitive, Check, Copy, Crop, Ellipsis, Film, GalleryHorizontal, Image as ImageIcon, ImageMinus, ImagePlus,
   Layers, ListChecks, Lock, LockOpen, PaintBucket, Palette, PenLine, Proportions, Redo2, Replace, RotateCcw, Scaling, SendToBack, Settings, Shapes, Share, Square,
   Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
 import { PICKED } from "../canvas/EditorStage";
 import { newTextElement } from "../canvas/textLayout";
 import { newFit, resetFill } from "../model/photoFit";
-import { archPath, isFree, isMovable, takesPhoto } from "../model/shapes";
-import type { Background, Border, Element, PhotoElement, PhotoFrameElement, ShapeElement, TextElement } from "../model/types";
-import { emptyFrameIds, nextLayer, uid, useEditorStore } from "../store/editorStore";
+import { archPath, emptyFrameIds, isFree, isMovable, takesPhoto } from "../model/shapes";
+import type { Background, Border, Element, PhotoElement, PhotoFrameElement, PhotoHolder, ShapeElement, TextElement } from "../model/types";
+import { nextLayer, uid, useEditorStore } from "../store/editorStore";
 import { AlignMenu } from "./AlignMenu";
 import { ColourPanel } from "./ColourPanel";
 import { ColourPicker } from "./ColourPicker";
@@ -213,8 +213,8 @@ function ProjectBar({ busy }: { busy: boolean }) {
 }
 
 /** Looks and the date stamp for one photo. Accent when either is on. */
-function FilmTool({ el, open, setMenu }: { el: PhotoElement | PhotoFrameElement; open: Menu; setMenu: (m: Menu) => void }) {
-  return <Tool icon={Film} label="Film" on={!!(el.look || el.stamp)} open={open === "film"} onClick={() => setMenu("film")} />;
+function FilmTool({ el, open, setMenu }: { el: PhotoHolder; open: Menu; setMenu: (m: Menu) => void }) {
+  return <Tool icon={Film} label="Film" on={!!(el.look || (el.kind !== "text" && el.stamp))} open={open === "film"} onClick={() => setMenu("film")} />;
 }
 
 type MenuState = {
@@ -313,7 +313,7 @@ function Tools({ openPicker, visibleCentre, open, picker, showPicker, setMenu, c
   // A template's own pieces: words can be restyled, and photos adjusted inside their frames.
   if (selected?.kind === "text") {
     return (
-      <Bar menu={<TextMenus el={selected} open={open} onClose={closeMenu} />}>
+      <Bar menu={<TextMenus el={selected} open={open} onClose={closeMenu} openPicker={openPicker} />}>
         <TextTools el={selected} open={open} setMenu={setMenu} />
       </Bar>
     );
@@ -352,7 +352,7 @@ function Tools({ openPicker, visibleCentre, open, picker, showPicker, setMenu, c
   const filled = selected.kind === "photoFrame" && !!fills[selected.id];
   const menus =
     open === "more" ? (
-      <MoreMenu el={selected} onClose={closeMenu} />
+      <MoreMenu el={selected} onClose={closeMenu} openPicker={openPicker} />
     ) : open === "align" ? (
       <AlignMenu ids={[selected.id]} onClose={closeMenu} />
     ) : (selected.kind === "photo" || filled) && open === "film" ? (
@@ -478,21 +478,47 @@ function TypingBar() {
 
 function TextTools({ el, open, setMenu }: { el: TextElement; open: Menu; setMenu: (m: Menu) => void }) {
   const setEditingText = useEditorStore((s) => s.setEditingText);
+  // Its colour can't be seen then, so the photo takes that place.
+  const inPhoto = useEditorStore((s) => !!s.fills[el.id]);
   return (
     <>
       <Tool icon={PenLine} label="Edit" onClick={() => setEditingText(el.id)} ariaLabel="Edit text" />
       <Tool icon={CaseSensitive} label="Font" open={open === "font"} onClick={() => setMenu("font")} ariaLabel={`Font: ${el.font.family}`} />
       <Tool icon={SlidersHorizontal} label="Style" open={open === "style"} onClick={() => setMenu("style")} ariaLabel="Text style" />
-      <Tool icon={Palette} label="Colour" open={open === "colour"} onClick={() => setMenu("colour")} ariaLabel="Text colour" />
+      {inPhoto ? (
+        <Tool icon={ImageIcon} label="Photo" open={open === "photo" || open === "film"} onClick={() => setMenu("photo")} ariaLabel="Photo in this text" />
+      ) : (
+        <Tool icon={Palette} label="Colour" open={open === "colour"} onClick={() => setMenu("colour")} ariaLabel="Text colour" />
+      )}
       <Tool icon={Ellipsis} label="More" open={open === "more"} onClick={() => setMenu("more")} ariaLabel="More for this text" />
     </>
   );
 }
 
-function TextMenus({ el, open, onClose }: { el: TextElement; open: Menu; onClose: () => void }) {
+/** What you can do with the photo in a text. */
+function TextPhotoMenu({ el, onClose, openPicker }: { el: TextElement; onClose: () => void; openPicker: (target: string) => void }) {
+  const { setMenu } = useContext(Bars);
+  const setCropId = useEditorStore((s) => s.setCropId);
+  const takePhoto = useEditorStore((s) => s.takePhoto);
+  return (
+    <DropUp title="Photo in this text" onClose={onClose}>
+      <div className="menu-tools">
+        <Tool icon={Crop} label="Crop" onClick={() => { onClose(); setCropId(el.id); }} ariaLabel="Crop photo" />
+        <FilmTool el={el} open={null} setMenu={setMenu} />
+        <Tool icon={Replace} label="Replace" onClick={() => { onClose(); openPicker(el.id); }} ariaLabel="Replace photo" />
+        <Tool icon={ImageMinus} label="Take out" onClick={() => { takePhoto(el.id); onClose(); }} ariaLabel="Take out the photo" />
+      </div>
+    </DropUp>
+  );
+}
+
+function TextMenus({ el, open, onClose, openPicker }: { el: TextElement; open: Menu; onClose: () => void; openPicker: (target: string) => void }) {
+  const inPhoto = useEditorStore((s) => !!s.fills[el.id]);
   const { picker, showPicker, setMenu } = useContext(Bars);
   const update = useEditorStore((s) => s.updateElement);
-  if (open === "more") return <MoreMenu el={el} onClose={onClose} />;
+  if (open === "more") return <MoreMenu el={el} onClose={onClose} openPicker={openPicker} />;
+  if (open === "photo") return inPhoto && <TextPhotoMenu el={el} onClose={onClose} openPicker={openPicker} />;
+  if (open === "film") return inPhoto && <LookPanel key={el.id} id={el.id} onClose={onClose} />;
   if (open === "align") return <AlignMenu ids={[el.id]} onClose={onClose} />;
   if (open === "style") return <TextStylePanel el={el} onClose={onClose} />;
   if (open === "font") return <FontPicker el={el} onClose={onClose} />;
@@ -584,7 +610,7 @@ function BorderTool({ border, onChange }: { border?: Border; onChange: (border?:
 }
 
 /** More: the less frequent actions for the selection, in the tray. */
-function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
+function MoreMenu({ el, onClose, openPicker }: { el: Element; onClose: () => void; openPicker: (target: string) => void }) {
   const moveLayer = useEditorStore((s) => s.moveLayer);
   const duplicate = useEditorStore((s) => s.duplicateElement);
   const remove = useEditorStore((s) => s.removeElement);
@@ -596,7 +622,8 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
   const { setMenu } = useContext(Bars);
   const elements = useEditorStore((s) => s.doc.elements);
   const mode = useEditorStore((s) => s.meta.mode);
-  const filled = useEditorStore((s) => !!s.fills[el.id]);
+  const inside = useEditorStore((s) => !!s.fills[el.id]);
+  const filled = inside && el.kind === "photoFrame";
   // A template's own lettering can be deleted, but not moved or copied: a copy would be stuck next to it.
   const free = isFree(el, mode);
   const template = mode === "template";
@@ -606,6 +633,7 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
   return (
     <DropUp title={`More for this ${what}`} onClose={onClose}>
       <div className="menu-tools">
+        {el.kind === "text" && !inside && <Tool icon={ImageIcon} label="Photo" onClick={() => { onClose(); openPicker(el.id); }} ariaLabel="Put a photo in this text" />}
         {drawn && <BorderTool border={el.stroke} onChange={(stroke) => update(el.id, { stroke })} />}
         {(drawn || filled || el.kind === "photo") && (
           <Tool

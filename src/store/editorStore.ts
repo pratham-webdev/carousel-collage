@@ -2,10 +2,10 @@ import { create } from "zustand";
 import { temporal } from "zundo";
 import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside, keepOnCanvas } from "../model/geometry";
 import { resetFill } from "../model/photoFit";
-import { isFree, isYours, putPhoto, readingOrder, reshape, takePhoto } from "../model/shapes";
+import { isFree, isYours, putPhoto, showsPhoto, reshape, takePhoto } from "../model/shapes";
 import { reorder, type Side } from "../editor/layers";
 import { menuLook } from "../photos/looks";
-import type { Background, Box, Element, PhotoElement, PhotoFrameElement, PhotoFill, PhotoFit, PhotoLook, Project, ProjectMode, Template } from "../model/types";
+import type { Background, Box, Element, PhotoFrameElement, PhotoFill, PhotoFit, PhotoHolder, PhotoLook, Project, ProjectMode, Template } from "../model/types";
 
 export type RemoveSlideResult =
   | { ok: true }
@@ -71,9 +71,9 @@ export type EditorState = {
   setLocked: (ids: string[], locked: boolean) => void;
   /** Set (or clear, with null) the photo in a frame. One undo step. */
   commitFill: (frameId: string, fill: PhotoFill | null) => void;
-  /** Put a photo in a frame or a shape, or replace the photo of one you added. One undo step. */
+  /** Put a photo in a frame, a shape or a text, or replace the photo of one you added. One undo step. */
   putPhoto: (id: string, photo: PhotoFill) => void;
-  /** Take a frame's photo out; a frame made from a shape turns back into it. One undo step. */
+  /** Take the photo out of a frame or a text; a frame made from a shape turns back into it. One undo step. */
   takePhoto: (id: string) => void;
   /** Set several fills at once (auto-fill). One undo step. */
   commitFills: (fills: Record<string, PhotoFill>) => void;
@@ -372,7 +372,11 @@ export const useEditorStore = create<EditorState>()(
         const ids = new Set(photos.map((p) => p.id));
         // "film" goes along as Reel, as the menu shows it.
         const look = menuLook(from.look);
-        const next = changePhotos(state.doc, (el) => ids.has(el.id), () => ({ look, stamp: from.stamp }));
+        const next = changePhotos(state.doc, (el) => ids.has(el.id), (el) => ({
+          look,
+          // Text has no stamp, to give or to take.
+          ...(el.kind !== "text" && from.kind !== "text" && { stamp: from.stamp }),
+        }));
         if (next !== state.doc) set({ doc: next });
       },
 
@@ -528,18 +532,18 @@ export function uid(): string {
   return globalThis.crypto?.randomUUID?.().slice(0, 8) ?? Math.random().toString(36).slice(2, 10);
 }
 
-type Photo = PhotoElement | PhotoFrameElement;
+type Photo = PhotoHolder;
 
 /** The look, stamp and leak of a photo, each listed even when unset, to copy onto another. */
-const looked = ({ look, stamp, leak }: Photo) => ({ look, stamp, leak });
+const looked = ({ look, stamp, leak }: PhotoFrameElement) => ({ look, stamp, leak });
 
 /** The document with the chosen photos changed, or the same document when nothing would be. */
 function changePhotos(doc: Template, chosen: (el: Photo) => boolean, change: (el: Photo) => Partial<Photo>): Template {
   let changed = false;
   const elements = doc.elements.map((el) => {
-    if ((el.kind !== "photo" && el.kind !== "photoFrame") || !chosen(el)) return el;
+    if ((el.kind !== "photo" && el.kind !== "photoFrame" && el.kind !== "text") || !chosen(el)) return el;
     const patch = change(el);
-    if (Object.entries(patch).every(([key, value]) => el[key as keyof Photo] === value)) return el;
+    if (Object.entries(patch).every(([key, value]) => (el as Record<string, unknown>)[key] === value)) return el;
     changed = true;
     return { ...el, ...patch } as Element;
   });
@@ -553,14 +557,9 @@ function sameFill(a: PhotoFill, b: PhotoFill) {
   );
 }
 
-/** Every photo in the project, by the id of the element that shows it. Empty frames are left out. */
-export function photoElements(state: Pick<EditorState, "doc" | "fills">): (PhotoElement | PhotoFrameElement)[] {
-  return state.doc.elements.filter((el) => el.kind === "photo" || (el.kind === "photoFrame" && !!state.fills[el.id])) as (PhotoElement | PhotoFrameElement)[];
-}
-
-/** Empty photo frames in reading order. */
-export function emptyFrameIds(state: Pick<EditorState, "doc" | "fills">): string[] {
-  return readingOrder(state.doc.elements.filter((el) => el.kind === "photoFrame" && !el.locked && !state.fills[el.id])).map((el) => el.id);
+/** Every item that shows a photo. */
+export function photoElements(state: Pick<EditorState, "doc" | "fills">): PhotoHolder[] {
+  return state.doc.elements.filter((el) => showsPhoto(el, state.fills));
 }
 
 function emptyDoc(): Template {

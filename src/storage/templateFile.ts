@@ -23,7 +23,8 @@ import { newId } from "./projects";
 import { saveUserTemplate, USER_TEMPLATE_PREFIX } from "./templates";
 
 const FORMAT = "carousel-collage-template";
-const VERSION = 1;
+/** The newest this app reads. A file says 2 only when it needs it: a photo in a text, which an older app would call damaged. */
+const VERSION = 2;
 /** Checked before the file is read. */
 export const FILE_LIMIT = 25 * 1024 * 1024;
 /** The long edge of the copies the app keeps, so of any photo it sends. */
@@ -115,6 +116,12 @@ function outlined(e: Raw, at: Box) {
   };
 }
 
+function looks(e: Raw) {
+  // A look this version doesn't have is a newer one's.
+  if (e.look !== undefined && !isPhotoLook(e.look)) throw new TemplateFileError("newer");
+  return { ...(isPhotoLook(e.look) && { look: e.look }), ...may("leak", e.leak, (l) => whole(l, 0, 1_000_000)) };
+}
+
 function element(v: unknown): Element {
   const e = obj(v);
   const id = str(e.id, 100);
@@ -123,14 +130,11 @@ function element(v: unknown): Element {
     case "photoFrame": {
       const shape = oneOf(e.shape, ["rect", "rounded", "circle", "path"] as const);
       if (shape === "path" && e.svgPath === undefined) damaged();
-      // A look this version doesn't have is a newer one's.
-      if (e.look !== undefined && !isPhotoLook(e.look)) throw new TemplateFileError("newer");
       return {
         kind: "photoFrame", ...at, shape, ...outlined(e, at.box),
         ...may("border", e.border, border),
-        ...(isPhotoLook(e.look) && { look: e.look }),
+        ...looks(e),
         ...may("stamp", e.stamp, (s) => oneOf(s, [true, false])),
-        ...may("leak", e.leak, (l) => whole(l, 0, 1_000_000)),
       };
     }
     case "text": {
@@ -145,6 +149,7 @@ function element(v: unknown): Element {
         align: oneOf(e.align, ["left", "center", "right"] as const),
         ...may("letterSpacing", e.letterSpacing, (s) => num(s, -500, 4000)),
         ...may("lineHeight", e.lineHeight, (h) => num(h, 0.1, 5)),
+        ...looks(e),
       };
     }
     case "shape": {
@@ -169,7 +174,7 @@ const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066
 const nameOf = (v: unknown) => (typeof v === "string" ? v.replace(UNPRINTABLE, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME).replace(/[\ud800-\udbff]$/, "") : "") || "My template";
 
 type Layout = Pick<Template, "name" | "slideCount" | "aspect" | "background" | "elements"> & {
-  /** By frame id; `blobId` is the file's name for the photo, or ours before sending. */
+  /** By frame or text id; `blobId` is the file's name for the photo, or ours before sending. */
   kept: Map<string, PhotoFill>;
 };
 
@@ -185,7 +190,11 @@ function weigh(elements: Element[], kept: Map<string, PhotoFill>) {
   let area = 0;
   let looks = 0;
   for (const e of elements) {
-    if (e.kind === "text") text += e.text.length;
+    if (e.kind === "text") {
+      text += e.text.length;
+      // Cutting letters out of a photo costs about as much as a look.
+      if (kept.has(e.id)) looks++;
+    }
     else if (e.kind === "shape" || e.kind === "photoFrame") {
       if (e.outline !== "arch") paths += (e.svgPath?.length ?? 0) * (e.shadow ? SHADOWED_PATH : 1);
       if (e.shadow) shadows++;
@@ -210,7 +219,7 @@ function layout(v: unknown): Layout {
   if (byId.size !== elements.length) damaged();
   const kept = new Map<string, PhotoFill>();
   for (const [id, raw] of t.kept === undefined ? [] : Object.entries(obj(t.kept))) {
-    if (byId.get(id)?.kind !== "photoFrame") damaged();
+    if (!["photoFrame", "text"].includes(byId.get(id)?.kind ?? "")) damaged();
     const f = obj(raw);
     kept.set(id, {
       blobId: str(f.blobId, 100),
@@ -276,7 +285,7 @@ function checkedSize(bytes: Uint8Array) {
 /** Whether a frame shows only part of its photo. The file holds all of it. */
 function isCropped(el: Element, fill: PhotoFill, { width, height }: Size): boolean {
   const { w, h } = el.box;
-  if (el.kind === "photoFrame" && (el.shape === "circle" || el.shape === "path")) return true;
+  if (el.kind === "text" || (el.kind === "photoFrame" && (el.shape === "circle" || el.shape === "path"))) return true;
   const { scale } = fillPlacement(clampFill(fill, w, h, width, height), w, h, width, height);
   return (w * h) / (width * height * scale * scale) < 0.99;
 }
@@ -316,7 +325,7 @@ export async function makeTemplateFile(t: Template, photoOf: (blobId: string) =>
     elements,
     ...(kept.size && { kept: Object.fromEntries([...kept].map(([id, f]) => [id, { ...f, blobId: names.get(f.blobId)! }])) }),
   };
-  const file = new File([JSON.stringify({ format: FORMAT, version: VERSION, template, photos })], `${slug(own.name)}-template.txt`, { type: "text/plain" });
+  const file = new File([JSON.stringify({ format: FORMAT, version: own.elements.some((e) => e.kind === "text" && kept.has(e.id)) ? VERSION : 1, template, photos })], `${slug(own.name)}-template.txt`, { type: "text/plain" });
   if (file.size > FILE_LIMIT) throw new TemplateFileError("big");
   const cropped = own.elements.some((e) => kept.has(e.id) && isCropped(e, kept.get(e.id)!, sizes.get(kept.get(e.id)!.blobId)!));
   return { file, cropped };
@@ -338,7 +347,7 @@ function parse(text: string): Raw {
   if (typeof json !== "object" || json === null || (json as Raw).format !== FORMAT) throw new TemplateFileError("other");
   const version = (json as Raw).version;
   if (typeof version === "number" && version > VERSION) throw new TemplateFileError("newer");
-  if (version !== VERSION) damaged();
+  if (version !== 1 && version !== VERSION) damaged();
   return json as Raw;
 }
 

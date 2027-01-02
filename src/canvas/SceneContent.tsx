@@ -16,7 +16,7 @@ export function SceneElements({ doc, fills }: { doc: Template; fills: Record<str
   return (
     <>
       {doc.elements.map((el) => (
-        <ElementNode key={el.id} el={el} fill={el.kind === "photoFrame" ? fills[el.id] : undefined} />
+        <ElementNode key={el.id} el={el} fill={fills[el.id]} />
       ))}
     </>
   );

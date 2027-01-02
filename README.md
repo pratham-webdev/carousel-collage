@@ -10,7 +10,7 @@ Make one wide picture, split it into slides, and post it as a seamless Instagram
 
 - **Templates:** 16 layouts for one or several slides. Fill the frames with photos and change the words. You can save your own layouts too.
 - **Make your own:** 1 to 20 blank slides for photos, text and shapes, with snapping to edges and centres.
-- **Your own touches:** add text, shapes and photos to any template; rectangles, rounded corners, ovals and arches hold photos.
+- **Your own touches:** add text, shapes and photos to any template; rectangles, rounded corners, ovals, arches and the letters of a text hold photos.
 - **Film looks:** Reel, Bold, Deep, Faded, Flash, Sunburn and Home movie, in film colour with grain, leaks and a date stamp, chosen for each photo.
 - **Arrange:** hold and draw a box to select several items, then move, resize, line up or space them together. Lock what should stay put.
 - **Layers:** everything on a slide in one list, to pick what is hidden and, in your own layouts, to change the order.
@@ -52,6 +52,7 @@ These need the preview server running and Playwright with Chromium:
 | `node scripts/check-export.cjs` | Checks the export preview, sharing, saving and the edge warnings |
 | `node scripts/check-zoom.cjs` | Checks zooming the canvas |
 | `node scripts/check-level.cjs` | Checks that photos stay level while pinching |
+| `node scripts/check-photos.cjs` | Checks photos in text, and filling many frames at once |
 | `node scripts/check-templates.cjs` | Checks your own touches in templates, and photos in shapes |
 | `node scripts/shoot-docs.cjs` | Retakes the guide's pictures |
 | `node scripts/shoot-featured.cjs` | Redraws the template previews on the home screen |

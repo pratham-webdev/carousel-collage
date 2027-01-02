@@ -6,7 +6,8 @@ import { usePhotoImage } from "../canvas/PhotoSource";
 import { useFontReady } from "../fonts/loadFonts";
 import { SLIDE_W } from "../model/geometry";
 import { clampFill, fillPlacement } from "../model/photoFit";
-import type { Background, Element, PhotoElement, PhotoFill, PhotoFrameElement, ShapeElement, TextElement } from "../model/types";
+import { photoArea } from "../model/shapes";
+import type { Background, Element, PhotoFill, PhotoHolder, ShapeElement, TextElement } from "../model/types";
 import { wallClock } from "../photos/exifDate";
 import { isPhotoLook, lookId } from "../photos/looks";
 
@@ -20,19 +21,20 @@ export const LayerPic = memo(function LayerPic({ el, fill, background, slide }: 
   const behind = background.type === "solid" ? background.color : background.type === "gradient" ? background.stops[0].color : "#888888";
   if (el.kind === "photo") return <Photo el={el} fill={{ blobId: el.blobId, takenAt: el.takenAt, ...el.fit }} />;
   if (el.kind === "photoFrame") return fill ? <Photo el={el} fill={fill} /> : <span className="ly-pic"><ImageIcon size={18} aria-hidden /></span>;
+  if (el.kind === "text" && fill) return <Photo el={el} fill={fill} />;
   if (el.kind === "text") return <Words el={el} behind={behind} />;
   if (el.kind === "shape") return <Shape el={el} behind={behind} slide={slide} />;
   return <span className="ly-pic"><Shapes size={18} aria-hidden /></span>;
 });
 
 /** The middle of the frame as it is cropped, with its look and date stamp. */
-function Photo({ el, fill }: { el: PhotoElement | PhotoFrameElement; fill: PhotoFill }) {
+function Photo({ el, fill }: { el: PhotoHolder; fill: PhotoFill }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const look = isPhotoLook(el.look) ? el.look : undefined;
   const looked = usePhotoImage(look ? lookId(fill.blobId, look) : undefined);
   const plain = usePhotoImage(looked ? undefined : fill.blobId);
   const image = looked ?? plain;
-  const { w, h } = el.box;
+  const { w, h } = photoArea(el);
 
   useLayoutEffect(() => {
     const g = ref.current?.getContext("2d");
@@ -60,7 +62,7 @@ function Photo({ el, fill }: { el: PhotoElement | PhotoFrameElement; fill: Photo
     if (look && looked) drawLook(g, { look, id: el.id, photo: fill.blobId, leak: el.leak, shape, w, h });
     g.restore();
     g.restore();
-    if (!el.stamp) return;
+    if (el.kind === "text" || !el.stamp) return;
     // Placed on the tile's own square, so the date isn't cropped away.
     const text = dateText(fill.takenAt ?? wallClock(Date.now()));
     const place = stampLayout({ x: 0, y: 0, w: short, h: short, rotation: 0 }, "rect", text, insideShape("rect", short, short));

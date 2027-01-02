@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import { SLIDE_W } from "../model/geometry";
+import { photoIn } from "../model/shapes";
 import { photoIdOf } from "../photos/looks";
 import { useEditorStore } from "../store/editorStore";
 import * as cache from "../photos/photoCache";
@@ -10,8 +11,7 @@ cache.setRank((id) => {
   const blobId = photoIdOf(id);
   let nearest = Infinity;
   for (const el of doc.elements) {
-    if (el.kind !== "photo" && el.kind !== "photoFrame") continue;
-    if ((el.kind === "photo" ? el.blobId : fills[el.id]?.blobId) !== blobId) continue;
+    if (photoIn(el, fills) !== blobId) continue;
     nearest = Math.min(nearest, Math.abs(Math.floor((el.box.x + el.box.w / 2) / SLIDE_W) - viewSlide));
   }
   return nearest;

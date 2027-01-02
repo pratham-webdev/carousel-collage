@@ -5,7 +5,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { migrateTemplate } from "../model/migrate";
-import type { Template } from "../model/types";
+import type { Element, Template } from "../model/types";
 import { loadBundledTemplate } from "../templates";
 import { createBackup, restoreBackup } from "./backup";
 import { db, type StoredPhoto } from "./db";
@@ -68,6 +68,17 @@ describe("saving a template", () => {
     expect(made.fills).toEqual(t.kept);
     expect(made.fills).not.toBe(t.kept);
     expect(made.doc.elements.find((e) => e.id === b)).toBeDefined();
+  });
+
+  it("keeps a photo in a text, or leaves the plain text without its film", () => {
+    const project = blankProject({ slideCount: 1, aspect: "1:1", background: { type: "solid", color: "#000000" } });
+    const words: Element = { kind: "text", id: "w", box: { x: 0, y: 0, w: 400, h: 100, rotation: 0 }, text: "Jam", font: { family: "Inter", weight: 400, style: "normal" }, size: 80, color: "#ffffff", align: "left" };
+    const doc = { ...project.doc, elements: [{ ...words, look: "movie", leak: 1 } as Element] };
+    const fills = { w: { blobId: "p", zoom: 1, offsetX: 0, offsetY: 0, rotation: 0 } };
+    const kept = migrateTemplate(templateFromDoc(doc, "Mine", "u-1", { fills, keep: new Set(["w"]) }));
+    expect([kept.elements, kept.kept]).toEqual([doc.elements, fills]);
+    const plain = templateFromDoc(doc, "Mine", "u-1", { fills, keep: new Set() });
+    expect([plain.elements, plain.kept]).toEqual([[words], undefined]);
   });
 
   it("opens one saved before the update the same, with its additions now staying put", () => {

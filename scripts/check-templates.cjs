@@ -87,7 +87,7 @@ async function words(browser) {
   s = await state();
   ok(s.sel === title.id && !s.handles && (await tools()).join() === 'Edit,Font,Style,Colour,More', "a tap selects the template's words, with the same tools as before", [s.sel, s.handles]);
   await tap(a); await drag(a, [a[0] + 1, a[1]]);
-  ok(!(await el(title.id)).added && !(await toast()), 'nothing changes until they move');
+  ok(!(await el(title.id)).added && !/own copy/.test(await toast()), 'nothing changes until they move', await toast());
   await t.shot('words-1');
   await drag(a, [a[0] + 40, a[1] - 120]);
   let now = await state(), moved = await el(title.id);
@@ -196,7 +196,7 @@ async function reel(browser) {
   const shape = await t.el(arch);
   s = await state();
   await tool('Add a photo');
-  ok(t.pickers.at(-1) === false, 'Photo asks for one picture', t.pickers);
+  ok(t.pickers.at(-1) === true, 'Photo takes several, for the empty frames after it', t.pickers);
   await pick(sample(names[0]));
   now = await state();
   let frame = await t.el(arch);

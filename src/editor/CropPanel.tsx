@@ -3,7 +3,7 @@ import { showTurn } from "../canvas/turning";
 import { clampFill, MAX_ZOOM, resetFill } from "../model/photoFit";
 import type { PhotoFit } from "../model/types";
 import { getPreview } from "../photos/photoCache";
-import { isFree } from "../model/shapes";
+import { isFree, photoArea, showsPhoto } from "../model/shapes";
 import { useEditorStore } from "../store/editorStore";
 import { DropUp } from "./DropUp";
 import { Slider } from "./TextStylePanel";
@@ -31,9 +31,11 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
   const commitBox = useEditorStore((s) => s.commitBox);
   const mode = useEditorStore((s) => s.meta.mode);
   useEffect(() => () => showTurn(null), []);
-  if (!el || (el.kind !== "photo" && el.kind !== "photoFrame")) return null;
+  if (!el || !showsPhoto(el, fill ? { [id]: fill } : {})) return null;
   const isPhoto = el.kind === "photo";
-  const boxed = isFree(el, mode);
+  // Letters give a text its shape.
+  const words = el.kind === "text";
+  const boxed = words || isFree(el, mode);
   const blobId = isPhoto ? el.blobId : fill?.blobId;
   if (!blobId) return null;
   const fit: PhotoFit = isPhoto ? el.fit : fill!;
@@ -41,7 +43,7 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
 
   const set = (patch: Partial<PhotoFit>) => {
     let next = { ...fit, ...patch };
-    if (image) next = clampFill(next, el.box.w, el.box.h, image.width, image.height);
+    if (image) next = clampFill(next, photoArea(el).w, photoArea(el).h, image.width, image.height);
     if (isPhoto) commitFit(id, { zoom: next.zoom, offsetX: next.offsetX, offsetY: next.offsetY, rotation: next.rotation });
     else commitFill(id, { ...fill, ...next, blobId });
   };
@@ -62,7 +64,7 @@ export function CropPanel({ id, onDone }: { id: string; onDone: () => void }) {
 
   return (
     <DropUp title="Crop" onClose={onDone}>
-      {boxed && (
+      {boxed && !words && (
         <div className="chips" role="radiogroup" aria-label="Crop shape">
           {RATIOS.map((x) => (
             <button key={x.label} role="radio" aria-checked={isOn(x.r)} className={`chip${isOn(x.r) ? " on" : ""}`} onClick={() => setRatio(x.r)}>
