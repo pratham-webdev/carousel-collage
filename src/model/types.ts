@@ -170,6 +170,8 @@ export type Project = {
   fills: Record<string, PhotoFill>;
   /** Edge warnings answered "Keep it" (export/edgeCheck.ts). */
   okEdges?: string[];
+  /** Colours picked with + in this project, newest first. */
+  colours?: string[];
   /** The template this was last saved as, which saving again can replace. */
   savedTemplateId?: string;
   createdAt: number;

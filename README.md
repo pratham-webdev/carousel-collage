@@ -13,7 +13,7 @@ Make one wide picture, split it into slides, and post it as a seamless Instagram
 - **Your own touches:** add text, shapes and photos to any template; rectangles, rounded corners, ovals and arches hold photos.
 - **Film looks:** Reel, Bold, Deep, Faded, Flash, Sunburn and Home movie, in film colour with grain, leaks and a date stamp, chosen for each photo.
 - **Layers:** everything on a slide in one list, to pick what is hidden and, in your own layouts, to change the order.
-- **Text:** 26 fonts that work offline, and colours picked from your photos.
+- **Text:** 26 fonts that work offline, and colours picked from your photos or kept from your own picks in that carousel.
 - **Export:** all the slides or just some, as JPEGs 2160 or 1080 px wide: separate files, a .zip, or straight to the share sheet.
 - **On your device:** projects save by themselves and work without a connection. Back up everything as one .zip.
 

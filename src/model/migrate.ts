@@ -1,3 +1,4 @@
+import { HEX } from "../lib/colour";
 import { MAX_SLIDES, MIN_SLIDES } from "./geometry";
 import { SCHEMA_VERSION, type Project, type Template } from "./types";
 
@@ -92,6 +93,11 @@ export function migrateProject(json: unknown): Project {
   // Only answers to warnings: a damaged list is dropped, not the project.
   if (project.okEdges !== undefined && !(Array.isArray(project.okEdges) && project.okEdges.every((k) => typeof k === "string"))) {
     delete project.okEdges;
+  }
+  if (project.colours !== undefined) {
+    const good = Array.isArray(project.colours) ? project.colours.filter((c) => typeof c === "string" && HEX.test(c)) : [];
+    if (good.length) project.colours = good;
+    else delete project.colours;
   }
   return project;
 }
