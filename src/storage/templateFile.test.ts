@@ -113,6 +113,15 @@ describe("opening a template file", () => {
     expect([words.look, words.leak, Object.keys(back.kept!)]).toEqual(["movie", 2, [words.id]]);
   });
 
+  it("keeps opacity, and refuses one that isn't", async () => {
+    const t = template();
+    t.elements = t.elements.map((e) => ({ ...e, opacity: 0.4 }));
+    expect((await read(await made(t))).template.elements.every((e) => e.opacity === 0.4)).toBe(true);
+    const json = await made(t);
+    json.template.elements[0].opacity = 2;
+    expect(await why(json)).toBe(DAMAGED);
+  });
+
   it("adds it with its photos, once, beside one of the same name, where clean-up leaves them", async () => {
     await saveUserTemplate(template());
     const got = await read(await made());

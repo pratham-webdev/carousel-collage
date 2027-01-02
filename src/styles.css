@@ -587,6 +587,8 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 /* The list alone scrolls. It is the rows' offset parent, for finding where a drag is. */
 .dropup-fixed > .ly { position: relative; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0; padding: 0 8px; list-style: none; }
 .ly li { display: flex; align-items: center; min-height: 48px; position: relative; border-radius: var(--r-control); background: var(--surface); }
+/* A group's items, while the group is dragged. */
+.ly li[hidden] { display: none; }
 .ly li + li::before { content: ""; position: absolute; top: 0; left: 60px; right: 8px; height: 1px; background: var(--line); }
 .ly li[aria-current] { background: var(--fill-2); }
 .ly li[aria-current]::before, .ly li[aria-current] + li::before { display: none; }
@@ -609,7 +611,7 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 /* Only the grip keeps the finger to itself: anywhere else, a swipe scrolls the list. */
 .ly-grip { color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
 .ly :focus-visible { outline-offset: -2px; }
-.ly li[data-lift] { z-index: 1; scale: 1.02; box-shadow: 0 8px 22px var(--shadow-c), 0 0 0 1px var(--line); }
+.ly li[data-lift] { z-index: 1; background: linear-gradient(var(--fill-2), var(--fill-2)) var(--surface); scale: 1.02; box-shadow: 0 8px 22px var(--shadow-c), 0 0 0 1px var(--line); }
 .ly li[data-lift]::before, .ly li[data-lift] + li::before { display: none; }
 .ly li[data-lift] .ly-grip { cursor: grabbing; }
 /* Where the lifted row will land. The others stay put until it is let go. */
@@ -617,6 +619,23 @@ button.tb-title { min-height: 44px; justify-content: center; border: 0; border-r
 .ly li[data-drop]::after { content: ""; position: absolute; z-index: 2; left: 8px; right: 8px; height: 3px; border-radius: 2px; background: var(--accent); }
 .ly li[data-drop="above"]::after { top: 0; }
 .ly li[data-drop="below"]::after { bottom: 0; }
+/* A list with groups: room for the button that opens one, and its items further in, along a line. */
+.ly-tree li { padding-left: 40px; }
+.ly-tree li + li::before { left: 100px; }
+.ly-tree li[data-inside] { padding-left: 56px; }
+.ly-tree li[data-inside] + li[data-inside]::before { left: 116px; }
+.ly-tree li[data-inside] .ly-row::before { content: ""; position: absolute; top: 0; bottom: 0; left: 52px; width: 2px; background: var(--line); }
+.ly-tree li[data-inside][data-drop]::after, .ly li[data-into]::after { left: 56px; }
+.ly-tree li[data-inside][data-drop]:not([data-into])::after { left: 8px; }
+.ly-open { position: absolute; left: 0; top: 0; width: 44px; }
+.ly-open svg { transition: rotate 0.15s ease-out; }
+.ly-open[aria-expanded="true"] svg { rotate: 90deg; }
+.ly-group { color: var(--accent); background: var(--surface); }
+/* Beside the ticks. */
+.ly-tree:has(.ly-tick) li { padding-left: 0; }
+.ly-tree:has(.ly-tick) li[data-inside] { padding-left: 16px; }
+.ly-tree:has(.ly-tick) li[data-inside] .ly-row::before { display: none; }
+.ly-tree:has(.ly-tick) .ly-open { position: static; order: 1; }
 .ly-empty { margin: 0; padding: 6px 16px 14px; text-align: center; font-size: 0.8125rem; color: var(--muted); }
 @media (forced-colors: active) {
   .ly li[aria-current], .ly li[data-lift] { outline: 2px solid Highlight; outline-offset: -2px; }

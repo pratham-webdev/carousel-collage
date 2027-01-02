@@ -1,16 +1,17 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import {
-  AlignStartHorizontal, ArrowRightLeft, BringToFront, CaseSensitive, Check, Copy, Crop, Ellipsis, Film, GalleryHorizontal, Image as ImageIcon, ImageMinus, ImagePlus,
-  Layers, ListChecks, Lock, LockOpen, PaintBucket, Palette, PenLine, Proportions, Redo2, Replace, RotateCcw, Scaling, SendToBack, Settings, Shapes, Share, Square,
-  Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
+  AlignStartHorizontal, ArrowRightLeft, BringToFront, CaseSensitive, Check, Copy, Crop, Ellipsis, Film, GalleryHorizontal, Group, Image as ImageIcon, ImageMinus, ImagePlus,
+  Layers, ListChecks, Lock, LockOpen, Paintbrush, PaintBucket, Palette, PenLine, Proportions, Redo2, Replace, RotateCcw, Scaling, SendToBack, Settings, Shapes, Share, Square,
+  Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, Ungroup, ZoomIn,
 } from "lucide-react";
 import { PICKED } from "../canvas/EditorStage";
 import { newTextElement } from "../canvas/textLayout";
+import { nextPast, wholeGroup } from "../model/groups";
 import { newFit, resetFill } from "../model/photoFit";
 import { archPath, emptyFrameIds, isFree, isMovable, takesPhoto } from "../model/shapes";
 import type { Background, Border, Element, PhotoElement, PhotoFrameElement, PhotoHolder, ShapeElement, TextElement } from "../model/types";
-import { nextLayer, uid, useEditorStore } from "../store/editorStore";
+import { uid, useEditorStore } from "../store/editorStore";
 import { AlignMenu } from "./AlignMenu";
 import { ColourPanel } from "./ColourPanel";
 import { ColourPicker } from "./ColourPicker";
@@ -22,7 +23,7 @@ import { LayersPanel } from "./LayersPanel";
 import { LookPanel } from "./LookPanel";
 import { redo, undo } from "./liveEdit";
 import { useCloseRequest } from "../ui/useCloseRequest";
-import { TextStylePanel } from "./TextStylePanel";
+import { Slider, TextStylePanel } from "./TextStylePanel";
 import { Tool, type Icon } from "./Tool";
 import { ArchGlyph, LineGlyph, OvalGlyph, RectGlyph, RoundedGlyph } from "./shapeIcons";
 import { useStrayTapGuard } from "./strayTap";
@@ -88,8 +89,11 @@ function Bar({ children, menu, onDone }: {
   const { onZoom, open, projectMenu, toggleLayers, barGone } = useContext(Bars);
   const layers = useEditorStore((s) => s.layersSlide !== null);
   const zoom = useEditorStore((s) => s.viewZoom);
-  const count = useEditorStore((s) => s.picked.length);
-  const selected = useEditorStore((s) => s.selectedId !== null) || count > 0;
+  // A group is one thing to you, so there is nothing to count.
+  const count = useEditorStore((s) => (s.groupId ? 0 : s.picked.length));
+  const copying = useEditorStore((s) => s.copying !== null);
+  const setCopying = useEditorStore((s) => s.setCopying);
+  const selected = useEditorStore((s) => s.selectedId !== null || s.picked.length > 0) || copying;
   const select = useEditorStore((s) => s.select);
   const typing = useEditorStore((s) => s.editingTextId !== null);
   const cropping = useEditorStore((s) => s.cropId !== null);
@@ -109,6 +113,7 @@ function Bar({ children, menu, onDone }: {
     if (onDone) onDone();
     else if (typing) (document.activeElement as HTMLElement | null)?.blur(); // the textarea commits on blur
     else if (cropping) setCropId(null);
+    else if (copying) setCopying(null);
     else select(null);
   };
   // A tool's menu takes the bottom bar's room. Slides and Settings open from that bar.
@@ -140,7 +145,7 @@ function Bar({ children, menu, onDone }: {
               <ZoomIn size={20} aria-hidden />
             </button>
           ))}
-        {listable && !typing && !cropping && !swapping && (
+        {listable && !typing && !cropping && !swapping && !copying && (
           <button
             className={`tb-btn layers-btn${layers ? " tb-on" : ""}`}
             onClick={(e) => toggleLayers(e.detail === 0)}
@@ -162,7 +167,7 @@ function Bar({ children, menu, onDone }: {
       <nav className="dock" aria-label="Tools">
         {children}
       </nav>
-      <ProjectBar busy={typing || cropping || swapping} />
+      <ProjectBar busy={typing || cropping || swapping || copying} />
     </footer>
   );
 }
@@ -182,7 +187,7 @@ function slideDown(footer: HTMLElement) {
   rows.forEach((r, i) => r.animate([{ transform: `translateY(${before[i] - after[i]}px)` }, {}], { duration: 200, easing: "ease-out" }));
 }
 
-/** Slides, Settings and Export: the whole project, whatever is selected. They wait while you type, crop or swap. */
+/** Slides, Settings and Export: the whole project, whatever is selected. They wait while you type, crop, swap or copy a style. */
 function ProjectBar({ busy }: { busy: boolean }) {
   const { open, setMenu, onExport } = useContext(Bars);
   const viewSlide = useEditorStore((s) => s.viewSlide);
@@ -229,7 +234,7 @@ type MenuState = {
 /** The bottom bar: tools for whatever is selected. */
 export function ActionBar({ onZoom, onExport, onNotice, onShow, slidesMenu, settingsMenu, ...props }: Props) {
   // Picking one more item keeps the menu that is open.
-  const selectedId = useEditorStore((s) => (s.picked.length ? PICKED : s.selectedId));
+  const selectedId = useEditorStore((s) => s.groupId ?? (s.picked.length ? PICKED : s.selectedId));
   const [state, setState] = useState(CLOSED);
   // A menu belongs to the selection it was opened for, and doesn't come back with it.
   const menu = followSelection(state, selectedId);
@@ -240,7 +245,7 @@ export function ActionBar({ onZoom, onExport, onNotice, onShow, slidesMenu, sett
   const layersSlide = useEditorStore((s) => s.layersSlide);
   const setLayersSlide = useEditorStore((s) => s.setLayersSlide);
   // The list steps aside while you type, crop or swap, and comes back after.
-  const busy = useEditorStore((s) => s.editingTextId !== null || s.cropId !== null || s.swapId !== null);
+  const busy = useEditorStore((s) => s.editingTextId !== null || s.cropId !== null || s.swapId !== null || s.copying !== null);
   const focusLayers = useRef(false);
   // One thing open above the tray at a time.
   const setMenu = (m: Menu) => {
@@ -297,6 +302,16 @@ function Tools({ openPicker, visibleCentre, open, picker, showPicker, setMenu, c
     if (lost) setCropId(null);
   }, [lost, setCropId]);
 
+  const copying = useEditorStore((s) => s.copying);
+  const setCopying = useEditorStore((s) => s.setCopying);
+  useCloseRequest(!!copying, () => setCopying(null));
+  // Undo can take away what the style is copied from.
+  const sourceGone = !!copying && !doc.elements.some((e) => e.id === copying.from);
+  useEffect(() => {
+    if (sourceGone) setCopying(null);
+  }, [sourceGone, setCopying]);
+
+  if (copying) return <Bar><span className="ab-hint ab-ask">Tap what should look the same</span></Bar>;
   if (picking) return <PickedBar open={open} setMenu={setMenu} closeMenu={closeMenu} />;
   if (selected?.locked) return <LockedBar el={selected} />;
   if (editingTextId && selected?.id === editingTextId) return <TypingBar />;
@@ -383,18 +398,73 @@ function PickedBar({ open, setMenu, closeMenu }: Pick<MenuState, "open" | "setMe
   const mode = useEditorStore((s) => s.meta.mode);
   const duplicate = useEditorStore((s) => s.duplicateElements);
   const remove = useEditorStore((s) => s.removeElements);
-  const lock = useLock();
+  const group = useEditorStore((s) => s.groupPicked);
+  const ungroup = useEditorStore((s) => s.ungroup);
   const els = elements.filter((el) => picked.includes(el.id));
+  const whole = wholeGroup(elements, picked);
   // A template's own pieces can be picked for the others to line up with, and no more.
   const yours = els.some((el) => isFree(el, mode));
-  const moves = els.some((el) => isMovable(el, mode));
+  const moves = els.filter((el) => isMovable(el, mode)).length;
   return (
-    <Bar menu={open === "align" && <AlignMenu ids={picked} onClose={closeMenu} />}>
+    <Bar menu={(open === "align" && <AlignMenu ids={picked} onClose={closeMenu} />) || (open === "more" && <PickedMore onClose={closeMenu} />)}>
       <Tool icon={AlignStartHorizontal} label="Align" open={open === "align"} disabled={!moves} onClick={() => setMenu("align")} />
-      <Tool icon={Lock} label="Lock" disabled={!yours} onClick={() => lock(picked)} />
+      {whole
+        ? <Tool icon={Ungroup} label="Ungroup" onClick={ungroup} />
+        : <Tool icon={Group} label="Group" disabled={moves < 2} onClick={group} />}
       <Tool icon={Copy} label="Duplicate" disabled={!yours} onClick={() => duplicate(picked)} />
       <Tool icon={Trash2} label="Delete" danger disabled={!yours} onClick={() => remove(picked)} />
+      <Tool icon={Ellipsis} label="More" open={open === "more"} disabled={!moves} onClick={() => setMenu("more")} ariaLabel={whole ? "More for this group" : "More for these items"} />
     </Bar>
+  );
+}
+
+/** More, for several items or a group. */
+function PickedMore({ onClose }: { onClose: () => void }) {
+  const picked = useEditorStore((s) => s.picked);
+  const grouped = useEditorStore((s) => s.groupId !== null);
+  const elements = useEditorStore((s) => s.doc.elements);
+  const mode = useEditorStore((s) => s.meta.mode);
+  const pick = useEditorStore((s) => s.pick);
+  const lock = useLock();
+  const els = elements.filter((el) => picked.includes(el.id) && isMovable(el, mode));
+  return (
+    <DropUp title={grouped ? "More for this group" : "More for these items"} onClose={onClose}>
+      <Opacity els={els} />
+      <div className="menu-tools">
+        <Tool icon={Lock} label="Lock" disabled={!els.some((el) => isFree(el, mode))} onClick={() => lock(picked)} />
+        {grouped && <LayerTools ids={picked} />}
+        {grouped && <Tool icon={ListChecks} label="Select more" onClick={() => pick(picked)} />}
+      </div>
+    </DropUp>
+  );
+}
+
+/** How much of these shows. Several that differ all get the same once it is moved. */
+function Opacity({ els }: { els: Element[] }) {
+  const setOpacity = useEditorStore((s) => s.setOpacity);
+  if (!els.length) return null;
+  return (
+    <Slider
+      label="Opacity"
+      value={Math.round((els[0].opacity ?? 1) * 100)}
+      min={5}
+      max={100}
+      step={1}
+      format={(v) => `${Math.round(v)}%`}
+      onChange={(v) => setOpacity(els.map((el) => el.id), Math.round(v) / 100)}
+    />
+  );
+}
+
+/** Forward and back, past the next thing in the way. */
+function LayerTools({ ids }: { ids: string[] }) {
+  const elements = useEditorStore((s) => s.doc.elements);
+  const moveLayer = useEditorStore((s) => s.moveLayer);
+  return (
+    <>
+      <Tool icon={BringToFront} label="Forward" disabled={!nextPast(elements, ids, "up")} onClick={() => moveLayer(ids, "up")} ariaLabel="Bring forward" />
+      <Tool icon={SendToBack} label="Back" disabled={!nextPast(elements, ids, "down")} onClick={() => moveLayer(ids, "down")} ariaLabel="Send backward" />
+    </>
   );
 }
 
@@ -611,7 +681,7 @@ function BorderTool({ border, onChange }: { border?: Border; onChange: (border?:
 
 /** More: the less frequent actions for the selection, in the tray. */
 function MoreMenu({ el, onClose, openPicker }: { el: Element; onClose: () => void; openPicker: (target: string) => void }) {
-  const moveLayer = useEditorStore((s) => s.moveLayer);
+  const setCopying = useEditorStore((s) => s.setCopying);
   const duplicate = useEditorStore((s) => s.duplicateElement);
   const remove = useEditorStore((s) => s.removeElement);
   const update = useEditorStore((s) => s.updateElement);
@@ -632,6 +702,7 @@ function MoreMenu({ el, onClose, openPicker }: { el: Element; onClose: () => voi
   const drawn = el.kind === "shape" && el.shape !== "line";
   return (
     <DropUp title={`More for this ${what}`} onClose={onClose}>
+      <Opacity els={[el]} />
       <div className="menu-tools">
         {el.kind === "text" && !inside && <Tool icon={ImageIcon} label="Photo" onClick={() => { onClose(); openPicker(el.id); }} ariaLabel="Put a photo in this text" />}
         {drawn && <BorderTool border={el.stroke} onChange={(stroke) => update(el.id, { stroke })} />}
@@ -657,15 +728,11 @@ function MoreMenu({ el, onClose, openPicker }: { el: Element; onClose: () => voi
         )}
         {filled && <Tool icon={ImageMinus} label="Take out" onClick={() => { takePhoto(el.id); onClose(); }} ariaLabel="Take out the photo" />}
         {isMovable(el, mode) && <Tool icon={AlignStartHorizontal} label="Align" onClick={() => setMenu("align")} />}
+        <Tool icon={Paintbrush} label="Copy style" onClick={() => { onClose(); setCopying({ from: el.id, done: [] }); }} />
         {free && <Tool icon={Lock} label="Lock" onClick={() => lock([el.id])} />}
+        {free && <LayerTools ids={[el.id]} />}
         {isMovable(el, mode) && <Tool icon={ListChecks} label="Select more" onClick={() => pick([el.id])} />}
-        {free && (
-          <>
-            <Tool icon={BringToFront} label="Forward" disabled={nextLayer(elements, el.id, "up") < 0} onClick={() => moveLayer(el.id, "up")} ariaLabel="Bring forward" />
-            <Tool icon={SendToBack} label="Back" disabled={nextLayer(elements, el.id, "down") < 0} onClick={() => moveLayer(el.id, "down")} ariaLabel="Send backward" />
-            <Tool icon={Copy} label="Duplicate" onClick={() => { duplicate(el.id); onClose(); }} ariaLabel="Duplicate" />
-          </>
-        )}
+        {free && <Tool icon={Copy} label="Duplicate" onClick={() => { duplicate(el.id); onClose(); }} />}
         <Tool icon={Trash2} label="Delete" danger onClick={() => { remove(el.id); onClose(); }} />
       </div>
     </DropUp>

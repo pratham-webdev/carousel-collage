@@ -122,6 +122,12 @@ async function inText(browser, scheme) {
   const looked = await t.compare();
   ok(looked.off < 1.5 && Math.abs(looked.drawn - plain.drawn) < 0.03, 'with film they match too, and only the letters are drawn', looked);
 
+  // See-through: the letters are still cut out, and only then faded.
+  await t.act((s) => s.setOpacity(['w'], 0.5));
+  const faded = await t.compare();
+  ok(faded.off < 1.5 && Math.abs(faded.drawn - plain.drawn) < 0.05, 'half see-through, they still match', faded);
+  await t.act((s) => s.setOpacity(['w'], 1));
+
   // Crop.
   await t.tap(await t.at('w', 0.5, 0.3));
   await t.tool('Photo in this text'); await t.tool('Crop photo');

@@ -14,6 +14,7 @@ import { emptyFrameIds, fillOrder, isFree } from "../model/shapes";
 import { useEditorStore } from "../store/editorStore";
 import { ActionBar } from "./ActionBar";
 import { redo, undo } from "./liveEdit";
+import { takeStyle } from "./takeStyle";
 import { SettingsMenu } from "./SettingsMenu";
 import { SlidesMenu } from "./SlidesMenu";
 import { openProject, placePhoto, type Chooser, type PhotoBatch } from "./openProject";
@@ -150,9 +151,11 @@ export default function EditorPage() {
 
   const onFrameTap = useCallback(
     (frameId: string) => {
-      const { swapId, fills, swapPhotos, doc, picked, togglePick } = useEditorStore.getState();
+      const { swapId, fills, swapPhotos, doc, picked, selectedId, copying, tapItem } = useEditorStore.getState();
       const el = doc.elements.find((x) => x.id === frameId);
-      if (picked.length) togglePick(frameId);
+      const entered = !el?.group || doc.elements.some((x) => x.id === selectedId && x.group === el.group);
+      if (copying) void takeStyle(frameId);
+      else if (!swapId && (picked.length || !entered)) tapItem(frameId);
       else if (swapId && fills[swapId]) {
         if (frameId !== swapId && el?.kind === "photoFrame") swapPhotos(swapId, frameId);
         select(frameId); // the photo stays selected in its new place
@@ -345,6 +348,7 @@ export default function EditorPage() {
             stageRef={stageRef}
             apiRef={stageApi}
             onFrameTap={onFrameTap}
+            onTakeStyle={takeStyle}
           />
         )}
         {loaded && size && <TextEditOverlay stageRef={stageRef} apiRef={stageApi} />}

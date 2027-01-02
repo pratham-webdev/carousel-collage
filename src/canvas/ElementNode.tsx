@@ -26,8 +26,8 @@ function ElementNodeImpl({ el, fill }: Props) {
   // A drag that starts on a template's own piece swipes the canvas, and so does one on
   // something you can move there, until it is selected.
   // While you select several, only what is picked moves.
-  const loose = handlers?.picked.length ? handlers.picked.includes(el.id) : handlers?.mode === "freeform" || handlers?.selectedId === el.id;
-  const draggable = !!handlers && loose && handlers.adjustId !== el.id && isMovable(el, handlers.mode);
+  const loose = handlers?.picked.includes(el.id) || (handlers?.picked.length && !handlers.grouped) ? handlers.picked.includes(el.id) : handlers?.mode === "freeform" || handlers?.selectedId === el.id;
+  const draggable = !!handlers && loose && !handlers.still && handlers.adjustId !== el.id && isMovable(el, handlers.mode);
 
   // Konva measures a group from its children and ignores clipping, so a zoomed-in photo
   // would give the transformer a box bigger than the frame. Report the element's box instead.
@@ -59,6 +59,13 @@ function ElementNodeImpl({ el, fill }: Props) {
     handlers?.onCommitMove(el.id, round(node.x() - box.w / 2), round(node.y() - box.h / 2));
   };
 
+  const handleDouble = (e: Konva.KonvaEventObject<Event>) => {
+    if (!handlers) return;
+    e.cancelBubble = true;
+    if (el.kind === "text") handlers.onEditText(el.id);
+    else handlers.onEnter(el.id);
+  };
+
   return (
     <Group
       ref={groupRef}
@@ -68,6 +75,8 @@ function ElementNodeImpl({ el, fill }: Props) {
       offsetX={box.w / 2}
       offsetY={box.h / 2}
       rotation={box.rotation}
+      opacity={el.opacity ?? 1}
+      isolated={el.opacity !== undefined && hasParts(el, !!fill)}
       listening={!!handlers && !el.locked}
       draggable={draggable}
       onDragStart={handleDragStart}
@@ -78,16 +87,8 @@ function ElementNodeImpl({ el, fill }: Props) {
         e.cancelBubble = true;
         handlers.onSelect(el.id);
       }}
-      onDblClick={(e) => {
-        if (!handlers || el.kind !== "text") return;
-        e.cancelBubble = true;
-        handlers.onEditText(el.id);
-      }}
-      onDblTap={(e) => {
-        if (!handlers || el.kind !== "text") return;
-        e.cancelBubble = true;
-        handlers.onEditText(el.id);
-      }}
+      onDblClick={handleDouble}
+      onDblTap={handleDouble}
     >
       {el.kind === "photoFrame" || el.kind === "photo" || inLetters ? <PhotoFrameNode el={el} fill={fill} />
         : el.kind === "text" ? <Letters el={el} hidden={editing} />
@@ -98,6 +99,13 @@ function ElementNodeImpl({ el, fill }: Props) {
 }
 
 export const ElementNode = memo(ElementNodeImpl);
+
+/** Drawn in several parts, which would show through each other when faded one by one. */
+function hasParts(el: Element, filled: boolean): boolean {
+  if (el.kind === "text") return filled;
+  if (el.kind === "shape") return !!(el.stroke && el.shape !== "line") || !!el.shadow;
+  return el.kind !== "sticker" && !!(el.border || el.shadow || el.look || el.stamp);
+}
 
 function round(v: number) {
   return Math.round(v * 100) / 100;
