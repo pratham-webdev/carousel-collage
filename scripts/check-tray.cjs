@@ -119,6 +119,25 @@ const shot = (page, name) => (OUT ? page.screenshot({ path: `${OUT}/${name}.png`
     for (let i = 1; i <= 10; i++) await page.mouse.move(g.x + g.width / 2, g.y + 8 + i * 15);
     await page.mouse.up(); await page.waitForTimeout(200);
     ok(await page.locator('.dropup').count() === 0, 'swipe down on the handle closes a menu');
+    // By touch: a short pull, a flick, and one that starts a little low. A tiny move or a change of mind keeps it.
+    const touch = await page.context().newCDPSession(page);
+    const pull = async (offset, path, ms) => {
+      await page.getByRole('button', { name: 'Text style' }).click(); await page.waitForSelector('.dropup'); await page.waitForTimeout(450);
+      const r = await page.locator('.dropup-grab').boundingBox(), x = r.x + r.width / 2, y = r.y + 10 + offset;
+      const send = (type, at) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x, y: y + at }] });
+      await send('touchStart', 0);
+      for (const to of path) { await page.waitForTimeout(ms / path.length); await send('touchMove', to); }
+      await send('touchEnd'); await page.waitForTimeout(300);
+      const open = await page.locator('.dropup').count() === 1;
+      if (open) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
+      return open;
+    };
+    ok(!await pull(0, [15, 30, 45], 300), 'a short pull on the handle closes it');
+    ok(!await pull(0, [12, 24, 32], 45), 'a quick flick closes it');
+    ok(!await pull(14, [20, 40, 60], 300), 'so does one that starts just under the handle');
+    ok(!await pull(-20, [20, 40, 60], 300), 'or just above it');
+    ok(await pull(0, [4, 8], 200), 'a tiny move does not');
+    ok(await pull(0, [30, 70, 60, 40, 15, 4], 180), 'nor does pulling down and back up');
     // Photo dock fits too
     await page.keyboard.press('Escape');
     const photoId = (await S()).doc.elements.find(e => e.kind === 'photo').id;
