@@ -206,7 +206,7 @@ async function reel(browser) {
   await shot('t-added');
   await tool('More for this item');
   await shot('more');
-  ok((await p.locator('.menu-tools .tool span').allInnerTexts()).join() === 'Shadow,Ratio,Swap,Take out,Forward,Back,Duplicate,Delete', 'More of a filled shape', await p.locator('.menu-tools .tool span').allInnerTexts());
+  ok((await p.locator('.menu-tools .tool span').allInnerTexts()).join() === 'Shadow,Ratio,Swap,Take out,Align,Lock,Select more,Forward,Back,Duplicate,Delete', 'More of a filled shape', await p.locator('.menu-tools .tool span').allInnerTexts());
   await tool('Take out the photo');
   ok(same(await t.el(arch), shape) && !(await state()).fills[arch] && (await state()).past === s.past + 2, 'Take out gives the shape back as it was, in one step', await t.el(arch));
   await tool('Undo');

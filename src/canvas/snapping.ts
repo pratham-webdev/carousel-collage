@@ -11,11 +11,11 @@ export type SnapResult = {
 };
 
 /**
- * Snap a moving element's edges and centre to slide edges and centres, the
+ * Snap a moving box's edges and centre to slide edges and centres, the
  * canvas edges, and other elements' edges and centres (PLAN.md §5.3).
  * `threshold` is in rpx (convert from screen pixels by dividing by the scale).
  */
-export function snapBox(box: Box, doc: Template, movingId: string, threshold: number): SnapResult {
+export function snapBox(box: Box, doc: Template, moving: string[], threshold: number): SnapResult {
   const { width, height } = canvasSize(doc);
   const xs: number[] = [0, width];
   const ys: number[] = [0, height / 2, height];
@@ -23,7 +23,7 @@ export function snapBox(box: Box, doc: Template, movingId: string, threshold: nu
     xs.push(i * SLIDE_W, i * SLIDE_W + SLIDE_W / 2);
   }
   for (const el of doc.elements as Element[]) {
-    if (el.id === movingId) continue;
+    if (moving.includes(el.id)) continue;
     const b = boxBounds(el.box);
     xs.push(b.minX, (b.minX + b.maxX) / 2, b.maxX);
     ys.push(b.minY, (b.minY + b.maxY) / 2, b.maxY);

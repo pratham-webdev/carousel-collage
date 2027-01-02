@@ -1,15 +1,17 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import {
-  ArrowRightLeft, BringToFront, CaseSensitive, Check, Copy, Crop, Ellipsis, Film, GalleryHorizontal, ImageMinus, ImagePlus,
-  Layers, Lock, LockOpen, PaintBucket, Palette, PenLine, Redo2, Replace, RotateCcw, SendToBack, Settings, Shapes, Share, Square,
+  AlignStartHorizontal, ArrowRightLeft, BringToFront, CaseSensitive, Check, Copy, Crop, Ellipsis, Film, GalleryHorizontal, ImageMinus, ImagePlus,
+  Layers, ListChecks, Lock, LockOpen, PaintBucket, Palette, PenLine, Proportions, Redo2, Replace, RotateCcw, Scaling, SendToBack, Settings, Shapes, Share, Square,
   Shrink, SlidersHorizontal, SquareDashed, SquareRoundCorner, Sun, Trash2, Type, Undo2, ZoomIn,
 } from "lucide-react";
+import { PICKED } from "../canvas/EditorStage";
 import { newTextElement } from "../canvas/textLayout";
 import { newFit, resetFill } from "../model/photoFit";
-import { archPath, isFree, takesPhoto } from "../model/shapes";
+import { archPath, isFree, isMovable, takesPhoto } from "../model/shapes";
 import type { Background, Border, Element, PhotoElement, PhotoFrameElement, ShapeElement, TextElement } from "../model/types";
 import { emptyFrameIds, nextLayer, uid, useEditorStore } from "../store/editorStore";
+import { AlignMenu } from "./AlignMenu";
 import { ColourPanel } from "./ColourPanel";
 import { ColourPicker } from "./ColourPicker";
 import { ColourRow, useYourColours } from "./YourColours";
@@ -50,6 +52,8 @@ type Props = {
   onZoom: () => void;
   /** Bring an element out from under the Layers panel, which covers `cover` px at the bottom. */
   onShow: (id: string, cover: number) => void;
+  /** Say something for a moment. */
+  onNotice: (text: string) => void;
   /** Open the export sheet; null until the project has loaded. */
   onExport: (() => void) | null;
   /** The bottom bar's menus, given what closes them. */
@@ -58,7 +62,7 @@ type Props = {
 };
 
 /** What the bars around the tools need, whichever tools are showing. `menu` is the bottom bar's open menu. */
-type BarsContext = Pick<Props, "onZoom" | "onExport"> & MenuState & {
+type BarsContext = Pick<Props, "onZoom" | "onExport" | "onNotice"> & MenuState & {
   projectMenu: React.ReactNode;
   /** The Layers button. `byKeyboard` moves the focus into the panel. */
   toggleLayers: (byKeyboard: boolean) => void;
@@ -66,7 +70,7 @@ type BarsContext = Pick<Props, "onZoom" | "onExport"> & MenuState & {
   barGone: React.RefObject<boolean>;
 };
 const Bars = createContext<BarsContext>({
-  onZoom: () => {}, onExport: null, projectMenu: null, open: null, picker: false, showPicker: () => {}, setMenu: () => {},
+  onZoom: () => {}, onExport: null, onNotice: () => {}, projectMenu: null, open: null, picker: false, showPicker: () => {}, setMenu: () => {},
   closeMenu: () => {}, toggleLayers: () => {}, barGone: { current: false },
 });
 
@@ -84,7 +88,8 @@ function Bar({ children, menu, onDone }: {
   const { onZoom, open, projectMenu, toggleLayers, barGone } = useContext(Bars);
   const layers = useEditorStore((s) => s.layersSlide !== null);
   const zoom = useEditorStore((s) => s.viewZoom);
-  const selected = useEditorStore((s) => s.selectedId !== null);
+  const count = useEditorStore((s) => s.picked.length);
+  const selected = useEditorStore((s) => s.selectedId !== null) || count > 0;
   const select = useEditorStore((s) => s.select);
   const typing = useEditorStore((s) => s.editingTextId !== null);
   const cropping = useEditorStore((s) => s.cropId !== null);
@@ -123,8 +128,8 @@ function Bar({ children, menu, onDone }: {
         <button className="tb-btn" onClick={() => redo()} disabled={!canRedo} aria-label="Redo" title="Redo">
           <Redo2 size={20} aria-hidden />
         </button>
-        {/* Typing and cropping set the view themselves. */}
-        {!typing && !cropping &&
+        {/* Typing and cropping set the view themselves. Several items leave the room to their count. */}
+        {!typing && !cropping && !count &&
           (zoomed ? (
             <button className="tray-zoom zoom-btn" onClick={onZoom} aria-label={`Fit the slide (${Math.round(zoom * 100)}%)`} title="Fit the slide">
               <Shrink size={17} aria-hidden />
@@ -146,6 +151,7 @@ function Bar({ children, menu, onDone }: {
             <Layers size={20} aria-hidden />
           </button>
         )}
+        {count > 0 && <span className="tray-count" role="status">{count} selected</span>}
         {(selected || onDone) && !swapping && (
           <button className="tray-done" onPointerDown={(e) => typing && e.preventDefault()} onClick={finish}>
             <Check size={17} strokeWidth={2.4} aria-hidden />
@@ -221,8 +227,9 @@ type MenuState = {
 };
 
 /** The bottom bar: tools for whatever is selected. */
-export function ActionBar({ onZoom, onExport, onShow, slidesMenu, settingsMenu, ...props }: Props) {
-  const selectedId = useEditorStore((s) => s.selectedId);
+export function ActionBar({ onZoom, onExport, onNotice, onShow, slidesMenu, settingsMenu, ...props }: Props) {
+  // Picking one more item keeps the menu that is open.
+  const selectedId = useEditorStore((s) => (s.picked.length ? PICKED : s.selectedId));
   const [state, setState] = useState(CLOSED);
   // A menu belongs to the selection it was opened for, and doesn't come back with it.
   const menu = followSelection(state, selectedId);
@@ -250,7 +257,7 @@ export function ActionBar({ onZoom, onExport, onShow, slidesMenu, settingsMenu, 
   const showPicker = () => setState({ ...menu, picker: true });
   const projectMenu = open === "slides" ? slidesMenu(closeMenu) : open === "settings" ? settingsMenu(closeMenu) : null;
   return (
-    <Bars value={{ onZoom, onExport, projectMenu, open, picker, showPicker, setMenu, closeMenu, toggleLayers, barGone }}>
+    <Bars value={{ onZoom, onExport, onNotice, projectMenu, open, picker, showPicker, setMenu, closeMenu, toggleLayers, barGone }}>
       {/* Beside the tray rather than in it: the tray is rebuilt as the selection changes, and the list stays. */}
       {layersSlide !== null && !busy && <LayersPanel focusOnOpen={focusLayers} onShow={onShow} />}
       <Tools {...props} open={open} picker={picker} showPicker={showPicker} setMenu={setMenu} closeMenu={closeMenu} />
@@ -274,9 +281,12 @@ function Tools({ openPicker, visibleCentre, open, picker, showPicker, setMenu, c
   const free = !!selected && isFree(selected, mode);
   const swapping = !!swapId && !!fills[swapId];
   useCloseRequest(swapping, () => setSwapId(null));
+  const picking = useEditorStore((s) => s.picked.length > 0);
+  const select = useEditorStore((s) => s.select);
+  useCloseRequest(picking, () => select(null));
   // Colour and style panels cover the lower canvas: keep the element in view above them.
   const setPanelFocus = useEditorStore((s) => s.setPanelFocus);
-  const focusOnPanel = !!open && !["shape", "background", "slides", "settings"].includes(open) && !!selectedId ? selectedId : null;
+  const focusOnPanel = !!open && !["shape", "background", "slides", "settings"].includes(open) ? (picking ? PICKED : selectedId) : null;
   useEffect(() => {
     setPanelFocus(focusOnPanel);
     return () => setPanelFocus(null);
@@ -287,6 +297,8 @@ function Tools({ openPicker, visibleCentre, open, picker, showPicker, setMenu, c
     if (lost) setCropId(null);
   }, [lost, setCropId]);
 
+  if (picking) return <PickedBar open={open} setMenu={setMenu} closeMenu={closeMenu} />;
+  if (selected?.locked) return <LockedBar el={selected} />;
   if (editingTextId && selected?.id === editingTextId) return <TypingBar />;
   if (cropId && selected?.id === cropId) return <CropBar id={cropId} />;
   if (swapping) {
@@ -341,6 +353,8 @@ function Tools({ openPicker, visibleCentre, open, picker, showPicker, setMenu, c
   const menus =
     open === "more" ? (
       <MoreMenu el={selected} onClose={closeMenu} />
+    ) : open === "align" ? (
+      <AlignMenu ids={[selected.id]} onClose={closeMenu} />
     ) : (selected.kind === "photo" || filled) && open === "film" ? (
       <LookPanel key={selected.id} id={selected.id} onClose={closeMenu} />
     ) : selected.kind === "shape" && open === "colour" ? (
@@ -362,6 +376,48 @@ function Tools({ openPicker, visibleCentre, open, picker, showPicker, setMenu, c
   );
 }
 
+/** What you can do with several items at once. */
+function PickedBar({ open, setMenu, closeMenu }: Pick<MenuState, "open" | "setMenu" | "closeMenu">) {
+  const picked = useEditorStore((s) => s.picked);
+  const elements = useEditorStore((s) => s.doc.elements);
+  const mode = useEditorStore((s) => s.meta.mode);
+  const duplicate = useEditorStore((s) => s.duplicateElements);
+  const remove = useEditorStore((s) => s.removeElements);
+  const lock = useLock();
+  const els = elements.filter((el) => picked.includes(el.id));
+  // A template's own pieces can be picked for the others to line up with, and no more.
+  const yours = els.some((el) => isFree(el, mode));
+  const moves = els.some((el) => isMovable(el, mode));
+  return (
+    <Bar menu={open === "align" && <AlignMenu ids={picked} onClose={closeMenu} />}>
+      <Tool icon={AlignStartHorizontal} label="Align" open={open === "align"} disabled={!moves} onClick={() => setMenu("align")} />
+      <Tool icon={Lock} label="Lock" disabled={!yours} onClick={() => lock(picked)} />
+      <Tool icon={Copy} label="Duplicate" disabled={!yours} onClick={() => duplicate(picked)} />
+      <Tool icon={Trash2} label="Delete" danger disabled={!yours} onClick={() => remove(picked)} />
+    </Bar>
+  );
+}
+
+/** A locked item, selected in Layers: the canvas lets taps through it. */
+function LockedBar({ el }: { el: Element }) {
+  const setLocked = useEditorStore((s) => s.setLocked);
+  return (
+    <Bar>
+      <span className="ab-hint">Locked, so it can't be moved or changed</span>
+      <Tool icon={LockOpen} label="Unlock" onClick={() => setLocked([el.id], false)} />
+    </Bar>
+  );
+}
+
+function useLock() {
+  const { onNotice } = useContext(Bars);
+  const setLocked = useEditorStore((s) => s.setLocked);
+  return (ids: string[]) => {
+    setLocked(ids, true);
+    onNotice("Locked. Unlock it in Layers.");
+  };
+}
+
 /** A filled frame of the template: it stays where it is, and its photo is adjusted inside it. */
 function OwnFrameBar({ el, openPicker, open, setMenu, closeMenu }: {
   el: PhotoFrameElement;
@@ -370,7 +426,7 @@ function OwnFrameBar({ el, openPicker, open, setMenu, closeMenu }: {
   const takePhoto = useEditorStore((s) => s.takePhoto);
   const select = useEditorStore((s) => s.select);
   const setSwapId = useEditorStore((s) => s.setSwapId);
-  const canSwap = useEditorStore((s) => s.doc.elements.filter((e) => e.kind === "photoFrame").length > 1);
+  const canSwap = useEditorStore((s) => s.doc.elements.filter((e) => e.kind === "photoFrame" && !e.locked).length > 1);
   return (
     <Bar
       menu={
@@ -403,7 +459,7 @@ function RatioLock() {
   const setLocked = useEditorStore((s) => s.setAspectLocked);
   return (
     <Tool
-      icon={locked ? Lock : LockOpen}
+      icon={locked ? Proportions : Scaling}
       label={locked ? "Ratio" : "Free"}
       on={!locked}
       onClick={() => setLocked(!locked)}
@@ -437,6 +493,7 @@ function TextMenus({ el, open, onClose }: { el: TextElement; open: Menu; onClose
   const { picker, showPicker, setMenu } = useContext(Bars);
   const update = useEditorStore((s) => s.updateElement);
   if (open === "more") return <MoreMenu el={el} onClose={onClose} />;
+  if (open === "align") return <AlignMenu ids={[el.id]} onClose={onClose} />;
   if (open === "style") return <TextStylePanel el={el} onClose={onClose} />;
   if (open === "font") return <FontPicker el={el} onClose={onClose} />;
   if (open === "colour") {
@@ -534,6 +591,9 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
   const update = useEditorStore((s) => s.updateElement);
   const takePhoto = useEditorStore((s) => s.takePhoto);
   const setSwapId = useEditorStore((s) => s.setSwapId);
+  const pick = useEditorStore((s) => s.pick);
+  const lock = useLock();
+  const { setMenu } = useContext(Bars);
   const elements = useEditorStore((s) => s.doc.elements);
   const mode = useEditorStore((s) => s.meta.mode);
   const filled = useEditorStore((s) => !!s.fills[el.id]);
@@ -564,10 +624,13 @@ function MoreMenu({ el, onClose }: { el: Element; onClose: () => void }) {
           />
         )}
         {(filled || (el.kind === "photo" && template)) && <RatioLock />}
-        {filled && elements.filter((e) => e.kind === "photoFrame").length > 1 && (
+        {filled && elements.filter((e) => e.kind === "photoFrame" && !e.locked).length > 1 && (
           <Tool icon={ArrowRightLeft} label="Swap" onClick={() => { onClose(); setSwapId(el.id); }} ariaLabel="Swap with another photo" />
         )}
         {filled && <Tool icon={ImageMinus} label="Take out" onClick={() => { takePhoto(el.id); onClose(); }} ariaLabel="Take out the photo" />}
+        {isMovable(el, mode) && <Tool icon={AlignStartHorizontal} label="Align" onClick={() => setMenu("align")} />}
+        {free && <Tool icon={Lock} label="Lock" onClick={() => lock([el.id])} />}
+        {isMovable(el, mode) && <Tool icon={ListChecks} label="Select more" onClick={() => pick([el.id])} />}
         {free && (
           <>
             <Tool icon={BringToFront} label="Forward" disabled={nextLayer(elements, el.id, "up") < 0} onClick={() => moveLayer(el.id, "up")} ariaLabel="Bring forward" />

@@ -12,6 +12,7 @@ Make one wide picture, split it into slides, and post it as a seamless Instagram
 - **Make your own:** 1 to 20 blank slides for photos, text and shapes, with snapping to edges and centres.
 - **Your own touches:** add text, shapes and photos to any template; rectangles, rounded corners, ovals and arches hold photos.
 - **Film looks:** Reel, Bold, Deep, Faded, Flash, Sunburn and Home movie, in film colour with grain, leaks and a date stamp, chosen for each photo.
+- **Arrange:** hold and draw a box to select several items, then move, resize, line up or space them together. Lock what should stay put.
 - **Layers:** everything on a slide in one list, to pick what is hidden and, in your own layouts, to change the order.
 - **Text:** 26 fonts that work offline, and colours picked from your photos or kept from your own picks in that carousel.
 - **Export:** all the slides or just some, as JPEGs 2160 or 1080 px wide: separate files, a .zip, or straight to the share sheet.
@@ -46,6 +47,7 @@ These need the preview server running and Playwright with Chromium:
 | `node scripts/check-tray.cjs` | Checks the editor's menus and their reach |
 | `node scripts/check-editing.cjs` | Checks saving, undo, swapping, projects and the picker |
 | `node scripts/check-layers.cjs` | Checks the Layers list: selecting, reordering and scrolling by touch |
+| `node scripts/check-arrange.cjs` | Checks selecting several items, Align and Lock by touch and mouse |
 | `node scripts/check-film.cjs` | Checks the film looks, on screen and in exports (add `1/3`, `2/3` or `3/3` to split it) |
 | `node scripts/check-export.cjs` | Checks the export preview, sharing, saving and the edge warnings |
 | `node scripts/check-zoom.cjs` | Checks zooming the canvas |

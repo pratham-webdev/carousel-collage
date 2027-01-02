@@ -107,6 +107,11 @@ export default function EditorPage() {
         if (!hasCloseRequest()) select(null); // otherwise it closes the open menu
       } else if ((e.key === "Delete" || e.key === "Backspace")) {
         const st = useEditorStore.getState();
+        if (st.picked.length) {
+          e.preventDefault();
+          st.removeElements(st.picked);
+          return;
+        }
         const el = st.doc.elements.find((x) => x.id === st.selectedId);
         if (el && isFree(el, st.meta.mode)) {
           e.preventDefault();
@@ -137,9 +142,10 @@ export default function EditorPage() {
 
   const onFrameTap = useCallback(
     (frameId: string) => {
-      const { swapId, fills, swapPhotos, doc } = useEditorStore.getState();
+      const { swapId, fills, swapPhotos, doc, picked, togglePick } = useEditorStore.getState();
       const el = doc.elements.find((x) => x.id === frameId);
-      if (swapId && fills[swapId]) {
+      if (picked.length) togglePick(frameId);
+      else if (swapId && fills[swapId]) {
         if (frameId !== swapId && el?.kind === "photoFrame") swapPhotos(swapId, frameId);
         select(frameId); // the photo stays selected in its new place
       } else if (fills[frameId]) select(frameId);
@@ -160,6 +166,16 @@ export default function EditorPage() {
     told.current = id;
     setNotice("Now your own copy. The template stays as it was.");
   }, []);
+  // Moving or lining up a template's own words makes them yours.
+  useEffect(
+    () =>
+      useEditorStore.subscribe((s, was) => {
+        if (s.doc === was.doc || s.meta.id !== was.meta.id || s.meta.mode !== "template") return;
+        const own = new Set(was.doc.elements.filter((e) => !e.added).map((e) => e.id));
+        if (s.doc.elements.some((e) => e.added && own.has(e.id))) onOwnCopy();
+      }),
+    [onOwnCopy],
+  );
 
   const onFilesPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
@@ -298,7 +314,6 @@ export default function EditorPage() {
             stageRef={stageRef}
             apiRef={stageApi}
             onFrameTap={onFrameTap}
-            onOwnCopy={onOwnCopy}
           />
         )}
         {loaded && size && <TextEditOverlay stageRef={stageRef} apiRef={stageApi} />}
@@ -320,6 +335,7 @@ export default function EditorPage() {
         visibleCentre={visibleCentre}
         onZoom={onZoom}
         onShow={showAbove}
+        onNotice={setNotice}
         onExport={loaded ? () => setShowExport(true) : null}
         slidesMenu={(close) => <SlidesMenu onClose={close} showSlide={showSlide} />}
         settingsMenu={(close) => (

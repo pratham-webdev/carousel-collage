@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { temporal } from "zundo";
 import { MAX_SLIDES, MIN_SLIDES, SLIDE_W, boxesOverlap, elementsOutside, keepOnCanvas } from "../model/geometry";
 import { resetFill } from "../model/photoFit";
-import { putPhoto, readingOrder, reshape, takePhoto } from "../model/shapes";
+import { isFree, isYours, putPhoto, readingOrder, reshape, takePhoto } from "../model/shapes";
 import { reorder, type Side } from "../editor/layers";
 import { menuLook } from "../photos/looks";
 import type { Background, Box, Element, PhotoElement, PhotoFrameElement, PhotoFill, PhotoFit, PhotoLook, Project, ProjectMode, Template } from "../model/types";
@@ -34,6 +34,15 @@ export type EditorState = {
   fills: Record<string, PhotoFill>;
   /** UI state: not part of undo history. */
   selectedId: string | null;
+  /**
+   * The items picked while selecting several. Empty when you aren't, and then
+   * `selectedId` has the one that is selected; never both.
+   */
+  picked: string[];
+  /** Select several, in place of what was. None at all ends it. */
+  pick: (ids: string[]) => void;
+  /** Add an item to the picked ones, or take it out. */
+  togglePick: (id: string) => void;
 
   /** Open a project and clear undo history. */
   loadProject: (project: Project) => void;
@@ -50,6 +59,16 @@ export type EditorState = {
    * and call this once at the end, so each gesture is exactly one undo step.
    */
   commitBox: (id: string, box: Partial<Box>) => void;
+  /** Put changed items in place of what they were. One undo step however many there are. */
+  commitElements: (els: Element[]) => void;
+  /** Move items to new boxes, each as it is given. One undo step. */
+  commitBoxes: (boxes: ReadonlyMap<string, Box>) => void;
+  /** Delete those of these that can be. One undo step. */
+  removeElements: (ids: string[]) => void;
+  /** Copy those of these that are yours, and pick the copies. One undo step. */
+  duplicateElements: (ids: string[]) => void;
+  /** Lock items, which lets go of them, or unlock them. One undo step. */
+  setLocked: (ids: string[], locked: boolean) => void;
   /** Set (or clear, with null) the photo in a frame. One undo step. */
   commitFill: (frameId: string, fill: PhotoFill | null) => void;
   /** Put a photo in a frame or a shape, or replace the photo of one you added. One undo step. */
@@ -131,6 +150,7 @@ export const useEditorStore = create<EditorState>()(
       doc: emptyDoc(),
       fills: {},
       selectedId: null,
+      picked: [],
       cropId: null,
       swapId: null,
       editingTextId: null,
@@ -167,6 +187,7 @@ export const useEditorStore = create<EditorState>()(
           doc: p.doc,
           fills: p.fills,
           selectedId: null,
+          picked: [],
           cropId: null,
           swapId: null,
           editingTextId: null,
@@ -211,11 +232,30 @@ export const useEditorStore = create<EditorState>()(
             return el;
           }
           changed = true;
-          // A template's own words, moved: from now on they are yours, like what you add.
-          const loose = meta.mode === "template" && el.kind === "text" && !el.added;
-          return reshape({ ...el, box, ...(loose && { added: true }) } as Element);
+          return placed(el, box, meta.mode);
         });
         if (changed) set({ doc: { ...doc, elements } });
+      },
+
+      commitElements: (els) => {
+        const { doc, meta } = get();
+        const next = new Map(els.map((el) => [el.id, el]));
+        let changed = false;
+        const elements = doc.elements.map((el) => {
+          const to = next.get(el.id);
+          if (!to || to === el) return el;
+          const still = sameBox(to.box, el.box);
+          const { box: _a, ...a } = to;
+          const { box: _b, ...b } = el;
+          if (still && shallowEqual(a, b)) return el;
+          changed = true;
+          return still ? to : placed(to, to.box, meta.mode);
+        });
+        if (changed) set({ doc: { ...doc, elements } });
+      },
+
+      commitBoxes: (boxes) => {
+        get().commitElements(get().doc.elements.flatMap((el) => (boxes.has(el.id) ? [{ ...el, box: boxes.get(el.id)! } as Element] : [])));
       },
 
       commitFill: (frameId, fill) => {
@@ -251,10 +291,18 @@ export const useEditorStore = create<EditorState>()(
       select: (id) =>
         set((s) => ({
           selectedId: id,
+          picked: NONE,
           cropId: id === s.cropId ? s.cropId : null,
           swapId: null,
           editingTextId: id === s.editingTextId ? s.editingTextId : null,
         })),
+
+      pick: (ids) => set({ picked: ids.length ? [...new Set(ids)] : NONE, selectedId: null, cropId: null, swapId: null, editingTextId: null }),
+
+      togglePick: (id) => {
+        const { picked, pick } = get();
+        pick(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
+      },
 
       setSwapId: (id) => set({ swapId: id }),
 
@@ -281,15 +329,15 @@ export const useEditorStore = create<EditorState>()(
         set(after);
       },
 
-      setEditingText: (id) => set({ editingTextId: id, selectedId: id ?? get().selectedId, cropId: null }),
+      setEditingText: (id) => set({ editingTextId: id, selectedId: id ?? get().selectedId, cropId: null, ...(id && { picked: NONE }) }),
 
-      setCropId: (id) => set({ cropId: id, selectedId: id ?? get().selectedId }),
+      setCropId: (id) => set({ cropId: id, selectedId: id ?? get().selectedId, ...(id && { picked: NONE }) }),
 
       addElements: (els, select = true) => {
         if (els.length === 0) return;
         const { doc, meta } = get();
         const added = meta.mode === "template" ? els.map((el) => ({ ...el, added: true })) : els;
-        set({ doc: { ...doc, elements: [...doc.elements, ...added] }, ...(select && { selectedId: added[added.length - 1].id }) });
+        set({ doc: { ...doc, elements: [...doc.elements, ...added] }, ...(select && { selectedId: added[added.length - 1].id, picked: NONE }) });
       },
 
       updateElement: (id, patch) => {
@@ -354,10 +402,50 @@ export const useEditorStore = create<EditorState>()(
         const { doc, fills } = get();
         const el = doc.elements.find((e) => e.id === id);
         if (!el) return null;
-        const copy = { ...structuredClone(el), id: uid(), box: { ...el.box, x: el.box.x + 40, y: el.box.y + 40 } } as Element;
+        const copy = copyOf(el);
         const nextFills = fills[id] ? { ...fills, [copy.id]: { ...fills[id] } } : fills;
-        set({ doc: { ...doc, elements: [...doc.elements, copy] }, fills: nextFills, selectedId: copy.id });
+        set({ doc: { ...doc, elements: [...doc.elements, copy] }, fills: nextFills, selectedId: copy.id, picked: NONE });
         return copy.id;
+      },
+
+      removeElements: (ids) => {
+        const { doc, fills, meta } = get();
+        const gone = new Set(doc.elements.filter((el) => ids.includes(el.id) && isFree(el, meta.mode)).map((el) => el.id));
+        if (gone.size === 0) return;
+        const left = Object.entries(fills).filter(([id]) => !gone.has(id));
+        set({
+          doc: { ...doc, elements: doc.elements.filter((el) => !gone.has(el.id)) },
+          fills: left.length < Object.keys(fills).length ? Object.fromEntries(left) : fills,
+        });
+        get().select(null);
+      },
+
+      duplicateElements: (ids) => {
+        const { doc, fills, meta } = get();
+        const nextFills = { ...fills };
+        // In drawing order, so the copies overlap as the originals do.
+        const copies = doc.elements.filter((el) => ids.includes(el.id) && isFree(el, meta.mode)).map((el) => {
+          const copy = copyOf(el);
+          if (fills[el.id]) nextFills[copy.id] = { ...fills[el.id] };
+          return copy;
+        });
+        if (copies.length === 0) return;
+        set({ doc: { ...doc, elements: [...doc.elements, ...copies] }, fills: nextFills });
+        get().pick(copies.map((c) => c.id));
+      },
+
+      setLocked: (ids, locked) => {
+        const { doc, meta } = get();
+        let changed = false;
+        const elements = doc.elements.map((el) => {
+          if (!ids.includes(el.id) || !isYours(el, meta.mode) || !!el.locked === locked) return el;
+          changed = true;
+          const { locked: _, ...rest } = el;
+          return (locked ? { ...rest, locked } : rest) as Element;
+        });
+        if (!changed) return;
+        set({ doc: { ...doc, elements } });
+        if (locked) get().select(null);
       },
 
       moveLayer: (id, dir) => {
@@ -407,6 +495,24 @@ export const useEditorStore = create<EditorState>()(
   ),
 );
 
+/** One empty list, so that selecting one thing after another changes nothing that watches it. */
+const NONE: string[] = [];
+
+/** An item in a new place. A template's own words, moved, are yours from now on, like what you add. */
+function placed(el: Element, box: Box, mode: ProjectMode): Element {
+  const loose = mode === "template" && el.kind === "text" && !el.added;
+  return reshape({ ...el, box, ...(loose && { added: true }) } as Element);
+}
+
+const sameBox = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.rotation === b.rotation;
+
+function shallowEqual(a: object, b: object) {
+  const keys = Object.keys(a) as (keyof typeof a)[];
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+}
+
+const copyOf = (el: Element) => ({ ...structuredClone(el), id: uid(), box: { ...el.box, x: el.box.x + 40, y: el.box.y + 40 } }) as Element;
+
 /** Where an element goes to pass the next one it overlaps, or -1 when nothing is in the way. */
 export function nextLayer(elements: Element[], id: string, dir: "up" | "down"): number {
   const i = elements.findIndex((e) => e.id === id);
@@ -454,7 +560,7 @@ export function photoElements(state: Pick<EditorState, "doc" | "fills">): (Photo
 
 /** Empty photo frames in reading order. */
 export function emptyFrameIds(state: Pick<EditorState, "doc" | "fills">): string[] {
-  return readingOrder(state.doc.elements.filter((el) => el.kind === "photoFrame" && !state.fills[el.id])).map((el) => el.id);
+  return readingOrder(state.doc.elements.filter((el) => el.kind === "photoFrame" && !el.locked && !state.fills[el.id])).map((el) => el.id);
 }
 
 function emptyDoc(): Template {

@@ -16,13 +16,13 @@ export type KeptPhotos = { fills: Record<string, PhotoFill>; keep: ReadonlySet<s
 /**
  * "Save as template" (PLAN.md §9 M6): the layout of a project with every photo
  * turned into an empty frame of the same box, border and shadow, unless it is
- * kept. Template-mode frames are already frames. Nothing stays marked as added:
+ * kept. Template-mode frames are already frames. Nothing stays marked as added or locked:
  * in a project made from this, all of it is the template's own and stays put.
  */
 export function templateFromDoc(doc: Template, name: string, id = USER_TEMPLATE_PREFIX + newId(), photos?: KeptPhotos): Template {
   const kept: [string, PhotoFill][] = [];
   const elements: Element[] = doc.elements.map((el) => {
-    const { added: _, ...own } = structuredClone(el);
+    const { added: _, locked: _l, ...own } = structuredClone(el);
     if (photos?.keep.has(el.id)) {
       const fill = el.kind === "photo" ? { blobId: el.blobId, ...el.fit, ...(el.takenAt !== undefined && { takenAt: el.takenAt }) } : photos.fills[el.id];
       if (fill) kept.push([el.id, { ...fill }]);

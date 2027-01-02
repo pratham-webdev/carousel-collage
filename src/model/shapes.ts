@@ -7,11 +7,14 @@ import { boxesOverlap, SLIDE_W } from "./geometry";
 import { newFit } from "./photoFit";
 import type { Element, PhotoFill, PhotoFrameElement, ProjectMode, ShapeElement, Template } from "./types";
 
+/** Whether an item is yours, rather than a template's own piece. */
+export const isYours = (el: Element, mode: ProjectMode) => mode === "freeform" || !!el.added;
+
 /** Whether an item can be moved, resized and deleted as a whole. */
-export const isFree = (el: Element, mode: ProjectMode) => mode === "freeform" || !!el.added;
+export const isFree = (el: Element, mode: ProjectMode) => isYours(el, mode) && !el.locked;
 
 /** Whether it can be dragged. A template's own words can too: once moved they are free, like what you add. */
-export const isMovable = (el: Element, mode: ProjectMode) => isFree(el, mode) || el.kind === "text";
+export const isMovable = (el: Element, mode: ProjectMode) => isFree(el, mode) || (el.kind === "text" && !el.locked);
 
 /** A flat foot and a round top, which flattens when the arch is wider than tall. */
 export function archPath(w: number, h: number): string {
@@ -77,7 +80,7 @@ export function takePhoto(doc: Template, fills: Record<string, PhotoFill>, id: s
   const el = doc.elements.find((e) => e.id === id);
   if (el?.kind !== "photoFrame") return null;
   const { [id]: gone, ...rest } = fills;
-  const back = el.paint !== undefined && isFree(el, mode);
+  const back = el.paint !== undefined && isYours(el, mode);
   if (!gone && !back) return null;
   return { doc: back ? swapOut(doc, shapeFrom(el)) : doc, fills: rest };
 }

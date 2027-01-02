@@ -22,8 +22,9 @@ function ElementNodeImpl({ el, fill }: Props) {
   const isFrame = el.kind === "photoFrame";
   // A drag that starts on a template's own piece swipes the canvas, and so does one on
   // something you can move there, until it is selected.
-  const draggable =
-    !!handlers && handlers.adjustId !== el.id && isMovable(el, handlers.mode) && (handlers.mode === "freeform" || handlers.selectedId === el.id);
+  // While you select several, only what is picked moves.
+  const loose = handlers?.picked.length ? handlers.picked.includes(el.id) : handlers?.mode === "freeform" || handlers?.selectedId === el.id;
+  const draggable = !!handlers && loose && handlers.adjustId !== el.id && isMovable(el, handlers.mode);
 
   // Konva measures a group from its children and ignores clipping, so a zoomed-in photo
   // would give the transformer a box bigger than the frame. Report the element's box instead.
@@ -61,7 +62,7 @@ function ElementNodeImpl({ el, fill }: Props) {
       offsetX={box.w / 2}
       offsetY={box.h / 2}
       rotation={box.rotation}
-      listening={!!handlers}
+      listening={!!handlers && !el.locked}
       draggable={draggable}
       onDragStart={handleDragStart}
       onDragMove={handleDragMove}

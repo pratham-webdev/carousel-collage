@@ -32,6 +32,8 @@ export type { PhotoLook };
 type Added = {
   /** Yours in a template, so it can be moved there: what you put in, and words of its own that you moved. */
   added?: boolean;
+  /** Stays as it is and lets taps through, until it is unlocked in Layers. */
+  locked?: boolean;
 };
 
 /** What a photo in a frame or a freeform photo can have drawn on it. */
