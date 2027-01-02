@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Circle, Group, Image as KImage, Path, Rect, Text } from "react-konva";
 import type Konva from "konva";
 import { clampFill, fillPlacement, resetFill } from "../model/photoFit";
-import { isFree, MARK } from "../model/shapes";
-import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
+import { isFree, MARK, photoArea } from "../model/shapes";
+import type { FontRef, PhotoFill, PhotoHolder, TextElement } from "../model/types";
+import { useFontReady } from "../fonts/loadFonts";
 import { wallClock } from "../photos/exifDate";
 import { isPhotoLook, lookId } from "../photos/looks";
 import { useEditorHandlers } from "./editorContext";
+import { Letters } from "./Letters";
 import { FrameOverlay } from "./FilmOverlay";
 import { clipOutline, InsideBorder, OutlinePaint, shadowPaint, type OutlineOf } from "./Outline";
 import { useFrameCache } from "./useFrameCache";
@@ -16,15 +18,16 @@ import { showTurn, startTurn } from "./turning";
 const PLACEHOLDER_FILL = "#d8d2c6";
 const PLACEHOLDER_INK = "#8c8577";
 const GREY_FILL = "#a3a7b0";
+const PLAIN_FONT: FontRef = { family: "Inter", weight: 400, style: "normal" };
 const TAP_SLOP_PX = 8;
 const DOUBLE_TAP_MS = 320;
 
-type FrameLike = PhotoFrameElement | PhotoElement;
-type Props = { el: FrameLike; fill?: PhotoFill };
+type Props = { el: PhotoHolder; fill?: PhotoFill };
 
 /**
  * A photo frame: the photo clipped to the frame shape, with shadow behind and
- * border on top (PLAN.md §6.4).
+ * border on top (PLAN.md §6.4). Or a photo in the letters of a text, which are
+ * cut out of it last, over its look.
  *
  * Gestures (while the frame is being adjusted: a template's own frame when
  * selected, anything that can be moved only in crop mode):
@@ -35,7 +38,7 @@ type Props = { el: FrameLike; fill?: PhotoFill };
 export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const handlers = useEditorHandlers();
   const fill = useMemo(
-    () => (el.kind === "photoFrame" ? fillProp : { blobId: el.blobId, takenAt: el.takenAt, ...el.fit }),
+    () => (el.kind !== "photo" ? fillProp : { blobId: el.blobId, takenAt: el.takenAt, ...el.fit }),
     [el, fillProp],
   );
   const look = isPhotoLook(el.look) ? el.look : undefined;
@@ -49,18 +52,23 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   // The whole photo, dimmed, outside the crop window: shows what is being cut.
   const ghostRef = useRef<Konva.Image>(null);
   const [gesturing, setGesturing] = useState(false);
-  const { w, h } = el.box;
+  const { w, h, pad } = photoArea(el);
+  const area = pad ? { ...el.box, w, h } : el.box;
+  const words = el.kind === "text" ? el : undefined;
+  const framed = el.kind === "text" ? undefined : el;
   const shape = el.kind === "photoFrame" ? el.shape : "rect";
   const radius =
-    el.kind === "photoFrame" ? (el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0) : (el.cornerRadius ?? 0);
+    el.kind === "photoFrame" ? (el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0) : (framed?.cornerRadius ?? 0);
   const outline: OutlineOf = { shape, w, h, radius, path: el.kind === "photoFrame" ? el.svgPath : undefined };
   const active = !!handlers && handlers.adjustId === el.id && !!fill && !!image;
   const exportMode = !handlers;
+  /** Cropped in crop mode, with the whole photo in view: all but a template's own frame. */
+  const boxed = !!handlers && (!!words || isFree(el, handlers.mode));
   const style = usePictureStyle();
 
   const commit = (f: PhotoFill) => {
     if (!handlers) return;
-    if (el.kind === "photoFrame") handlers.onCommitFill(el.id, f);
+    if (el.kind !== "photo") handlers.onCommitFill(el.id, f);
     else handlers.onCommitFit(el.id, { zoom: f.zoom, offsetX: f.offsetX, offsetY: f.offsetY, rotation: f.rotation });
   };
 
@@ -82,6 +90,22 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
     }
     node.getLayer()?.batchDraw();
   };
+
+  // A side handle wraps the words anew before the box changes: the photo goes along.
+  const paperRef = useRef<Konva.Rect>(null);
+  const [lettersNode, lettersRef] = useState<Konva.Text | null>(null);
+  useEffect(() => {
+    if (!lettersNode || !image || !fill) return;
+    lettersNode.on("widthChange.photo", () => {
+      const [lw, lh] = [lettersNode.width() + 2 * pad, lettersNode.height() + 2 * pad];
+      paperRef.current?.size({ width: lw, height: lh });
+      const p = fillPlacement(clampFill(fill, lw, lh, image.width, image.height), lw, lh, image.width, image.height);
+      imageRef.current?.position({ x: p.x, y: p.y }).scale({ x: p.scale, y: p.scale });
+    });
+    return () => {
+      lettersNode.off("widthChange.photo");
+    };
+  }, [lettersNode, image, fill, pad]);
 
   const clamp = (f: PhotoFill) => (image ? clampFill(f, w, h, image.width, image.height) : f);
 
@@ -182,13 +206,14 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, fill, image, w, h, el.box.rotation]);
 
+  const fontReady = useFontReady(words?.font ?? PLAIN_FONT);
   // Blend modes and glow are slow to draw again on every step of a swipe.
-  const date = el.stamp && fill ? (fill.takenAt ?? today) : undefined;
+  const date = framed?.stamp && fill ? (fill.takenAt ?? today) : undefined;
   const cached = useFrameCache(
-    !exportMode && !active && !!looked === !!look && !!image && (!!look || date !== undefined),
-    el.box, [image, fill, look, el.leak, date, radius, shape, el.box.rotation, el.border?.width],
-    // Fine grain is exact at rest: its quick copy is only for swiping.
-    look !== "flash" && look !== "sunburn" && look !== "movie",
+    !exportMode && !active && !!looked === !!look && !!image && (!!look || date !== undefined || !!words),
+    area, [image, fill, look, el.leak, date, radius, shape, el.box.rotation, framed?.border?.width, ...lettersKey(words, fontReady)],
+    // Fine grain is exact at rest: its quick copy is only for swiping. So are letters.
+    !!words || (look !== "flash" && look !== "sunburn" && look !== "movie"),
   );
 
   const onPointerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
@@ -212,7 +237,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
     if (!active || !live.current) return;
     // Ctrl + scroll zooms the canvas, except while cropping, when the view is held on the photo.
-    if ((e.evt.ctrlKey || e.evt.metaKey) && !(handlers && isFree(el, handlers.mode))) return;
+    if ((e.evt.ctrlKey || e.evt.metaKey) && !boxed) return;
     e.cancelBubble = true;
     e.evt.preventDefault();
     live.current = clamp({ ...live.current, zoom: live.current.zoom * Math.exp(-e.evt.deltaY * 0.0015) });
@@ -232,6 +257,11 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
     else handlers.onSelect(el.id);
   };
   const onDoubleTap = (e: Konva.KonvaEventObject<Event>) => {
+    // Words are edited by a double tap, but not while their photo is cropped.
+    if (words) {
+      if (active) e.cancelBubble = true;
+      return;
+    }
     if (!handlers || active || !fill || !isFree(el, handlers.mode)) return;
     e.cancelBubble = true;
     handlers.onEnterCrop(el.id);
@@ -241,10 +271,12 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
   const placement = fill && image ? fillPlacement(clamp(fill), w, h, image.width, image.height) : null;
   const labelSize = Math.max(24, Math.min(w, h) * 0.08);
   // Freeform crop mode shows it all the time; a template frame while a finger is down.
-  const showGhost = active && !!placement && (gesturing || isFree(el, handlers.mode));
+  const showGhost = active && !!placement && (gesturing || boxed);
 
   return (
     <Group
+      x={-pad}
+      y={-pad}
       onPointerDown={onPointerDown}
       onMouseDown={stopStageDrag}
       onTouchStart={stopStageDrag}
@@ -253,7 +285,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
       onDblClick={onDoubleTap}
       onDblTap={onDoubleTap}
     >
-      {el.shadow && <OutlinePaint outline={outline} fill={PLACEHOLDER_FILL} {...shadowPaint(el.shadow)} />}
+      {framed?.shadow && <OutlinePaint outline={outline} fill={PLACEHOLDER_FILL} {...shadowPaint(framed.shadow)} />}
       {showGhost && placement && image && (
         <KImage
           ref={ghostRef}
@@ -272,10 +304,13 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
       )}
       <Group
         ref={cached}
-        clipFunc={clipOutline(outline)}
+        // Words are tapped by their own box, not by the room around it.
+        listening={!words || active}
+        // Letters cut what is drawn so far: on their own sheet, or the slide would be cut too.
+        {...(words ? { isolated: true } : { clipFunc: clipOutline(outline) })}
       >
         {/* Hit area and placeholder. */}
-        <Rect width={w} height={h} fill={style.grey ? GREY_FILL : PLACEHOLDER_FILL} perfectDrawEnabled={false} />
+        <Rect ref={paperRef} width={w} height={h} fill={words ? words.color : style.grey ? GREY_FILL : PLACEHOLDER_FILL} perfectDrawEnabled={false} />
         {/* Faint: a photo that is left out of a template. */}
         <MaybeFaint faint={!!style.faint?.has(el.id)}>
           {placement && image ? (
@@ -295,7 +330,7 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
           ) : style.grey ? (
             !style.unmarked?.has(el.id) && <EmptyMark w={w} h={h} />
           ) : (
-            !exportMode && (
+            !exportMode && !words && (
               <Text
                 width={w} height={h} align="center" verticalAlign="middle"
                 text={fill ? "Loading…" : "+ Photo"}
@@ -306,20 +341,31 @@ export function PhotoFrameNode({ el, fill: fillProp }: Props) {
           )}
           {image && fill && (
             <FrameOverlay
-              id={el.id} photo={fill.blobId} box={el.box} shape={shape} radius={radius}
+              id={el.id} photo={fill.blobId} box={area} shape={shape} radius={radius}
               path={el.kind === "photoFrame" ? el.svgPath : undefined} leak={el.leak}
               // A look that isn't there yet, or couldn't be made, draws nothing of its own.
               look={looked ? look : undefined}
               date={date}
-              border={el.border?.width}
+              border={framed?.border?.width}
             />
           )}
         </MaybeFaint>
+        {words && (
+          <Group x={pad} y={pad} isolated globalCompositeOperation="destination-in">
+            <Letters el={words} nodeRef={lettersRef} />
+          </Group>
+        )}
       </Group>
-      <InsideBorder outline={outline} border={el.border} />
+      {words && !active && <Rect x={pad} y={pad} width={w - 2 * pad} height={h - 2 * pad} fill="transparent" perfectDrawEnabled={false} />}
+      <InsideBorder outline={outline} border={framed?.border} />
     </Group>
   );
 }
+
+/** All that changes how words look. */
+const lettersKey = (el: TextElement | undefined, ready: boolean) => [
+  ready, el?.text, el?.font.family, el?.font.weight, el?.font.style, el?.size, el?.align, el?.lineHeight, el?.letterSpacing,
+];
 
 const MaybeFaint = ({ faint, children }: { faint: boolean; children: React.ReactNode }) =>
   faint ? <Group opacity={0.35}>{children}</Group> : <>{children}</>;

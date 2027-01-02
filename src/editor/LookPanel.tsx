@@ -4,7 +4,8 @@ import { Calendar, CopyCheck } from "lucide-react";
 import { stampFits } from "../canvas/FilmOverlay";
 import { drawLook } from "../canvas/overlays";
 import { clampFill, fillPlacement } from "../model/photoFit";
-import type { PhotoElement, PhotoFill, PhotoFrameElement } from "../model/types";
+import { photoArea } from "../model/shapes";
+import type { PhotoFill, PhotoHolder } from "../model/types";
 import { wallClock } from "../photos/exifDate";
 import { imageWorker } from "../photos/imageWorker";
 import { isPhotoLook, lookId, LOOK_LABELS, MENU_LOOKS, menuLook, type PhotoLook } from "../photos/looks";
@@ -28,7 +29,7 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
   const useOnAll = useEditorStore((s) => s.useOnAll);
   const hint = useId();
   const row = useRef<HTMLDivElement>(null);
-  const el = doc.elements.find((e) => e.id === id) as PhotoElement | PhotoFrameElement | undefined;
+  const el = doc.elements.find((e) => e.id === id) as PhotoHolder | undefined;
   const fill: PhotoFill | undefined =
     el?.kind === "photo" ? { blobId: el.blobId, takenAt: el.takenAt, ...el.fit } : fills[id];
   const [today] = useState(() => wallClock(Date.now()));
@@ -47,17 +48,20 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
 
   if (!el || !fill) return null;
   const photos = photoElements({ doc, fills });
-  const onAll = photos.every((p) => p.look === el.look && !p.stamp === !el.stamp);
+  // Text has no date stamp: the letters would cut it.
+  const framed = el.kind === "text" ? undefined : el;
+  const stamp = !!framed?.stamp;
+  const onAll = photos.every((p) => p.look === el.look && (!framed || p.kind === "text" || !p.stamp === !stamp));
   // The choice is kept either way: the stamp shows once the frame has room.
   const noRoom =
-    !!el.stamp &&
+    !!framed?.stamp &&
     !stampFits({
       box: el.box,
       shape: el.kind === "photoFrame" ? el.shape : "rect",
-      radius: el.kind === "photoFrame" ? (el.shape === "rounded" ? (el.cornerRadius ?? 24) : 0) : (el.cornerRadius ?? 0),
+      radius: framed.kind === "photoFrame" ? (framed.shape === "rounded" ? (framed.cornerRadius ?? 24) : 0) : (framed.cornerRadius ?? 0),
       path: el.kind === "photoFrame" ? el.svgPath : undefined,
       date: fill.takenAt ?? today,
-      border: el.border?.width,
+      border: framed.border?.width,
     });
 
   return (
@@ -95,10 +99,12 @@ export function LookPanel({ id, onClose }: { id: string; onClose: () => void }) 
       {failed && <p className="dropup-hint look-hint warn" role="status">Couldn't make this look. Tap it to try again.</p>}
       {noRoom && <p className="dropup-hint look-hint" role="status">This frame is too small to show the date. It shows once the frame is bigger.</p>}
       <div className="look-acts">
-        <button className={el.stamp ? "on" : undefined} aria-pressed={!!el.stamp} aria-label="Date stamp" onClick={() => { tick(); setStamp(id, !el.stamp); }}>
-          <Calendar size={20} aria-hidden />
-          {el.stamp ? "Date stamp on" : "Date stamp"}
-        </button>
+        {framed && (
+          <button className={stamp ? "on" : undefined} aria-pressed={stamp} aria-label="Date stamp" onClick={() => { tick(); setStamp(id, !stamp); }}>
+            <Calendar size={20} aria-hidden />
+            {stamp ? "Date stamp on" : "Date stamp"}
+          </button>
+        )}
         {!onAll && (
           <button className="look-all" onClick={() => { tick(); useOnAll(id); }}>
             <CopyCheck size={20} aria-hidden />
@@ -115,12 +121,13 @@ type Thumbs = { plain?: HTMLCanvasElement } & Partial<Record<PhotoLook, CanvasIm
 /** One opening of the menu on one crop of a photo. */
 type Job = { gone: boolean; made: ImageBitmap[]; plain?: HTMLCanvasElement };
 
-function useThumbs(el: PhotoElement | PhotoFrameElement | undefined, fill: PhotoFill | undefined) {
+function useThumbs(el: PhotoHolder | undefined, fill: PhotoFill | undefined) {
   const [thumbs, setThumbs] = useState<Thumbs>({});
   const current = useRef<Job>({ gone: true, made: [] });
   const blobId = fill?.blobId;
   const { zoom, offsetX, offsetY, rotation } = fill ?? {};
-  const aspect = el ? el.box.w / el.box.h : 1;
+  const area = el && photoArea(el);
+  const aspect = area ? area.w / area.h : 1;
 
   /** Each look on its own: one that fails, or is slow to fetch its table, leaves the others be. */
   const make = async (job: Job, name: PhotoLook) => {
@@ -183,7 +190,7 @@ function useThumbs(el: PhotoElement | PhotoFrameElement | undefined, fill: Photo
 }
 
 /** One thumbnail: the pixels, then the look's overlay as on a frame one slide wide. */
-function Thumb({ thumbs, look, el, photo }: { thumbs: Thumbs; look?: PhotoLook; el: PhotoElement | PhotoFrameElement; photo: string }) {
+function Thumb({ thumbs, look, el, photo }: { thumbs: Thumbs; look?: PhotoLook; el: PhotoHolder; photo: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const image = (look && thumbs[look]) ?? thumbs.plain;
   const made = !!look && !!thumbs[look];

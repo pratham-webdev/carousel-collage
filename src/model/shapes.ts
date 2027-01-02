@@ -3,9 +3,9 @@
  * shapes: a shape with a photo is a photo frame of the same outline, which
  * remembers the shape's colour so that it can turn back.
  */
-import { boxesOverlap, SLIDE_W } from "./geometry";
+import { boxBounds, boxesOverlap, SLIDE_W } from "./geometry";
 import { newFit } from "./photoFit";
-import type { Element, PhotoFill, PhotoFrameElement, ProjectMode, ShapeElement, Template } from "./types";
+import type { Element, PhotoFill, PhotoFrameElement, PhotoHolder, ProjectMode, ShapeElement, Template, TextElement } from "./types";
 
 /** Whether an item is yours, rather than a template's own piece. */
 export const isYours = (el: Element, mode: ProjectMode) => mode === "freeform" || !!el.added;
@@ -54,12 +54,27 @@ function shapeFrom({ kind: _, shape, border, paint, look: _l, stamp: _s, leak: _
   };
 }
 
+/** The photo an item shows: its own, or the one put in it. */
+export const photoIn = (el: Element, fills: Record<string, PhotoFill>): string | undefined =>
+  el.kind === "photo" ? el.blobId : el.kind === "photoFrame" || el.kind === "text" ? fills[el.id]?.blobId : undefined;
+
+export const showsPhoto = (el: Element, fills: Record<string, PhotoFill>): el is PhotoHolder => photoIn(el, fills) !== undefined;
+
+/**
+ * The size a photo is fitted to, with its corner `pad` up and left of the box's.
+ * Letters reach out of their box: a tail, a slant, lines set close together.
+ */
+export function photoArea(el: PhotoHolder): { w: number; h: number; pad: number } {
+  const pad = el.kind === "text" ? Math.round(el.size * 0.25) : 0;
+  return { w: el.box.w + 2 * pad, h: el.box.h + 2 * pad, pad };
+}
+
 type Placed = { doc: Template; fills: Record<string, PhotoFill> };
 
 const swapOut = (doc: Template, el: Element): Template => ({ ...doc, elements: doc.elements.map((e) => (e.id === el.id ? el : e)) });
 
 /**
- * Put a photo in a frame or a shape, or give a photo you added another one.
+ * Put a photo in a frame, a shape or a text, or give a photo you added another one.
  * Null when it is gone or of a kind that can't hold one.
  */
 export function putPhoto(doc: Template, fills: Record<string, PhotoFill>, id: string, photo: PhotoFill): Placed | null {
@@ -71,15 +86,16 @@ export function putPhoto(doc: Template, fills: Record<string, PhotoFill>, id: st
     const { takenAt: _, ...rest } = el;
     return { doc: swapOut(doc, { ...rest, blobId, fit: newFit(), ...(takenAt !== undefined && { takenAt }) }), fills };
   }
-  if (el.kind === "photoFrame") return { doc, fills: { ...fills, [id]: photo } };
+  if (el.kind === "photoFrame" || el.kind === "text") return { doc, fills: { ...fills, [id]: photo } };
   return takesPhoto(el) ? { doc: swapOut(doc, frameFrom(el)), fills: { ...fills, [id]: photo } } : null;
 }
 
-/** Take the photo out of a frame. One that you made from a shape turns back into it. */
+/** Take the photo out of a frame or a text. A frame that you made from a shape turns back into it. */
 export function takePhoto(doc: Template, fills: Record<string, PhotoFill>, id: string, mode: ProjectMode): Placed | null {
   const el = doc.elements.find((e) => e.id === id);
-  if (el?.kind !== "photoFrame") return null;
+  if (el?.kind !== "photoFrame" && el?.kind !== "text") return null;
   const { [id]: gone, ...rest } = fills;
+  if (el.kind === "text") return gone ? { doc: swapOut(doc, plainText(el)), fills: rest } : null;
   const back = el.paint !== undefined && isYours(el, mode);
   if (!gone && !back) return null;
   return { doc: back ? swapOut(doc, shapeFrom(el)) : doc, fills: rest };
@@ -98,6 +114,41 @@ export function readingOrder<T extends Element>(elements: T[]): T[] {
     else rows.push([el]);
   }
   return rows.flatMap((row) => row.sort((a, b) => a.box.x - b.box.x));
+}
+
+/** A text without what only its photo had. */
+export function plainText({ look: _l, leak: _k, ...rest }: TextElement): TextElement {
+  return rest;
+}
+
+const emptyFrame = (el: Element, fills: Record<string, PhotoFill>) => el.kind === "photoFrame" && !el.locked && !fills[el.id];
+
+/** Empty photo frames in reading order. */
+export function emptyFrameIds({ doc, fills }: Placed): string[] {
+  return readingOrder(doc.elements.filter((el) => emptyFrame(el, fills))).map((el) => el.id);
+}
+
+/**
+ * Where several photos picked for one frame or shape go: that one, the empty
+ * ones after it in reading order, then round from the start. Starting from a
+ * shape takes in your other shapes too, but not one with something on it, which
+ * is a backdrop. Only itself when it has a photo already, or is a text.
+ */
+export function fillOrder(doc: Template, fills: Record<string, PhotoFill>, target: string, mode: ProjectMode): string[] {
+  const from = doc.elements.find((el) => el.id === target);
+  const shapes = !!from && takesPhoto(from);
+  if (!from || (!shapes && !emptyFrame(from, fills))) return [target];
+  const bare = (el: Element, i: number) => {
+    const b = boxBounds(el.box);
+    const at = { x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY, rotation: 0 };
+    return !doc.elements.slice(i + 1).some((over) => boxesOverlap(at, over.box));
+  };
+  const open = doc.elements.filter(
+    (el, i) => el === from || emptyFrame(el, fills) || (shapes && takesPhoto(el) && isFree(el, mode) && bare(el, i)),
+  );
+  const ids = readingOrder(open).map((el) => el.id);
+  const at = ids.indexOf(target);
+  return [...ids.slice(at), ...ids.slice(0, at)];
 }
 
 /** The picture mark in an empty frame, as a part of its shorter side. */

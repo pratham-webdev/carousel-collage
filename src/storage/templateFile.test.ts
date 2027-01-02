@@ -102,6 +102,17 @@ describe("opening a template file", () => {
     expect(t.kept![a.id]).toEqual({ blobId, ...fit });
   });
 
+  it("keeps a photo in the letters, and says so only then, so an older app can read the rest", async () => {
+    const t = template();
+    t.elements = t.elements.map((e) => (e.kind === "text" ? { ...e, look: "movie", leak: 2 } : e));
+    t.kept = { t: { ...fit, blobId: "secret-blob-id" } };
+    const json = await made(t);
+    expect(json.version).toBe(2);
+    const back = (await read(json)).template;
+    const words = back.elements.find((e) => e.kind === "text")!;
+    expect([words.look, words.leak, Object.keys(back.kept!)]).toEqual(["movie", 2, [words.id]]);
+  });
+
   it("adds it with its photos, once, beside one of the same name, where clean-up leaves them", async () => {
     await saveUserTemplate(template());
     const got = await read(await made());
@@ -124,7 +135,7 @@ describe("opening a template file", () => {
     const whole = JSON.stringify(good);
     for (const bad of ["", "hello", "PK\x03\x04", "[1,2]", "null", "{}", '{"format":"carousel-collage-backup"}', "[".repeat(100_000)]) expect(await why(bad)).toBe(NOT_ONE);
     expect(await why(whole.slice(0, whole.length / 2))).toBe(DAMAGED);
-    expect(await why({ ...good, version: 2 })).toBe(NEWER);
+    expect(await why({ ...good, version: 3 })).toBe(NEWER);
     expect(await why({ ...good, version: "1" })).toBe(DAMAGED);
     expect(await why({ ...good, template: null })).toBe(DAMAGED);
     const tooBig = new Blob([new Uint8Array(FILE_LIMIT + 1)]);
@@ -176,7 +187,7 @@ describe("opening a template file", () => {
       ["a tall line", element(2, { lineHeight: 1000 })],
       ["a side", element(2, { align: "justify" })],
       ["kept is a list", layout({ kept: [] })],
-      ["kept for a word", layout({ kept: { t: good.template.kept.a } })],
+      ["kept for a plain shape", layout({ kept: { s: good.template.kept.a } })],
       ["kept for nobody", layout({ kept: { zz: good.template.kept.a } })],
       ["kept without its photo", layout({ kept: { a: { ...fit, blobId: "p9" } } })],
       ["a huge zoom", layout({ kept: { a: { ...fit, blobId: "p1", zoom: 1e9 } } })],

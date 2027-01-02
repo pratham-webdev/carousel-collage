@@ -3,7 +3,8 @@ import { transfer } from "comlink";
 import { ensureFonts, fontsIn } from "../fonts/loadFonts";
 import { SLIDE_W } from "../model/geometry";
 import { coverScale } from "../model/photoFit";
-import type { PhotoFill, Template } from "../model/types";
+import { photoArea } from "../model/shapes";
+import type { PhotoFill, PhotoHolder, Template } from "../model/types";
 import { lookOfId, photoIdOf } from "../photos/looks";
 import { imageWorker } from "../photos/imageWorker";
 import { db } from "../storage/db";
@@ -136,7 +137,8 @@ async function decodeForSlide(
     for (const el of doc.elements) {
       if (imageIdOf(el, fills) !== id) continue;
       const f = el.kind === "photo" ? el.fit : fills[el.id];
-      const s = coverScale(el.box.w, el.box.h, photo.width, photo.height, f.rotation) * f.zoom * pxPerRpx;
+      const area = photoArea(el as PhotoHolder);
+      const s = coverScale(area.w, area.h, photo.width, photo.height, f.rotation) * f.zoom * pxPerRpx;
       neededScale = Math.max(neededScale, s);
     }
     const scale = Math.min(1, neededScale || 1);

@@ -74,7 +74,7 @@ export function migrateTemplate(json: unknown): Template {
   }
   const tags = Array.isArray(t.tags) ? t.tags.filter((tag) => typeof tag === "string") : [];
   const { kept: raw, ...rest } = t;
-  const kept = keptIn(raw, new Set((t.elements as { id: string; kind: string }[]).filter((e) => e.kind === "photoFrame").map((e) => e.id)));
+  const kept = keptIn(raw, new Set((t.elements as { id: string; kind: string }[]).filter((e) => e.kind === "photoFrame" || e.kind === "text").map((e) => e.id)));
   return { ...rest, tags, ...(kept && { kept }) } as unknown as Template;
 }
 

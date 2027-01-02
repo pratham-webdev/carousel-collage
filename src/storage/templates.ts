@@ -1,4 +1,5 @@
 import { migrateTemplate } from "../model/migrate";
+import { photoIn, plainText } from "../model/shapes";
 import type { Element, PhotoFill, PhotoFrameElement, Template } from "../model/types";
 import { SCHEMA_VERSION } from "../model/types";
 import { loadBundledTemplate, loadBundledTemplates } from "../templates";
@@ -28,6 +29,8 @@ export function templateFromDoc(doc: Template, name: string, id = USER_TEMPLATE_
       if (fill) kept.push([el.id, { ...fill }]);
     }
     if (own.kind === "photoFrame") delete own.paint;
+    // Without its photo a text is in its colour again.
+    if (own.kind === "text" && kept.at(-1)?.[0] !== el.id) return plainText(own);
     if (el.kind !== "photo") return own as Element;
     const frame: PhotoFrameElement = {
       kind: "photoFrame",
@@ -71,9 +74,6 @@ export function freeName(name: string, taken: Iterable<string>): string {
   while (names.has(`${stem} ${n}`)) n++;
   return `${stem} ${n}`;
 }
-
-const photoIn = (el: Element, fills: Record<string, PhotoFill>) =>
-  el.kind === "photo" ? el.blobId : el.kind === "photoFrame" ? fills[el.id]?.blobId : undefined;
 
 /** Photos to tick when saving over `old`: what it kept, and what now stands where it kept one. */
 export function startTicked(old: Template, doc: Template, fills: Record<string, PhotoFill>): string[] {

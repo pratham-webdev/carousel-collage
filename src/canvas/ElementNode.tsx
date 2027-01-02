@@ -1,11 +1,10 @@
 import { memo, useCallback, useRef } from "react";
-import { Ellipse, Group, Line, Path, Rect, Text } from "react-konva";
+import { Ellipse, Group, Line, Path, Rect } from "react-konva";
 import type Konva from "konva";
-import type { Element, PhotoFill, ShapeElement, TextElement } from "../model/types";
+import type { Element, PhotoFill, ShapeElement } from "../model/types";
 import { useEditorHandlers } from "./editorContext";
-import { useFontReady } from "../fonts/loadFonts";
-import { fontFamilyStack, konvaFontStyle } from "./fonts";
-import { DEFAULT_LINE_HEIGHT } from "./textLayout";
+import { Letters } from "./Letters";
+import { usePictureStyle } from "./PhotoSource";
 import { PhotoFrameNode } from "./PhotoFrameNode";
 import { InsideBorder, shadowPaint, type OutlineOf } from "./Outline";
 import { isMovable } from "../model/shapes";
@@ -19,6 +18,10 @@ type Props = { el: Element; fill?: PhotoFill };
 function ElementNodeImpl({ el, fill }: Props) {
   const handlers = useEditorHandlers();
   const { box } = el;
+  // While you type, and where the photo will be left out, a text is in its own colour.
+  const leftOut = usePictureStyle().faint?.has(el.id);
+  const editing = el.kind === "text" && handlers?.editingTextId === el.id;
+  const inLetters = el.kind === "text" && !!fill && !editing && !leftOut;
   const isFrame = el.kind === "photoFrame";
   // A drag that starts on a template's own piece swipes the canvas, and so does one on
   // something you can move there, until it is selected.
@@ -31,13 +34,16 @@ function ElementNodeImpl({ el, fill }: Props) {
   const size = useRef({ w: box.w, h: box.h });
   size.current = { w: box.w, h: box.h };
   const groupRef = useCallback((g: Konva.Group | null) => {
-    if (!g || (el.kind !== "photo" && el.kind !== "photoFrame")) return;
+    if (!g || (el.kind !== "photo" && el.kind !== "photoFrame" && !inLetters)) return;
     const original = g.getClientRect.bind(g);
     g.getClientRect = (config) => {
       if (!config?.skipTransform) return original(config);
+      // A side handle changes the words' width before the box's.
+      const words = g.findOne<Konva.Text>("Text");
+      if (inLetters && words) return { x: 0, y: 0, width: words.width(), height: words.height() };
       return { x: 0, y: 0, width: size.current.w, height: size.current.h };
     };
-  }, [el.kind]);
+  }, [el.kind, inLetters]);
 
   const handleDragStart = (e: Konva.KonvaEventObject<DragEvent>) => {
     e.cancelBubble = true;
@@ -83,7 +89,10 @@ function ElementNodeImpl({ el, fill }: Props) {
         handlers.onEditText(el.id);
       }}
     >
-      {renderInner(el, fill)}
+      {el.kind === "photoFrame" || el.kind === "photo" || inLetters ? <PhotoFrameNode el={el} fill={fill} />
+        : el.kind === "text" ? <Letters el={el} hidden={editing} />
+        : el.kind === "shape" ? <ShapeInner el={el} />
+        : <Rect width={box.w} height={box.h} stroke="#8c8577" dash={[12, 8]} strokeWidth={3} perfectDrawEnabled={false} />}
     </Group>
   );
 }
@@ -92,51 +101,6 @@ export const ElementNode = memo(ElementNodeImpl);
 
 function round(v: number) {
   return Math.round(v * 100) / 100;
-}
-
-function renderInner(el: Element, fill?: PhotoFill) {
-  switch (el.kind) {
-    case "photoFrame":
-    case "photo":
-      return <PhotoFrameNode el={el} fill={fill} />;
-    case "text":
-      return <TextInner el={el} />;
-    case "shape":
-      return <ShapeInner el={el} />;
-    case "sticker":
-      return (
-        <Rect
-          width={el.box.w}
-          height={el.box.h}
-          stroke="#8c8577"
-          dash={[12, 8]}
-          strokeWidth={3}
-          perfectDrawEnabled={false}
-        />
-      );
-  }
-}
-
-function TextInner({ el }: { el: TextElement }) {
-  const ready = useFontReady(el.font);
-  const editing = useEditorHandlers()?.editingTextId === el.id;
-  return (
-    <Text
-      // Remount when the real font arrives so Konva re-measures the lines.
-      key={ready ? "font" : "fallback"}
-      width={el.box.w}
-      opacity={editing ? 0 : 1}
-      text={el.text}
-      fontFamily={fontFamilyStack(el.font)}
-      fontStyle={konvaFontStyle(el.font)}
-      fontSize={el.size}
-      fill={el.color}
-      align={el.align}
-      lineHeight={el.lineHeight ?? DEFAULT_LINE_HEIGHT}
-      letterSpacing={el.letterSpacing ?? 0}
-      perfectDrawEnabled={false}
-    />
-  );
 }
 
 function ShapeInner({ el }: { el: ShapeElement }) {

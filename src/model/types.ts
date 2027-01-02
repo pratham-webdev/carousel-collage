@@ -91,7 +91,9 @@ export type TextElement = {
   align: "left" | "center" | "right";
   letterSpacing?: number;
   lineHeight?: number;
-} & Added;
+  /** For the photo in its letters, if it has one (in the project's `fills`). The date stamp isn't for text: the letters would cut it. */
+} & Omit<Looked, "stamp"> &
+  Added;
 
 export type StickerElement = {
   kind: "sticker";
@@ -123,6 +125,9 @@ export type Element =
   | StickerElement
   | ShapeElement;
 
+/** What can show a photo. A frame and a text may have none. */
+export type PhotoHolder = PhotoElement | PhotoFrameElement | TextElement;
+
 export const SCHEMA_VERSION = 1 as const;
 
 export type Template = {
@@ -136,7 +141,7 @@ export type Template = {
   background: Background;
   /** Drawn in array order (z-index). */
   elements: Element[];
-  /** Saved templates only: the photos kept in them, by frame id. A new project starts with them. */
+  /** Saved templates only: the photos kept in them, by frame or text id. A new project starts with them. */
   kept?: Record<string, PhotoFill>;
 };
 
@@ -151,7 +156,7 @@ export type PhotoFit = {
   rotation: number;
 };
 
-/** A photo placed in a template's photo frame. */
+/** A photo placed in a photo frame or in the letters of a text. */
 export type PhotoFill = PhotoFit & {
   blobId: string;
   /** When the photo was taken, ms. */
@@ -168,7 +173,7 @@ export type Project = {
   templateId: string | null;
   /** The project's own copy of the layout. */
   doc: Template;
-  /** Photos placed in photo frames, keyed by frame id. */
+  /** Photos placed in photo frames and in texts, keyed by element id. */
   fills: Record<string, PhotoFill>;
   /** Edge warnings answered "Keep it" (export/edgeCheck.ts). */
   okEdges?: string[];

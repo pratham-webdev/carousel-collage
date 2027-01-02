@@ -10,13 +10,13 @@ import { forgetSlides } from "../export/keptSlides";
 import { PerfOverlay } from "../perf/PerfOverlay";
 import { importPhoto } from "../photos/importPhoto";
 import { holdPhotos } from "../storage/photoLock";
-import { isFree } from "../model/shapes";
-import { emptyFrameIds, useEditorStore } from "../store/editorStore";
+import { emptyFrameIds, fillOrder, isFree } from "../model/shapes";
+import { useEditorStore } from "../store/editorStore";
 import { ActionBar } from "./ActionBar";
 import { redo, undo } from "./liveEdit";
 import { SettingsMenu } from "./SettingsMenu";
 import { SlidesMenu } from "./SlidesMenu";
-import { openProject, placePhoto, type PhotoBatch, type Place } from "./openProject";
+import { openProject, placePhoto, type Chooser, type PhotoBatch } from "./openProject";
 import { loadTemplateText } from "./templateText";
 import { useAutosave, type SaveStatus } from "./useAutosave";
 import { hasCloseRequest } from "../ui/useCloseRequest";
@@ -129,14 +129,22 @@ export default function EditorPage() {
     return () => window.clearTimeout(t);
   }, [notice, importing]);
 
+  // Said as a template opens, before its frames are filled one by one.
+  useEffect(() => {
+    const s = useEditorStore.getState();
+    const empty = loaded && s.meta.mode === "template" && !s.selectedId ? emptyFrameIds(s).length : 0;
+    if (empty > 1) setNotice(`You can pick all ${empty} photos at once.`);
+  }, [loaded, meta.id]);
+
   // ----- photos -----
   /** `target` is the frame, shape or added photo the picture is for; null for "Photos". */
   const openPicker = useCallback((target: string | null) => {
     pickTarget.current = target;
     const input = fileRef.current;
     if (!input) return;
-    // One picture for a shape or in place of another; an empty frame may start a batch.
-    input.multiple = !target || emptyFrameIds(useEditorStore.getState()).includes(target);
+    // One picture for a text, in place of another, or when nothing else is empty.
+    const { doc, fills, meta } = useEditorStore.getState();
+    input.multiple = !target || emptyFrameIds({ doc, fills }).includes(target) || fillOrder(doc, fills, target, meta.mode).length > 1;
     input.click();
   }, []);
 
@@ -157,6 +165,11 @@ export default function EditorPage() {
     },
     [select, openPicker],
   );
+
+  /** What a photo is on its way to, which other photos being added leave alone. */
+  const awaited = useRef(new Set<string>());
+  /** All the imports under way, together. */
+  const counts = useRef({ running: 0, done: 0, total: 0 });
 
   /** Said once each time a project is open, not for every piece of text. */
   const told = useRef("");
@@ -187,16 +200,27 @@ export default function EditorPage() {
     const template = state.meta.mode === "template";
     const target = pickTarget.current;
     const empty = emptyFrameIds(state);
-    const single = !!target && !empty.includes(target);
-    // The frame tapped first; in a template then the other empty frames, in reading order.
-    const order = [...(target ? [target] : []), ...(template && !single ? empty.filter((id) => id !== target) : [])];
+    // The one tapped, then what else is empty from there on. "Photos" fills a template's frames.
+    const order = target ? fillOrder(state.doc, state.fills, target, state.meta.mode) : template ? empty : [];
     // Extras go on top: in a template on the slide on screen, else one per slide from it.
     const first = state.viewSlide;
-    const placed = await importPhotos(files, (i) =>
-      i < order.length
-        ? { frameId: order[i] }
-        : single ? null : { slide: template ? first : (first + i - order.length) % state.doc.slideCount },
-    );
+    let extras = 0;
+    const used = new Set<string>();
+    // What you picked a photo for waits for it, whatever else is being added.
+    if (target) awaited.current.add(target);
+    const placed = await importPhotos(target && order.length === 1 && !empty.includes(target) ? files.slice(0, 1) : files, ({ doc, fills }) => {
+      if (target && !used.has(target)) {
+        used.add(target);
+        awaited.current.delete(target);
+        return { frameId: target };
+      }
+      const open = (id: string) => !used.has(id) && !awaited.current.has(id) && !fills[id] && doc.elements.some((el) => el.id === id && !el.locked);
+      const next = order.find(open);
+      if (!next) return { slide: template ? first : (first + extras++) % doc.slideCount };
+      used.add(next);
+      return { frameId: next };
+    });
+    if (target) awaited.current.delete(target);
     const now = useEditorStore.getState();
     if (now.meta.id !== state.meta.id) return;
     // A single photo is selected. After several nothing is, as they spread out and a swipe should move along the slides.
@@ -210,37 +234,44 @@ export default function EditorPage() {
 
   /**
    * Import photos into the project that is open now, even if it is closed
-   * before they are done. `placeFor` says where the i-th readable photo goes, or
-   * null when there is no room left. Returns the elements that show them.
+   * before they are done. `choose` says where each goes once it can be read.
+   * Returns the elements that show them.
    */
-  const importPhotos = async (files: File[], placeFor: (i: number) => Place | null): Promise<string[]> => {
+  const importPhotos = async (files: File[], choose: Chooser): Promise<string[]> => {
     const id = useEditorStore.getState().meta.id;
     const hold = holdPhotos();
     const batch: PhotoBatch = {};
     const placed: string[] = [];
-    let room = 0;
-    while (room < files.length && placeFor(room)) room++;
-    setImporting({ done: 0, total: room });
-    let done = 0;
+    // Picked while others are still being added: one count for all of them.
+    const count = (done: number, total: number) => {
+      const c = counts.current;
+      c.done += done;
+      c.total += total;
+      setImporting({ done: c.done, total: c.total });
+    };
+    counts.current.running++;
+    count(0, files.length);
     let failed = 0;
     try {
       await hold.ready;
       // One at a time keeps peak memory low; each photo appears as soon as it's ready.
       for (const file of files) {
-        if (done === room) break;
         try {
-          const shown = await placePhoto(id, await importPhoto(file), placeFor(done)!, batch);
-          done++;
+          const shown = await placePhoto(id, await importPhoto(file), choose, batch);
+          count(1, 0);
           if (shown) placed.push(shown);
         } catch (err) {
           console.error(err);
           failed++; // the next photo takes its place
+          count(0, -1);
         }
-        setImporting({ done, total: Math.min(room, files.length - failed) });
       }
     } finally {
       hold.release();
-      setImporting(null);
+      if (--counts.current.running === 0) {
+        counts.current = { running: 0, done: 0, total: 0 };
+        setImporting(null);
+      }
     }
     if (failed > 0) setNotice(`${failed} photo${failed === 1 ? "" : "s"} couldn't be read.`);
     return placed;

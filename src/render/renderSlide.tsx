@@ -9,7 +9,7 @@ import type { Element, PhotoFill, Template } from "../model/types";
 import { PhotoSourceProvider, type PhotoSource, type PictureStyle } from "../canvas/PhotoSource";
 import { isPhotoLook, lookId } from "../photos/looks";
 import { SceneBackground, SceneElements } from "../canvas/SceneContent";
-import { coveredMarks } from "../model/shapes";
+import { coveredMarks, photoIn, showsPhoto } from "../model/shapes";
 
 export type SlideImages = Extract<PhotoSource, { kind: "static" }>["images"];
 
@@ -123,9 +123,8 @@ export function isOnSlide(el: Element, slide: number): boolean {
 
 /** The image an element draws: its photo, or a look's version of it. Null for an empty frame. */
 export function imageIdOf(el: Element, fills: Record<string, PhotoFill>): string | null {
-  if (el.kind !== "photo" && el.kind !== "photoFrame") return null;
-  const blobId = el.kind === "photo" ? el.blobId : fills[el.id]?.blobId;
-  if (!blobId) return null;
+  if (!showsPhoto(el, fills)) return null;
+  const blobId = photoIn(el, fills)!;
   return isPhotoLook(el.look) ? lookId(blobId, el.look) : blobId;
 }
 

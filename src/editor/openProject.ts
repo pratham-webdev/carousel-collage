@@ -79,6 +79,9 @@ async function oldPhotoDate(photo: StoredPhoto): Promise<number> {
 /** Where a photo goes: a frame, a shape or a photo to replace, or a slide of the canvas (0-based). */
 export type Place = { frameId: string } | { slide?: number };
 
+/** Where it goes, worked out once the photo is ready: what was empty when it was picked may not be by then. */
+export type Chooser = (now: Pick<Project, "doc" | "fills">) => Place;
+
 /** Photos picked together. They share one undo step, unless something else is changed in between. */
 export type PhotoBatch = { step?: unknown };
 
@@ -98,14 +101,16 @@ function inBatch(batch: PhotoBatch | undefined, change: () => void) {
  * Put an imported photo in its project. Resolves to the id of the element that
  * shows it, or null when the project isn't open.
  */
-export function placePhoto(projectId: string, photo: ImportedPhoto, place: Place = {}, batch?: PhotoBatch): Promise<string | null> {
+export function placePhoto(projectId: string, photo: ImportedPhoto, to: Place | Chooser = {}, batch?: PhotoBatch): Promise<string | null> {
   return inOrder(async () => {
-    const frameId = "frameId" in place ? place.frameId : null;
-    const slide = "slide" in place ? place.slide : undefined;
-    const newElements = (doc: Project["doc"], mode: ProjectMode) =>
+    const choose = (now: Pick<Project, "doc" | "fills">) => {
+      const place = typeof to === "function" ? to(now) : to;
+      return { frameId: "frameId" in place ? place.frameId : null, slide: "slide" in place ? place.slide : undefined };
+    };
+    const newElements = (doc: Project["doc"], mode: ProjectMode, slide?: number) =>
       layoutNewPhotos(doc, [{ blobId: photo.id, width: photo.width, height: photo.height, takenAt: photo.takenAt }], slide, mode);
     /** What it was for was deleted or undone meanwhile: drop it, and don't keep the file. */
-    const gone = async (doc: Project["doc"]) => {
+    const gone = async (doc: Project["doc"], frameId: string | null) => {
       if (!frameId || doc.elements.some((el) => el.id === frameId)) return false;
       await db.photos.delete(photo.id);
       return true;
@@ -113,8 +118,9 @@ export function placePhoto(projectId: string, photo: ImportedPhoto, place: Place
 
     const store = useEditorStore.getState();
     if (store.meta.id === projectId) {
-      if (await gone(store.doc)) return null;
-      const added = frameId ? [] : newElements(store.doc, store.meta.mode);
+      const { frameId, slide } = choose(store);
+      if (await gone(store.doc, frameId)) return null;
+      const added = frameId ? [] : newElements(store.doc, store.meta.mode, slide);
       inBatch(batch, () => (frameId ? store.putPhoto(frameId, newFill(photo.id, photo.takenAt)) : store.addElements(added, false)));
       if (autosavedId !== projectId) {
         await keepDraft(projectId);
@@ -128,8 +134,9 @@ export function placePhoto(projectId: string, photo: ImportedPhoto, place: Place
     const stored = await getProject(projectId);
     if (!stored) return null; // deleted meanwhile
     const { doc, fills, mode } = migrateProject(stored);
-    if (await gone(doc)) return null;
-    const added = () => newElements(doc, mode).map((el) => (mode === "template" ? { ...el, added: true } : el));
+    const { frameId, slide } = choose({ doc, fills });
+    if (await gone(doc, frameId)) return null;
+    const added = () => newElements(doc, mode, slide).map((el) => (mode === "template" ? { ...el, added: true } : el));
     const next = frameId ? putPhoto(doc, fills, frameId, newFill(photo.id, photo.takenAt)) : { doc: { ...doc, elements: [...doc.elements, ...added()] } };
     if (next) await updateProject(projectId, next);
     return null;

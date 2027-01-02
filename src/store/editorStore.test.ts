@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useEditorStore } from "./editorStore";
 import type { Element, Project, Template } from "../model/types";
-import { emptyFrameIds, photoElements } from "./editorStore";
-import { archPath } from "../model/shapes";
+import { photoElements } from "./editorStore";
+import { archPath, emptyFrameIds } from "../model/shapes";
 
 const doc = (): Template => ({
   schemaVersion: 1, id: "t", name: "T", tags: [], slideCount: 2, aspect: "4:5",

@@ -4,7 +4,7 @@ import { db } from "../storage/db";
 import { blankProject, createProject, deleteProject, getProject, photoIdsIn, saveProject } from "../storage/projects";
 import { getDraft, startDraft } from "../storage/drafts";
 import { useEditorStore } from "../store/editorStore";
-import { openProject, placePhoto, setAutosavedProject } from "./openProject";
+import { openProject, placePhoto, setAutosavedProject, type Chooser } from "./openProject";
 
 const blank = () => blankProject({ slideCount: 3, aspect: "4:5", background: { type: "solid", color: "#ffffff" } });
 const photo = (id: string) => ({ id, width: 400, height: 300 });
@@ -30,6 +30,19 @@ describe("placing imported photos", () => {
     await placePhoto(a.id, photo("p2"), { frameId: "frame" });
     expect(await saved(a.id)).toEqual(["p2", "p1"]);
     expect([...photoIdsIn(useEditorStore.getState().toProject())]).toEqual([]);
+  });
+
+  it.each(["open", "closed"])("asks where a photo goes only once it is ready, so one added meanwhile stays (%s)", async (state) => {
+    const [a, b] = [blank(), blank()];
+    a.doc.elements = [frame, { ...frame, id: "next" }];
+    await createProject(a);
+    await createProject(b);
+    await open(a.id);
+    if (state === "closed") await open(b.id);
+    const nextEmpty: Chooser = ({ fills }) => ({ frameId: ["frame", "next"].find((id) => !fills[id])! });
+    await Promise.all([placePhoto(a.id, photo("by hand"), { frameId: "frame" }), placePhoto(a.id, photo("batch"), nextEmpty)]);
+    const fills = state === "open" ? useEditorStore.getState().fills : (await getProject(a.id))!.fills;
+    expect([fills.frame.blobId, fills.next.blobId]).toEqual(["by hand", "batch"]);
   });
 
   it("saves them when the project was just closed", async () => {

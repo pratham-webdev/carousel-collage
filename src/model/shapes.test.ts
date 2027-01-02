@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { migrateProject } from "./migrate";
-import { archPath, isFree, isMovable, putPhoto, readingOrder, reshape, takePhoto, coveredMarks } from "./shapes";
+import { archPath, fillOrder, isFree, isMovable, photoArea, putPhoto, readingOrder, reshape, takePhoto, coveredMarks } from "./shapes";
 import type { Element, PhotoFill, ShapeElement, Template } from "./types";
 
 const box = (x = 0, y = 0, w = 300, h = 400) => ({ x, y, w, h, rotation: 30 });
@@ -95,6 +95,50 @@ describe("a photo in a shape", () => {
     const put = putPhoto(doc(shapes[3]), {}, "a", fill())!;
     const stored = JSON.parse(JSON.stringify({ schemaVersion: 1, id: "p", name: "P", mode: "template", templateId: "t", ...put, createdAt: 1, updatedAt: 1 }));
     expect(migrateProject(stored).doc.elements[0]).toEqual(put.doc.elements[0]);
+  });
+});
+
+const words: Element = { kind: "text", id: "w", box: box(), text: "hi", font: { family: "Inter", weight: 400, style: "normal" }, size: 40, color: "#000", align: "left" };
+
+describe("a photo in a text", () => {
+  it("goes in and out without changing the words, and takes its film along", () => {
+    const d = doc(words);
+    const filled = putPhoto(d, {}, "w", fill())!;
+    expect(filled).toEqual({ doc: d, fills: { w: fill() } });
+    const looked = doc({ ...words, look: "movie", leak: 1 } as Element);
+    expect(takePhoto(looked, filled.fills, "w", "template")).toEqual({ doc: d, fills: {} });
+    expect(takePhoto(d, {}, "w", "freeform")).toBeNull();
+  });
+
+  it("covers letters that reach out of the box", () => {
+    expect(photoArea(words as never)).toEqual({ w: 320, h: 420, pad: 10 });
+  });
+});
+
+describe("where several photos go", () => {
+  const at = (x: number, y: number) => ({ x, y, w: 200, h: 200, rotation: 0 });
+  const frame = (id: string, x: number, y: number, more = {}): Element => ({ kind: "photoFrame", id, shape: "rect", box: at(x, y), ...more });
+  const shape = (id: string, x: number, y: number, more = {}): Element => ({ kind: "shape", id, shape: "rect", fill: "#111111", added: true, box: at(x, y), ...more });
+  const d = doc(
+    frame("f3", 1200, 0), frame("f1", 0, 0), frame("f2", 400, 0), frame("locked", 700, 0, { locked: true }),
+    shape("s1", 0, 600), shape("s2", 400, 600), shape("under", 1200, 600), shape("line", 0, 1000, { shape: "line" }),
+    { ...words, box: at(1250, 650) } as Element, shape("own", 2400, 0, { added: undefined }),
+  );
+
+  it("starts at the one tapped, then goes round the empty frames", () => {
+    expect(fillOrder(d, {}, "f2", "template")).toEqual(["f2", "f3", "f1"]);
+    expect(fillOrder(d, { f3: fill() }, "f2", "template")).toEqual(["f2", "f1"]);
+  });
+
+  it("takes in shapes only from a shape, and not one with something on it", () => {
+    expect(fillOrder(d, {}, "s2", "template")).toEqual(["s2", "f3", "f1", "f2", "s1"]);
+    // The one tapped is meant, whatever lies on it.
+    expect(fillOrder(d, {}, "under", "template")[0]).toBe("under");
+  });
+
+  it("is only itself for a text, or a frame with a photo", () => {
+    expect(fillOrder(d, {}, "w", "template")).toEqual(["w"]);
+    expect(fillOrder(d, { f1: fill() }, "f1", "template")).toEqual(["f1"]);
   });
 });
 

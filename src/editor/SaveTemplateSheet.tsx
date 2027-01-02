@@ -1,3 +1,4 @@
+import { showsPhoto } from "../model/shapes";
 import { Check } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db, type StoredTemplate } from "../storage/db";
@@ -27,7 +28,7 @@ export function SaveTemplateSheet({ onClose, onSaved }: { onClose: () => void; o
   const [failed, setFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  const photos = useMemo(() => doc.elements.filter((e) => e.kind === "photo" || (e.kind === "photoFrame" && !!fills[e.id])), [doc, fills]);
+  const photos = useMemo(() => doc.elements.filter((e) => showsPhoto(e, fills)), [doc, fills]);
   const style = useMemo(() => ({ grey: true, faint: new Set(photos.filter((e) => !keep.has(e.id)).map((e) => e.id)) }), [photos, keep]);
 
   useEffect(() => {
